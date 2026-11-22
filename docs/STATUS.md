@@ -1,47 +1,42 @@
 # REVENANT status
 
-Last updated: November 22, 2026, after milestone 1.5 (demo feasibility). Update this file at the end of every milestone and every working session.
+Last updated: November 23, 2026, after deliverable A (browser interface). Update this file at the end of every deliverable.
 
 ## Resume in a fresh chat
 
 1. Read `.kiro/steering/*.md` (loaded automatically in Kiro), then this file, then `docs/roadmap.md`.
 2. Milestone 1 (`.kiro/specs/ingestion-foundation/`) is implemented and verified locally.
-3. **Milestone 1.5 is complete: no-go for `sass/node-sass-middleware` as a repair demo.** On Node 24.22.3 with a full toolchain, the unmodified repository installs (node-sass builds from source), lints and passes all 33 tests in two fresh offline containers. See `docs/demo-feasibility.md`. **The owner must choose the demo subject next** (Node 26 retry of the same candidate, or the labelled synthetic fixture). Do not start the UI or milestone 2 before that decision.
+3. Milestone 1.5 is complete and final: no-go for `sass/node-sass-middleware` (`docs/demo-feasibility.md`). The owner chose the labelled synthetic fixture `revival-sass-demo` for the repair demo. The current plan is in `docs/roadmap.md`, under "Current plan" (deliverables A, B and C).
+4. **Deliverable A (browser interface) is done.** Deliverable B is next. The spec for A is in `.kiro/specs/web-interface/`.
 4. The original blueprint is `REVENANT-Kiroween-2026-Plan.md`. `docs/roadmap.md` lists where the work departs from it.
 
 ## What works and how to try it
 
-All commands run from the repository root. Node 22.18 or newer. Install once with `npm ci --ignore-scripts` (no dependency install scripts are needed or approved).
-
-| Component | State | Try it |
-|---|---|---|
-| Evidence gate (`packages/domain`) | Works, unchanged since the baseline commit. Tested with synthetic records, and its types accept real stored files. | `npm test --prefix packages/domain` |
-| Repository URL intake (`packages/contracts`) | Works | `npm test --workspace @revenant/contracts` |
-| Read-only GitHub client, SQLite persistence, collections, CLI, local API (`apps/api`) | Works on synthetic data, one real recorded capture, and live GitHub within the rate limit | commands below |
-| Recorded capture of `sass/node-sass-middleware` | Real third-party data, replayable offline | `npm run revenant -- import --recorded node-sass-middleware` |
+Start the application. This builds the UI, then serves the UI and the API together:
 
 ```sh
-npm test                                   # 198 tests: domain 38, contracts 55, api 105. No network.
-npm run typecheck                          # strict TypeScript 7.0.2, 0 diagnostics
-
-# Offline, no network. Creates ./data/revenant.db (git-ignored).
-npm run revenant -- import --recorded node-sass-middleware
-npm run revenant -- list
-npm run revenant -- show <collection-id>
-
-# Live, read-only GET requests. 60 requests per hour without a token.
-npm run revenant -- rate-limit
-npm run revenant -- import https://github.com/sass/node-sass-middleware
-
-# Local HTTP API on 127.0.0.1:4180 (runs until you stop it)
-npm run serve
-curl -s -X POST -H "content-type: application/json" -d '{"url":"https://github.com/sass/node-sass-middleware"}' http://127.0.0.1:4180/api/imports
-curl -s http://127.0.0.1:4180/api/collections
+npm ci --ignore-scripts      # once
+npm run start                # http://127.0.0.1:4180
 ```
 
-What a collection tells you: pinned SHA, repository facts as GitHub reported them, commit window with parents, tags and releases as timestamped observations, up to 30 selected files with digests, an explicit list of what was omitted and why, a coverage row for each of eight sources (three are `not_collected`), the data origin (`live_github`, `recorded_github` or `synthetic_fixture`), three fingerprints, and `repair input NO`.
+To see a stored collection without using GitHub quota, first seed the local database from the recorded capture: `npm run revenant -- import --recorded node-sass-middleware`.
 
-Not implemented: reports, claims from real data, baseline selection, CI runs, issues and PRs, the browser UI, the MCP server, repair execution and the runner, model-assisted proposals, deployment.
+| What you can click | What you should see | Real or synthetic |
+|---|---|---|
+| Home: enter a public GitHub URL, then **Import repository** | Progress text, then the collection page. Invalid URLs are rejected before any request is made. GitHub errors show their code. | Real read-only GitHub requests (60 per hour without a token) |
+| Home: **Stored collections** | Every stored collection, with its status, data origin and pinned commit | Real stored data |
+| Collection page | Repository facts as GitHub reported them, the pinned SHA, the "No" repair-input label, a **Not known** section, eight coverage rows, stored files, omissions, releases and provenance | Real stored data. "Not known" is derived from the collection's own coverage. |
+| A file in **Stored source files** | The stored bytes with line numbers, integrity "Verified", the digests, and a GitHub link at the pinned commit. Click a line number, then shift-click another to select a range. The URL keeps the range. | Real stored bytes. Integrity is recomputed every time the file is opened. |
+| **Controlled repair demo** (header or home card) | A page clearly labelled SYNTHETIC FIXTURE, with "Status: not yet available" | Labelled synthetic. Nothing runs yet. |
+
+Not yet built: findings (deliverable B; the page says so), the runnable repair demo (deliverable C), MCP, CI, issue and PR history, and deployment.
+
+Other commands:
+- `npm test` (222 tests)
+- `npm run typecheck`
+- `node scripts/smoke-web.mjs`: a real-browser check that needs Edge or Chrome and a built UI
+- the CLI: `npm run revenant -- list | show <id> | import <url> | rate-limit`
+- `experiments/node-sass-middleware`: the milestone 1.5 evidence and harness
 
 ## Checks actually run (November 22, 2026)
 
@@ -99,20 +94,25 @@ Unchanged: `packages/domain/**`.
 
 ## Next concrete task
 
-Owner decision on the demo subject (see "Proposed alternative" in `docs/demo-feasibility.md`):
-1. One bounded retry of the same candidate on Node 26 LTS (one image pull, two runs, the harness and lockfile reused), or
-2. the blueprint's synthetic fixture `revival-sass-demo`, clearly labelled.
+**Deliverable B: supported diagnosis and recovery information.**
+- Build deterministic readers over the stored records that issue evidence IDs.
+- Produce findings only through `createClaimReport`.
+- Show each finding with its status (STATED, INFERRED or NO EVIDENCE) and a link to its exact lines in the source view.
+- Derive ordered recovery steps from the findings.
 
-How to reproduce milestone 1.5 (Docker Desktop must be running; about 3.2 GB of images):
-```sh
-cd experiments/node-sass-middleware
-node --test test/*.test.ts            # isolation flags and normalizer, 21 tests
-node controller.ts preflight          # pulls both pinned images, checks the toolchain offline
-node controller.ts acquire-before     # network on, scripts off
-node controller.ts run h1x historical # run IDs are single-use; pick new ones
-node controller.ts run b1x before
-node compare.mjs h1 b1x
-```
+After that comes deliverable C: the controlled repair demo, `revival-sass-demo`, with real isolated before-and-after runs.
+
+## Disk and disposable assets (owner asked on November 23; nothing deleted)
+
+Free space on C: was 14 GB (95% used). Each candidate below can be recreated from the committed evidence and pinned digests.
+
+| Item | Size | Needed to reproduce milestone 1.5? |
+|---|---|---|
+| Docker image `node@sha256:9d2667…` (Node 24.22.3) | 1.65 GB | Can be re-pulled by digest. **Likely reused by deliverable C.** |
+| Docker image `node@sha256:8f693e…` (Node 20.20.2) | 1.59 GB | Can be re-pulled by digest. Not needed for A, B or C. |
+| `experiments/node-sass-middleware/work/` (inputs and raw outputs) | 142 MB | No. The evidence is committed in `runs/`, and the inputs can be re-acquired, although the npm registry may resolve to different versions later. |
+| `%TEMP%/revenant-probe` (Node 24 zip and scratch installs) | 204 MB | No |
+| `%TEMP%/revenant-ms15-static`, `%TEMP%/revenant-shots`, `%TEMP%/rev-*.cjs` | under 1 MB | No |
 
 ## Pending owner actions
 

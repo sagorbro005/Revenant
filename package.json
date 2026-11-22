@@ -13,9 +13,12 @@
   },
   "scripts": {
     "test": "npm test --workspaces --if-present",
-    "typecheck": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json && tsc -p apps/web/tsconfig.json",
     "revenant": "node --disable-warning=ExperimentalWarning apps/api/src/cli.ts",
-    "serve": "node --disable-warning=ExperimentalWarning apps/api/src/server-main.ts"
+    "serve": "node --disable-warning=ExperimentalWarning apps/api/src/server-main.ts",
+    "build:web": "npm run build --workspace @revenant/web",
+    "dev:web": "npm run dev --workspace @revenant/web",
+    "start": "npm run build:web && npm run serve"
   },
   "devDependencies": {
     "@types/better-sqlite3": "9.6.0",

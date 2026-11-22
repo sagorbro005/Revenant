@@ -575,3 +575,8 @@ export function toGateRecords(db: Db, collectionId: string): SourceRecord[] {
       contentDigest: r.content_digest,
     }));
 }
+
+/** True when the collection's file membership includes the record. */
+export function collectionContainsRecord(db: Db, collectionId: string, recordId: string): boolean {
+  return db.prepare('SELECT 1 FROM collection_files WHERE collection_id = ? AND record_id = ?').get(collectionId, recordId) !== undefined;
+}

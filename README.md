@@ -11,7 +11,7 @@ REVENANT investigates abandoned public GitHub repositories and helps restore the
 | Evidence gate (`packages/domain`) | Implemented. Tested with **synthetic** records. Unchanged since the baseline commit. |
 | Read-only GitHub ingestion, SQLite persistence, local API and CLI (`apps/api`) | Implemented (milestone 1). Verified on synthetic data, one **real recorded capture** of `sass/node-sass-middleware`, and a live import within the rate limit. |
 | Reports, baseline selection, CI runs, issues and PRs | Not implemented (milestone 2). |
-| Browser interface | Not implemented. |
+| Browser interface (`apps/web`) | Implemented (deliverable A). You can import a public repository, see its real metadata, coverage and an explicit "Not known" list, and open each stored source file at exact lines. Findings are not shown yet. |
 | Repair execution in an isolated runner | Not implemented. A feasibility experiment (milestone 1.5) found that the candidate `sass/node-sass-middleware` **passes unmodified on Node 24** when node-sass builds from source, so it is not a repair demo. See [docs/demo-feasibility.md](./docs/demo-feasibility.md). The demo subject is undecided. |
 | MCP server | Not implemented. |
 
@@ -23,18 +23,20 @@ Node.js 22.18 or newer (tested on 22.23.2 and 24.22.3).
 
 ```sh
 npm ci --ignore-scripts
-npm test                    # 198 tests, no network
+npm test                    # 222 tests, no network
 npm run typecheck           # strict TypeScript, 0 diagnostics
 
 # Offline replay of a real recorded capture. Creates ./data/revenant.db (git-ignored).
 npm run revenant -- import --recorded node-sass-middleware
 npm run revenant -- list
 
+# Browser interface and API together on http://127.0.0.1:4180
+npm run start
+
 # Live, read-only requests. 60 per hour without a GITHUB_TOKEN.
 npm run revenant -- rate-limit
 npm run revenant -- import https://github.com/sass/node-sass-middleware
 
-npm run serve               # local API on 127.0.0.1:4180
 ```
 
 The recorded capture in [fixtures/github-recorded/node-sass-middleware](./fixtures/github-recorded/node-sass-middleware/ATTRIBUTION.md) is real third-party data with its license text and capture times. It is not evidence that the project is broken.

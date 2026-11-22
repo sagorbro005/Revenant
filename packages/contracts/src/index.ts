@@ -24,4 +24,17 @@ export type {
   OmissionReason,
 } from './coverage.ts';
 export { COLLECTION_ID, CollectionParamsSchema, ImportRequestSchema, RECORD_ID, RecordParamsSchema } from './api.ts';
+export {
+  ApiErrorSchema,
+  CollectionListSchema,
+  CollectionSummarySchema,
+  CollectionViewSchema,
+  CoverageEntrySchema,
+  ImportStartedSchema,
+  RecordListSchema,
+  RecordMetaSchema,
+  RecordViewSchema,
+  githubBlobUrl,
+} from './views.ts';
+export type { CollectionSummary, CollectionViewData, ImportStarted, RecordMeta, RecordViewData } from './views.ts';
 export type { ApiError, ImportRequest } from './api.ts';

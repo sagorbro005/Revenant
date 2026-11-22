@@ -13,6 +13,19 @@ Written November 22, 2026. The original blueprint is `REVENANT-Kiroween-2026-Pla
 | Model-assisted proposals | Not implemented | No code. |
 | Git history | Local repository created this session | Commit `835baa7` imports the existing work unchanged. Milestone 1 is committed after it. |
 
+## Current plan (November 23, 2026; supersedes the order in section 3)
+
+Priority: a complete working user journey in a usable application. No further open-ended research. The `sass/node-sass-middleware` result is final (no-go, `docs/demo-feasibility.md`). No Node 26 retry and no hunt for another real repository.
+
+| Deliverable | Scope | Exit |
+|---|---|---|
+| **A. Browser interface** (`.kiro/specs/web-interface/`) | Enter a public GitHub URL. Show the real imported metadata, provenance and coverage. Open each stored source file at its exact lines. Show unknown and uncollected information explicitly. Add a separate, prominently labeled "Controlled repair demo" entry (marked "not yet available" until C). | Works against the live importer and the stored records. API and UI tests pass. |
+| **B. Supported diagnosis and recovery information** | Turn stored records into gate-validated findings (STATED, INFERRED, NO EVIDENCE) through the existing evidence gate. Each finding links to its exact source lines. Ordered recovery steps are derived from findings. | Findings come only from the gate. Wrong-source and unrelated-evidence tests pass. |
+| **C. Controlled repair demo** | The synthetic, labeled fixture `revival-sass-demo`. A real failing check runs in an isolated container, followed by a source-backed diagnosis, a minimal patch preview, and real verification after the patch, with receipts. It reuses `experiments/node-sass-middleware/docker-args.ts`. | The before-run actually fails, the after-run actually passes, and the patch digest and logs are kept. It is never described as a discovered real-world failure. |
+| Later, still planned | MCP server connected to Kiro, deeper history analysis (CI runs, issues, PRs, baseline selection), deployment, submission preparation | after A to C pass their acceptance checks |
+
+The project is not complete until the full acceptance checks pass.
+
 ## 2. Changes from the blueprint
 
 | # | Blueprint | Roadmap | Why | Verified how |

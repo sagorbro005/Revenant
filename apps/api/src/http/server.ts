@@ -1,9 +1,11 @@
 import Fastify from 'fastify';
 import type { FastifyInstance, FastifyReply } from 'fastify';
-import { CollectionParamsSchema, ImportRequestSchema, RecordParamsSchema, parseRepositoryUrl } from '@revenant/contracts';
+import { COLLECTION_ID, CollectionParamsSchema, ImportRequestSchema, RecordParamsSchema, githubBlobUrl, parseRepositoryUrl } from '@revenant/contracts';
+import { z } from 'zod';
 import { COLLECTOR_VERSION } from '../config.ts';
 import type { Db } from '../db/open.ts';
-import { getCollection, getRecord, listCollectionRecords, listCollections } from '../db/store.ts';
+import { collectionContainsRecord, getCollection, getRecord, listCollectionRecords, listCollections } from '../db/store.ts';
+import { DEFAULT_WEB_DIST, registerSpa } from './spa.ts';
 import type { ImportService } from '../ingest/service.ts';
 
 export interface AppOptions {
@@ -11,7 +13,11 @@ export interface AppOptions {
   readonly service: ImportService;
   /** Pass a pino destination to capture logs. Defaults to no logging. */
   readonly logStream?: { write(line: string): void };
+  /** Directory of the built web UI. null disables the UI. Defaults to apps/web/dist. */
+  readonly webDist?: string | null;
 }
+
+const RecordQuerySchema = z.strictObject({ collection: z.string().regex(COLLECTION_ID).optional() });
 
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 const MAX_BODY_BYTES = 4096;
@@ -68,7 +74,7 @@ export function createApp(options: AppOptions): FastifyInstance {
 
   app.addHook('onSend', async (_request, reply, payload) => {
     reply.header('x-content-type-options', 'nosniff');
-    reply.header('cache-control', 'no-store');
+    if (!reply.hasHeader('cache-control')) reply.header('cache-control', 'no-store');
     return payload;
   });
 
@@ -109,16 +115,36 @@ export function createApp(options: AppOptions): FastifyInstance {
   app.get('/api/collections/:collectionId/records', async (request, reply) => {
     const params = CollectionParamsSchema.safeParse(request.params);
     if (!params.success) return sendError(reply, 400, 'invalid_collection_id', 'Collection IDs look like col_ followed by 24 hex characters.');
-    if (getCollection(db, params.data.collectionId) === null) return sendError(reply, 404, 'collection_not_found', 'No such collection.');
-    return { collectionId: params.data.collectionId, records: listCollectionRecords(db, params.data.collectionId) };
+    const view = getCollection(db, params.data.collectionId);
+    if (view === null) return sendError(reply, 404, 'collection_not_found', 'No such collection.');
+    const fullName = view.repository?.fullName ?? null;
+    const records = listCollectionRecords(db, params.data.collectionId).map((r) => ({
+      ...r,
+      githubUrl: fullName === null || view.pinnedSha === null ? null : githubBlobUrl(fullName, view.pinnedSha, r.path),
+    }));
+    return { collectionId: params.data.collectionId, records };
   });
 
   app.get('/api/records/:recordId', async (request, reply) => {
     const params = RecordParamsSchema.safeParse(request.params);
     if (!params.success) return sendError(reply, 400, 'invalid_record_id', 'Record IDs look like rec_ followed by 24 hex characters.');
+    const query = RecordQuerySchema.safeParse(request.query ?? {});
+    if (!query.success) return sendError(reply, 400, 'invalid_query', 'Only ?collection=col_<24 hex> is accepted.');
     const record = getRecord(db, params.data.recordId);
-    return record === null ? sendError(reply, 404, 'record_not_found', 'No such record.') : record;
+    if (record === null) return sendError(reply, 404, 'record_not_found', 'No such record.');
+    let collectionId: string | null = null;
+    let githubUrl: string | null = null;
+    if (query.data.collection !== undefined) {
+      const view = getCollection(db, query.data.collection);
+      if (view === null || !collectionContainsRecord(db, query.data.collection, record.recordId)) {
+        return sendError(reply, 404, 'record_not_in_collection', 'That collection does not contain this record.');
+      }
+      collectionId = view.id;
+      githubUrl = view.repository?.fullName == null ? null : githubBlobUrl(view.repository.fullName, record.snapshotSha, record.path);
+    }
+    return { ...record, collectionId, githubUrl };
   });
 
+  registerSpa(app, options.webDist === undefined ? DEFAULT_WEB_DIST : options.webDist);
   return app;
 }

@@ -76,3 +76,16 @@ The work was imported unchanged into git as commit `835baa7`.
 - Result: **no-go for this candidate.** The unmodified repository passes on Node 24.22.3 when node-sass is built from source with a full toolchain. Following the stop rule, no patch was written and no failure was introduced.
 - Mistakes found and fixed: a wrong expected string in a normalizer test, a misleading CR check in Git Bash (the bytes were already LF), and an inline shell script that broke on quoting. That last one changed nothing and was redone with file edits.
 - Not done: Node 26 runs, a synthetic fixture, a repair, any push or publish. No money was spent; about 3.2 GB of images were downloaded, as approved.
+
+### 6. Deliverable A: browser interface, November 23, 2026
+
+- Tool: Kiro IDE agent. Model as reported by the session: Claude Opus 5.5.
+- Human did: accepted the milestone 1.5 no-go. Chose the labelled synthetic fixture for the repair demo. Set the A, B, C plan. Asked about disk space and disposable assets before any deletion.
+- Agent did (reproduced):
+  - Measured disk space and listed disposable assets. Nothing was deleted.
+  - Updated the roadmap and wrote `.kiro/specs/web-interface/`.
+  - Installed React 19.3.1, Vite 8.3.8, Vitest 5.1.1, jsdom 31.0.1 and Testing Library, at exact versions checked against the registry. No new install scripts.
+  - Added shared response schemas, GitHub permalinks, and static SPA serving with a content security policy. Built the UI.
+  - Wrote 9 API tests, 15 UI tests and a 13-check real-browser smoke test.
+  - Reviewed screenshots and fixed three visual defects they revealed: a focus outline on headings, colour applied to whole coverage rows, and oversized monospace headings.
+- Not done: findings, the runnable demo, a live import submitted through the browser form, a Node 24 run of the new tests, and a 360 px render (headless Edge clamps the window width).
