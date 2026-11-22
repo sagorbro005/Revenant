@@ -12,7 +12,7 @@ REVENANT investigates abandoned public GitHub repositories and helps restore the
 | Read-only GitHub ingestion, SQLite persistence, local API and CLI (`apps/api`) | Implemented (milestone 1). Verified on synthetic data, one **real recorded capture** of `sass/node-sass-middleware`, and a live import within the rate limit. |
 | Reports, baseline selection, CI runs, issues and PRs | Not implemented (milestone 2). |
 | Browser interface | Not implemented. |
-| Repair execution in an isolated runner | Not implemented. A feasibility experiment on the demo candidate comes first (milestone 1.5). |
+| Repair execution in an isolated runner | Not implemented. A feasibility experiment (milestone 1.5) found that the candidate `sass/node-sass-middleware` **passes unmodified on Node 24** when node-sass builds from source, so it is not a repair demo. See [docs/demo-feasibility.md](./docs/demo-feasibility.md). The demo subject is undecided. |
 | MCP server | Not implemented. |
 
 REVENANT has not produced a claim from real repository data yet, and no repair has been verified. Collections are bounded static-analysis inputs and are never repair inputs. Details: [docs/STATUS.md](./docs/STATUS.md). Plan and changes from the blueprint: [docs/roadmap.md](./docs/roadmap.md). Original blueprint: [REVENANT-Kiroween-2026-Plan.md](./REVENANT-Kiroween-2026-Plan.md).

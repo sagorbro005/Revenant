@@ -1,0 +1,7 @@
+.swatch {
+  background-color: #4d7c0f;
+  color: #f7fee7;
+  padding: 24px; }
+
+.label::after {
+  content: "Moss"; }

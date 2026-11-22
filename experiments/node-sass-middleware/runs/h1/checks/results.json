@@ -1,0 +1,140 @@
+{
+  "label": "historical",
+  "fixtures": {
+    "scss.test.default": {
+      "status": 200,
+      "rawSha256": "4aa736ef3d74a4881a267637b42b882049181cfd94f100fe093441e7e95e56eb",
+      "normalized": {
+        "ok": true,
+        "value": "body{margin:0}body ul{margin:0;/*toss in a comment here*/}body ul li{list-style:none}body ul li a{color:blue;text-decoration:none}body ul li a:hover{color:green}"
+      },
+      "nextErr": null
+    },
+    "scss.index.default": {
+      "status": 200,
+      "rawSha256": "4aa736ef3d74a4881a267637b42b882049181cfd94f100fe093441e7e95e56eb",
+      "normalized": {
+        "ok": true,
+        "value": "body{margin:0}body ul{margin:0;/*toss in a comment here*/}body ul li{list-style:none}body ul li a{color:blue;text-decoration:none}body ul li a:hover{color:green}"
+      },
+      "nextErr": null
+    },
+    "scss.test.compressed": {
+      "status": 200,
+      "rawSha256": "420ed58d0ad0cc75d88cfd3e717c10913c5c33af6d75548c9ed638e8fa7e8fac",
+      "normalized": {
+        "ok": true,
+        "value": "body{margin:0}body ul{margin:0}body ul li{list-style:none}body ul li a{color:blue;text-decoration:none}body ul li a:hover{color:green}"
+      },
+      "nextErr": null
+    },
+    "scss.index.compressed": {
+      "status": 200,
+      "rawSha256": "420ed58d0ad0cc75d88cfd3e717c10913c5c33af6d75548c9ed638e8fa7e8fac",
+      "normalized": {
+        "ok": true,
+        "value": "body{margin:0}body ul{margin:0}body ul li{list-style:none}body ul li a{color:blue;text-decoration:none}body ul li a:hover{color:green}"
+      },
+      "nextErr": null
+    },
+    "sass.test.default": {
+      "status": 200,
+      "rawSha256": "4aa736ef3d74a4881a267637b42b882049181cfd94f100fe093441e7e95e56eb",
+      "normalized": {
+        "ok": true,
+        "value": "body{margin:0}body ul{margin:0;/*toss in a comment here*/}body ul li{list-style:none}body ul li a{color:blue;text-decoration:none}body ul li a:hover{color:green}"
+      },
+      "nextErr": null
+    },
+    "sass.index.default": {
+      "status": 200,
+      "rawSha256": "4aa736ef3d74a4881a267637b42b882049181cfd94f100fe093441e7e95e56eb",
+      "normalized": {
+        "ok": true,
+        "value": "body{margin:0}body ul{margin:0;/*toss in a comment here*/}body ul li{list-style:none}body ul li a{color:blue;text-decoration:none}body ul li a:hover{color:green}"
+      },
+      "nextErr": null
+    },
+    "sass.test.compressed": {
+      "status": 200,
+      "rawSha256": "420ed58d0ad0cc75d88cfd3e717c10913c5c33af6d75548c9ed638e8fa7e8fac",
+      "normalized": {
+        "ok": true,
+        "value": "body{margin:0}body ul{margin:0}body ul li{list-style:none}body ul li a{color:blue;text-decoration:none}body ul li a:hover{color:green}"
+      },
+      "nextErr": null
+    },
+    "sass.index.compressed": {
+      "status": 200,
+      "rawSha256": "420ed58d0ad0cc75d88cfd3e717c10913c5c33af6d75548c9ed638e8fa7e8fac",
+      "normalized": {
+        "ok": true,
+        "value": "body{margin:0}body ul{margin:0}body ul li{list-style:none}body ul li a{color:blue;text-decoration:none}body ul li a:hover{color:green}"
+      },
+      "nextErr": null
+    }
+  },
+  "probes": {
+    "error": {
+      "status": 500,
+      "nextCalled": true,
+      "nextErr": {
+        "line": 20,
+        "column": 8,
+        "file": "bad.scss",
+        "message": "property \"background\" must be followed by a ':'"
+      }
+    },
+    "include": {
+      "status": 200,
+      "rawSha256": "50168db33e6872f13c1be50ef49611444258a9000f09051ca1703704401b2f2c",
+      "normalized": {
+        "ok": true,
+        "value": ".shared{margin:2px}.page{color:#1d4ed8}"
+      },
+      "nextErr": null
+    },
+    "deps": {
+      "firstStatus": 404,
+      "secondStatus": 404,
+      "nextErr": null,
+      "firstHasRed": true,
+      "secondHasBlue": true
+    },
+    "sourcemap": {
+      "status": 404,
+      "nextErr": null,
+      "mapExists": true,
+      "version": 3,
+      "sources": [
+        "index.scss",
+        "_part.scss"
+      ],
+      "renderLogValues": [
+        "<dir>/index.scss",
+        "<dir>/index.css.map"
+      ]
+    }
+  },
+  "themes": {
+    "ember": {
+      "status": 200,
+      "rawSha256": "73e58559f06ba5a974ca7550dcd236dcecbd3f8302a0ef4bea3d73509055aaea",
+      "normalized": {
+        "ok": true,
+        "value": ".swatch{background-color:#c2410c;color:#fff7ed;padding:24px}.label::after{content:\"Ember\"}"
+      },
+      "containsExpected": true
+    },
+    "moss": {
+      "status": 200,
+      "rawSha256": "34f6ec356ab03ad3ce1edadf93e41b99864ca2c398e49ed1da7b26a9517c092c",
+      "normalized": {
+        "ok": true,
+        "value": ".swatch{background-color:#4d7c0f;color:#f7fee7;padding:24px}.label::after{content:\"Moss\"}"
+      },
+      "containsExpected": true
+    }
+  },
+  "uncaught": []
+}

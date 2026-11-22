@@ -1,0 +1,243 @@
+{
+  "reference": "h1",
+  "runs": {
+    "b1": {
+      "passed": true,
+      "failed": [],
+      "checks": [
+        {
+          "name": "C-CSS scss.test.default",
+          "pass": true,
+          "detail": {
+            "rawEqual": true
+          }
+        },
+        {
+          "name": "C-CSS scss.index.default",
+          "pass": true,
+          "detail": {
+            "rawEqual": true
+          }
+        },
+        {
+          "name": "C-CSS scss.test.compressed",
+          "pass": true,
+          "detail": {
+            "rawEqual": true
+          }
+        },
+        {
+          "name": "C-CSS scss.index.compressed",
+          "pass": true,
+          "detail": {
+            "rawEqual": true
+          }
+        },
+        {
+          "name": "C-CSS sass.test.default",
+          "pass": true,
+          "detail": {
+            "rawEqual": true
+          }
+        },
+        {
+          "name": "C-CSS sass.index.default",
+          "pass": true,
+          "detail": {
+            "rawEqual": true
+          }
+        },
+        {
+          "name": "C-CSS sass.test.compressed",
+          "pass": true,
+          "detail": {
+            "rawEqual": true
+          }
+        },
+        {
+          "name": "C-CSS sass.index.compressed",
+          "pass": true,
+          "detail": {
+            "rawEqual": true
+          }
+        },
+        {
+          "name": "P-ERROR",
+          "pass": true,
+          "detail": {
+            "line": 20,
+            "column": 8,
+            "message": "property \"background\" must be followed by a ':'",
+            "referenceColumn": 8,
+            "referenceMessage": "property \"background\" must be followed by a ':'"
+          }
+        },
+        {
+          "name": "P-INCLUDE",
+          "pass": true
+        },
+        {
+          "name": "P-DEPS",
+          "pass": true,
+          "detail": {
+            "firstStatus": 404,
+            "secondStatus": 404,
+            "nextErr": null,
+            "firstHasRed": true,
+            "secondHasBlue": true
+          }
+        },
+        {
+          "name": "P-SOURCEMAP",
+          "pass": true,
+          "detail": {
+            "sources": [
+              "index.scss",
+              "_part.scss"
+            ],
+            "renderLogValues": [
+              "<dir>/index.scss",
+              "<dir>/index.css.map"
+            ]
+          }
+        },
+        {
+          "name": "C-ARTIFACT ember",
+          "pass": true
+        },
+        {
+          "name": "C-ARTIFACT moss",
+          "pass": true
+        },
+        {
+          "name": "C-ARTIFACT themes differ",
+          "pass": true
+        },
+        {
+          "name": "no uncaught exceptions",
+          "pass": true,
+          "detail": []
+        }
+      ]
+    },
+    "b2": {
+      "passed": true,
+      "failed": [],
+      "checks": [
+        {
+          "name": "C-CSS scss.test.default",
+          "pass": true,
+          "detail": {
+            "rawEqual": true
+          }
+        },
+        {
+          "name": "C-CSS scss.index.default",
+          "pass": true,
+          "detail": {
+            "rawEqual": true
+          }
+        },
+        {
+          "name": "C-CSS scss.test.compressed",
+          "pass": true,
+          "detail": {
+            "rawEqual": true
+          }
+        },
+        {
+          "name": "C-CSS scss.index.compressed",
+          "pass": true,
+          "detail": {
+            "rawEqual": true
+          }
+        },
+        {
+          "name": "C-CSS sass.test.default",
+          "pass": true,
+          "detail": {
+            "rawEqual": true
+          }
+        },
+        {
+          "name": "C-CSS sass.index.default",
+          "pass": true,
+          "detail": {
+            "rawEqual": true
+          }
+        },
+        {
+          "name": "C-CSS sass.test.compressed",
+          "pass": true,
+          "detail": {
+            "rawEqual": true
+          }
+        },
+        {
+          "name": "C-CSS sass.index.compressed",
+          "pass": true,
+          "detail": {
+            "rawEqual": true
+          }
+        },
+        {
+          "name": "P-ERROR",
+          "pass": true,
+          "detail": {
+            "line": 20,
+            "column": 8,
+            "message": "property \"background\" must be followed by a ':'",
+            "referenceColumn": 8,
+            "referenceMessage": "property \"background\" must be followed by a ':'"
+          }
+        },
+        {
+          "name": "P-INCLUDE",
+          "pass": true
+        },
+        {
+          "name": "P-DEPS",
+          "pass": true,
+          "detail": {
+            "firstStatus": 404,
+            "secondStatus": 404,
+            "nextErr": null,
+            "firstHasRed": true,
+            "secondHasBlue": true
+          }
+        },
+        {
+          "name": "P-SOURCEMAP",
+          "pass": true,
+          "detail": {
+            "sources": [
+              "index.scss",
+              "_part.scss"
+            ],
+            "renderLogValues": [
+              "<dir>/index.scss",
+              "<dir>/index.css.map"
+            ]
+          }
+        },
+        {
+          "name": "C-ARTIFACT ember",
+          "pass": true
+        },
+        {
+          "name": "C-ARTIFACT moss",
+          "pass": true
+        },
+        {
+          "name": "C-ARTIFACT themes differ",
+          "pass": true
+        },
+        {
+          "name": "no uncaught exceptions",
+          "pass": true,
+          "detail": []
+        }
+      ]
+    }
+  }
+}

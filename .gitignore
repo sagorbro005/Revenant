@@ -13,3 +13,6 @@ data/
 .env
 .env.*
 !.env.example
+
+# Milestone 1.5 experiment: large inputs and raw run directories stay local; committed evidence lives in runs/*/evidence
+experiments/node-sass-middleware/work/

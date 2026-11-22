@@ -1,0 +1,121 @@
+{
+  "runId": "b1",
+  "purpose": "execution: before",
+  "phase": "execute",
+  "image": "node:24.22.3-bookworm@sha256:9d266751ca3d7fdbe651c878ffd5ad0a42fed49a18c283509267c97f025b7496",
+  "imageLocal": "[\"node@sha256:9d266751ca3d7fdbe651c878ffd5ad0a42fed49a18c283509267c97f025b7496\"] sha256:9d266751ca3d7fdbe651c878ffd5ad0a42fed49a18c283509267c97f025b7496",
+  "host": {
+    "platform": "win32",
+    "docker": "29.9.2 linux/amd64 6.18.58.1-microsoft-standard-WSL2"
+  },
+  "limits": {
+    "cpus": "2",
+    "memory": "3g",
+    "pids": "512",
+    "nofile": "4096:4096",
+    "tmpfs": "/tmp:rw,exec,nosuid,size=512m",
+    "wallMs": 2700000
+  },
+  "argv": [
+    "docker",
+    "run",
+    "--name",
+    "rev15-b1",
+    "--user",
+    "1000:1000",
+    "--read-only",
+    "--tmpfs",
+    "/tmp:rw,exec,nosuid,size=512m",
+    "--mount",
+    "type=volume,src=rev15-b1,dst=/home/node",
+    "--mount",
+    "type=bind,src=<experiment>/harness,dst=/harness,readonly",
+    "--mount",
+    "type=bind,src=<experiment>/work\\inputs\\before,dst=/inputs,readonly",
+    "--cap-drop",
+    "ALL",
+    "--security-opt",
+    "no-new-privileges",
+    "--cpus",
+    "2",
+    "--memory",
+    "3g",
+    "--memory-swap",
+    "3g",
+    "--pids-limit",
+    "512",
+    "--ulimit",
+    "nofile=4096:4096",
+    "--network",
+    "none",
+    "--workdir",
+    "/home/node",
+    "--env",
+    "CI=true",
+    "--env",
+    "HOME=/home/node",
+    "--env",
+    "npm_config_audit=false",
+    "--env",
+    "npm_config_fund=false",
+    "--env",
+    "npm_config_nodedir=/usr/local",
+    "--env",
+    "npm_config_offline=true",
+    "--env",
+    "npm_config_registry=https://registry.npmjs.org/",
+    "--env",
+    "npm_config_update_notifier=false",
+    "node:24.22.3-bookworm@sha256:9d266751ca3d7fdbe651c878ffd5ad0a42fed49a18c283509267c97f025b7496",
+    "bash",
+    "/harness/execute.sh",
+    "before"
+  ],
+  "startedAt": "2026-11-22T19:07:04.025Z",
+  "finishedAt": "2026-11-22T19:11:03.379Z",
+  "containerExit": 0,
+  "timedOut": false,
+  "inputs": "3e8b3af32d960093d79814df6aa7adac0889b26bf55bbf4f6e7cf148bdacc7d6  npm-cache.tar\ne5ac58e22b61c663931509fec8633569d4580a8ab2dcb3c62ff5ad4cd58c9287  package-lock.json\n4e0e5a27c2025b01598978fac97fadfc7210483f4f75145a950b0ac9049e115e  source.tar",
+  "patchSha256": "none",
+  "lockfileSha256": "e5ac58e22b61c663931509fec8633569d4580a8ab2dcb3c62ff5ad4cd58c9287",
+  "steps": [
+    {
+      "name": "install",
+      "exit": 0,
+      "seconds": 227.2,
+      "logSha256": "bba75095987a208b65dae7465e8951f0ca1f375342acdd61f42ca2d663b208b4"
+    },
+    {
+      "name": "lint",
+      "exit": 0,
+      "seconds": 1.1,
+      "logSha256": "436940bf8dac1ef8b61c0ebec68b7dfdbd6a4272ce5264411a4b1d93769ea711"
+    },
+    {
+      "name": "test",
+      "exit": 0,
+      "seconds": 2.6,
+      "logSha256": "62160d33d61604faf0543ae932eb67ff54e3619fd00d3c40a0852d0d2131a73c"
+    },
+    {
+      "name": "css",
+      "exit": 0,
+      "seconds": 1.7,
+      "logSha256": "36112c8aa48846cd40e27b8df46c6ef57cf9be36e1124890885c8d9012148bb7"
+    }
+  ],
+  "classification": {
+    "category": "ran",
+    "setupFailure": false,
+    "reason": "all steps ran",
+    "signature": [],
+    "tests": {
+      "passing": 33,
+      "failing": 0,
+      "pending": 0
+    },
+    "lintExit": 0,
+    "cssExit": 0
+  },
+  "environment": "date_utc=2026-11-22T19:07:05Z\nnode=v24.22.3\nnpm=11.19.1\nuid=1000 gid=1000\nkernel=6.18.58.1-microsoft-standard-WSL2\nos=Debian GNU/Linux 12 (bookworm)\npython3=Python 3.11.2\ngxx=g++ (Debian 12.2.0-14+deb12u1) 12.2.0\nmake=GNU Make 4.3\ngit=git version 2.39.5\nnode_headers_common_gypi=present\nnode_headers_node_h=present\nnet_interfaces=lo \ncpu_quota=200000 100000\nmemory_max=3221225472\npids_max=512\ncapabilities_effective=0000000000000000\nno_new_privs=1\nenv_names=CI HOME HOSTNAME NODE_VERSION PATH PWD SHLVL YARN_VERSION _ npm_config_audit npm_config_fund npm_config_nodedir npm_config_offline npm_config_registry npm_config_update_notifier"
+}

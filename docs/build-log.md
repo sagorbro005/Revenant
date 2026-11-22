@@ -67,3 +67,12 @@ The work was imported unchanged into git as commit `835baa7`.
 - Human did: asked for the feasibility experiment, with its ten requirements and the decision rules.
 - Agent did (reproduced): checked Docker (client 29.9.2, engine stopped); read the recorded capture; read 12 test and config files from `raw.githubusercontent.com` as text, verifying each blob SHA against the pinned tree; read npm metadata for `node-sass` and `sass`; listed the node-sass v9.0.0 release assets (1 API request); read the Node.js release status. Retried the milestone 1 HTTP live-import smoke test once, and it completed. Wrote `.kiro/specs/demo-feasibility/`.
 - Not done: no container run, no imported code executed, no repair written.
+
+### 5. Milestone 1.5 experiment, November 22, 2026
+
+- Tool: Kiro IDE agent. Model as reported by the session: Claude Opus 5.5.
+- Human did: approved the spec with seven conditions (Node 24 target with exact versions and digests, destinations identified before download, a fully provisioned offline environment, a test-edit policy with behaviour probes, a recorded lockfile, a frozen baseline resolution, raw CSS kept with a pre-defined normalization), plus the stop rule.
+- Agent did (reproduced): launched Docker Desktop (per-user app, no extra privileges). Checked the Docker configuration (no injected proxies or credentials). Identified network destinations with a HEAD request. Added FE-12 to FE-16 to the spec. Wrote the controller, the isolation policy and its tests, the harness, the oracle and the probes. Ran preflight on both images, acquisition A1, the historical reference H1 on Node 20, and baselines B1 and B2 on Node 24. Compared the results and wrote `docs/demo-feasibility.md`.
+- Result: **no-go for this candidate.** The unmodified repository passes on Node 24.22.3 when node-sass is built from source with a full toolchain. Following the stop rule, no patch was written and no failure was introduced.
+- Mistakes found and fixed: a wrong expected string in a normalizer test, a misleading CR check in Git Bash (the bytes were already LF), and an inline shell script that broke on quoting. That last one changed nothing and was redone with file edits.
+- Not done: Node 26 runs, a synthetic fixture, a repair, any push or publish. No money was spent; about 3.2 GB of images were downloaded, as approved.

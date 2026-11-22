@@ -1,0 +1,10 @@
+{
+  "version": 3,
+  "file": "index.css",
+  "sources": [
+    "index.scss",
+    "_part.scss"
+  ],
+  "names": [],
+  "mappings": "ACAA,AAAA,EAAE,CAAC;EAAE,KAAK,EAAE,GAAG,GAAI"
+}

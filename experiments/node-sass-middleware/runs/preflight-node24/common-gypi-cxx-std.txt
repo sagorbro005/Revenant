@@ -1,0 +1,6 @@
+  'target_defaults': {
+        'cflags_cc': [
+          '-std=gnu++20',
+              'CLANG_CXX_LANGUAGE_STANDARD': 'gnu++20',  # -std=gnu++20
+        'cflags_cc': [
+          '-qxclang=-std=c++14',

@@ -1,0 +1,7 @@
+.swatch {
+  background-color: #c2410c;
+  color: #fff7ed;
+  padding: 24px; }
+
+.label::after {
+  content: "Ember"; }

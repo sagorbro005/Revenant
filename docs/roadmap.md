@@ -37,7 +37,7 @@ Dates are Dhaka time and are targets. The internal submission target in the blue
 Spec: `.kiro/specs/ingestion-foundation/`. npm workspaces, strict type check, SQLite schema and migrations, a read-only GitHub client, bounded pinned import of repository metadata, commits, tags, releases and selected files, a local API and a CLI. Records conform to the domain `SourceRecord` type and re-verify their digests on read.
 Exit: import of a recorded real repository and a synthetic edge-case set is idempotent, honest about coverage, and passes all tests on Node 22 and 24. One optional live import of a public repository, subject to the owner's token decision.
 
-### M1.5. Demo feasibility experiment (moved here by the owner, Nov 24)
+### M1.5. Demo feasibility experiment (done Nov 22: no-go for this candidate; see `docs/demo-feasibility.md`)
 
 A small, isolated experiment before any UI work. It is not the full runner (that stays in M4). Questions, in order:
 1. Does `sass/node-sass-middleware` actually fail on a supported runtime (Node 24, and its declared engines), and with what exact command, exit code and output? Do not infer failure from the archived flag.

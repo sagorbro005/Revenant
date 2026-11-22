@@ -1,12 +1,12 @@
 # REVENANT status
 
-Last updated: November 22, 2026, after milestone 1. Update this file at the end of every milestone and every working session.
+Last updated: November 22, 2026, after milestone 1.5 (demo feasibility). Update this file at the end of every milestone and every working session.
 
 ## Resume in a fresh chat
 
 1. Read `.kiro/steering/*.md` (loaded automatically in Kiro), then this file, then `docs/roadmap.md`.
 2. Milestone 1 (`.kiro/specs/ingestion-foundation/`) is implemented and verified locally.
-3. **Milestone 1.5** (`.kiro/specs/demo-feasibility/`) is drafted and awaits the owner's review. No container has run and no imported code has executed. Do not start the UI or milestone 2 first.
+3. **Milestone 1.5 is complete: no-go for `sass/node-sass-middleware` as a repair demo.** On Node 24.22.3 with a full toolchain, the unmodified repository installs (node-sass builds from source), lints and passes all 33 tests in two fresh offline containers. See `docs/demo-feasibility.md`. **The owner must choose the demo subject next** (Node 26 retry of the same candidate, or the labelled synthetic fixture). Do not start the UI or milestone 2 before that decision.
 4. The original blueprint is `REVENANT-Kiroween-2026-Plan.md`. `docs/roadmap.md` lists where the work departs from it.
 
 ## What works and how to try it
@@ -99,15 +99,20 @@ Unchanged: `packages/domain/**`.
 
 ## Next concrete task
 
-Owner reviews `.kiro/specs/demo-feasibility/` and answers its five decisions, and starts Docker Desktop (the engine was stopped on November 22, 22:30 local time). Then run task 1 (preflight). The original description follows.
+Owner decision on the demo subject (see "Proposed alternative" in `docs/demo-feasibility.md`):
+1. One bounded retry of the same candidate on Node 26 LTS (one image pull, two runs, the harness and lockfile reused), or
+2. the blueprint's synthetic fixture `revival-sass-demo`, clearly labelled.
 
-### Milestone 1.5 summary
-
-**Milestone 1.5: demo feasibility experiment** (moved here by the owner). Before any UI work, answer in `docs/demo-feasibility.md`:
-1. Does `sass/node-sass-middleware` actually fail on Node 24 or on its declared engines, with exact command, exit code and output? Do not infer failure from the archived flag.
-2. Does a minimal repair exist, and can the project's own tests (`mocha`) show recovery?
-3. Is the license at the pinned SHA suitable for redistributing a patch and fixtures? (The capture shows MIT as reported by GitHub.)
-It needs Docker Desktop running, so that no imported code runs on this machine. Spec first (requirements, design, tasks), then your review, as for every milestone.
+How to reproduce milestone 1.5 (Docker Desktop must be running; about 3.2 GB of images):
+```sh
+cd experiments/node-sass-middleware
+node --test test/*.test.ts            # isolation flags and normalizer, 21 tests
+node controller.ts preflight          # pulls both pinned images, checks the toolchain offline
+node controller.ts acquire-before     # network on, scripts off
+node controller.ts run h1x historical # run IDs are single-use; pick new ones
+node controller.ts run b1x before
+node compare.mjs h1 b1x
+```
 
 ## Pending owner actions
 

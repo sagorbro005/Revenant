@@ -1,0 +1,4 @@
+registry=https://registry.npmjs.org/
+npm=11.19.1
+node=v24.22.3
+resolved_at_utc=2026-11-22T18:43:26Z

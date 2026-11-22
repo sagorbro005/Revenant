@@ -1,0 +1,5 @@
+  'target_defaults': {
+        'cflags_cc': [ '-fno-rtti', '-fno-exceptions', '-std=gnu++17' ],
+              'CLANG_CXX_LANGUAGE_STANDARD': 'gnu++17',  # -std=gnu++17
+        'cflags_cc': [
+          '-qxclang=-std=c++14',

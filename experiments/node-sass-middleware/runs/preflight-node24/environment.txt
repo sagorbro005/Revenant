@@ -1,0 +1,19 @@
+date_utc=2026-11-22T18:31:25Z
+node=v24.22.3
+npm=11.19.1
+uid=1000 gid=1000
+kernel=6.18.58.1-microsoft-standard-WSL2
+os=Debian GNU/Linux 12 (bookworm)
+python3=Python 3.11.2
+gxx=g++ (Debian 12.2.0-14+deb12u1) 12.2.0
+make=GNU Make 4.3
+git=git version 2.39.5
+node_headers_common_gypi=present
+node_headers_node_h=present
+net_interfaces=lo 
+cpu_quota=200000 100000
+memory_max=3221225472
+pids_max=512
+capabilities_effective=0000000000000000
+no_new_privs=1
+env_names=CI HOME HOSTNAME NODE_VERSION PATH PWD SHLVL YARN_VERSION _ npm_config_audit npm_config_fund npm_config_offline npm_config_registry npm_config_update_notifier 

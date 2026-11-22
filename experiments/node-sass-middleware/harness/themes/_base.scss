@@ -1,0 +1,3 @@
+// REVENANT demo input (not part of the repository). Shared rules for every theme.
+.swatch { background-color: $accent; color: $ink; padding: 24px; }
+.label::after { content: $name; }

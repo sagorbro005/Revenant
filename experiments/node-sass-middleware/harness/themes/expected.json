@@ -1,0 +1,4 @@
+{
+  "ember": [".swatch{background-color:#c2410c;color:#fff7ed;padding:24px}", ".label::after{content:\"Ember\"}"],
+  "moss": [".swatch{background-color:#4d7c0f;color:#f7fee7;padding:24px}", ".label::after{content:\"Moss\"}"]
+}
