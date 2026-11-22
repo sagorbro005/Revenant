@@ -5,8 +5,8 @@ Last updated: November 22, 2026, after milestone 1. Update this file at the end 
 ## Resume in a fresh chat
 
 1. Read `.kiro/steering/*.md` (loaded automatically in Kiro), then this file, then `docs/roadmap.md`.
-2. Milestone 1 (`.kiro/specs/ingestion-foundation/`) is implemented and verified locally. It awaits the owner's review.
-3. The next planned work is **milestone 1.5, the demo feasibility experiment** (see "Next concrete task"). Do not start the UI or milestone 2 first.
+2. Milestone 1 (`.kiro/specs/ingestion-foundation/`) is implemented and verified locally.
+3. **Milestone 1.5** (`.kiro/specs/demo-feasibility/`) is drafted and awaits the owner's review. No container has run and no imported code has executed. Do not start the UI or milestone 2 first.
 4. The original blueprint is `REVENANT-Kiroween-2026-Plan.md`. `docs/roadmap.md` lists where the work departs from it.
 
 ## What works and how to try it
@@ -57,7 +57,7 @@ Not implemented: reports, claims from real data, baseline selection, CI runs, is
 | Live capture of `sass/node-sass-middleware` | 12 requests, 6 files, no omissions |
 | Offline replay and a second live import of the same repository | identical content, observation and outcome fingerprints in all three collections |
 | Running HTTP server (real sockets): bad Host, cross-origin POST, `text/plain` POST, bad URL | each rejected with the expected status |
-| Running HTTP server: live import over HTTP | **Failed with `rate_limited`.** The unauthenticated quota was 0 when it ran. See below. |
+| Running HTTP server: live import over HTTP | First attempt failed with `rate_limited` (quota 0). **The single retry at 22:31 completed**: 6 requests, same fingerprints as the other three collections, record integrity verified. |
 
 I have **not** run: any live import of a repository other than `sass/node-sass-middleware`, branch names containing slashes against real GitHub, the CI workflow on GitHub, Docker, or any build of a third-party repository.
 
@@ -98,6 +98,10 @@ Milestone 1 (committed in the milestone checkpoint): `package.json`, `package-lo
 Unchanged: `packages/domain/**`.
 
 ## Next concrete task
+
+Owner reviews `.kiro/specs/demo-feasibility/` and answers its five decisions, and starts Docker Desktop (the engine was stopped on November 22, 22:30 local time). Then run task 1 (preflight). The original description follows.
+
+### Milestone 1.5 summary
 
 **Milestone 1.5: demo feasibility experiment** (moved here by the owner). Before any UI work, answer in `docs/demo-feasibility.md`:
 1. Does `sass/node-sass-middleware` actually fail on Node 24 or on its declared engines, with exact command, exit code and output? Do not infer failure from the archived flag.

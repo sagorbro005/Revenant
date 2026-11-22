@@ -60,3 +60,10 @@ The work was imported unchanged into git as commit `835baa7`.
 - **Not done**: no push, no publish, no spend, no hook, no MCP call, no property-based tests, no Docker, no run of imported repository code. The CI workflow was written but never run.
 - Kiro features used this session: steering files (loaded in the IDE), spec files. I did not verify that the steering files were included in my own context beyond their presence on disk.
 - Where the agent made mistakes and fixed them: a wrong expectation in the URL test (`//a/b` is `extra_path`), a wrong assertion about a clean repository's coverage, a case-sensitivity bug in a test double, a guard that threw synchronously instead of rejecting, and a Fastify default parser that accepted `text/plain`. All were found by running tests.
+
+### 4. Milestone 1.5 specification, November 22, 2026
+
+- Tool: Kiro IDE agent. Model as reported by the session: Claude Opus 5.5.
+- Human did: asked for the feasibility experiment, with its ten requirements and the decision rules.
+- Agent did (reproduced): checked Docker (client 29.9.2, engine stopped); read the recorded capture; read 12 test and config files from `raw.githubusercontent.com` as text, verifying each blob SHA against the pinned tree; read npm metadata for `node-sass` and `sass`; listed the node-sass v9.0.0 release assets (1 API request); read the Node.js release status. Retried the milestone 1 HTTP live-import smoke test once, and it completed. Wrote `.kiro/specs/demo-feasibility/`.
+- Not done: no container run, no imported code executed, no repair written.

@@ -50,7 +50,8 @@ Live verification (read-only, unauthenticated):
 | Live capture of `sass/node-sass-middleware` | completed, 12 requests, pinned SHA `f6c19edc966b73805c16755aabd201eef4fcc377`, 6 files, no omissions, commits truncated at 100 |
 | Offline replay of the capture | same three fingerprints, 6 requests (stored blobs reused after re-hashing) |
 | Second live import, same database | same three fingerprints, 6 requests, no new content rows |
-| Live import through the running HTTP server | **failed with `rate_limited` after 1 request**, correctly, because the shared unauthenticated limit was already 0 (see STATUS) |
+| Live import through the running HTTP server, first attempt | failed with `rate_limited` after 1 request, correctly, because the shared unauthenticated limit was already 0 |
+| Live import through the running HTTP server, single retry at 22:31 local time | **completed**: 6 requests, pinned SHA `f6c19ed…`, fingerprints identical to the three earlier collections, LICENSE record `integrity: verified`, `author: null` |
 | Live imports of other repositories | not run |
 | Branch names containing slashes against real GitHub | not verified |
 
