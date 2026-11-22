@@ -89,3 +89,15 @@ The work was imported unchanged into git as commit `835baa7`.
   - Wrote 9 API tests, 15 UI tests and a 13-check real-browser smoke test.
   - Reviewed screenshots and fixed three visual defects they revealed: a focus outline on headings, colour applied to whole coverage rows, and oversized monospace headings.
 - Not done: findings, the runnable demo, a live import submitted through the browser form, a Node 24 run of the new tests, and a 360 px render (headless Edge clamps the window width).
+
+### 7. Review fixes to deliverable A, November 23, 2026
+
+- Human did: commissioned an independent review of `a814970`. It reproduced the tests, type check, build and 13 smoke checks, and reported three issues.
+- Agent did (reproduced):
+  - **Import ownership.** Added migration 002 (owner ID, process ID, host, heartbeat). `startCollection` now takes an immediate write lock. The service sends heartbeats every 5 seconds while it owns an import. Recovery interrupts only abandoned imports: the owner's process is gone on this host, or there has been no heartbeat for 60 seconds. The update is conditional on the heartbeat it was judged by. The CLI waits for another process's import without modifying it, then exits with code 3.
+  - **Tests for ownership.** Real child-process tests share one SQLite file: a live owner is left untouched, joined and waited for; a process killed with SIGKILL is recovered. There are also unit tests for stale, live, own, conflicting-heartbeat and legacy rows.
+  - **File list errors.** `Collection.tsx` no longer converts a file-list failure into an empty list. It shows distinct loading, error-with-retry and empty states. Six tests cover network failure, server failure, schema mismatch, retry, a genuine empty list and loading.
+  - **STATUS.md** rewritten: current status separated from dated history, obsolete approvals and the stale Docker statement removed.
+  - **Mutation checks.** Reintroducing either original bug fails 4 tests.
+- Mistake found: two helper scripts raced their own creation because tool calls ran in parallel. One showed a misleading "fallback removed" line before anything had been patched. Both were re-run after the file existed, and the results were verified with grep.
+- Not done: Node 24 rerun, deleting disk-cleanup candidates (as instructed).

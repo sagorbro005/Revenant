@@ -4,24 +4,44 @@ import { ApiError, api, explainError } from '../api.ts';
 import { Link } from '../router.tsx';
 import { ORIGIN_LABEL, SOURCE_LABEL, STATE_LABEL, formatBytes, formatTime, shortSha, unknowns } from '../model.ts';
 
-type Loaded = { view: CollectionViewData; records: RecordMeta[] };
+/** The file list is loaded separately, so its failure can never look like an empty list. */
+type FilesState =
+  | { readonly kind: 'loading' }
+  | { readonly kind: 'error'; readonly error: ApiError }
+  | { readonly kind: 'ok'; readonly records: readonly RecordMeta[] };
+
+const asApiError = (e: unknown): ApiError => (e instanceof ApiError ? e : new ApiError('unknown', 'Unexpected error', 0));
 
 export function Collection({ id }: { id: string }) {
-  const [data, setData] = useState<Loaded | null>(null);
+  const [view, setView] = useState<CollectionViewData | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
+  const [files, setFiles] = useState<FilesState>({ kind: 'loading' });
+  const [filesAttempt, setFilesAttempt] = useState(0);
 
   useEffect(() => {
     let alive = true;
-    setData(null);
+    setView(null);
     setError(null);
-    Promise.all([api.getCollection(id), api.getRecords(id).catch(() => ({ collectionId: id, records: [] as RecordMeta[] }))]).then(
-      ([view, recs]) => alive && setData({ view, records: recs.records }),
-      (e: unknown) => alive && setError(e instanceof ApiError ? e : new ApiError('unknown', 'Unexpected error', 0)),
+    api.getCollection(id).then(
+      (v) => alive && setView(v),
+      (e: unknown) => alive && setError(asApiError(e)),
     );
     return () => {
       alive = false;
     };
   }, [id]);
+
+  useEffect(() => {
+    let alive = true;
+    setFiles({ kind: 'loading' });
+    api.getRecords(id).then(
+      (r) => alive && setFiles({ kind: 'ok', records: r.records }),
+      (e: unknown) => alive && setFiles({ kind: 'error', error: asApiError(e) }),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [id, filesAttempt]);
 
   if (error !== null) {
     return (
@@ -33,8 +53,7 @@ export function Collection({ id }: { id: string }) {
       </>
     );
   }
-  if (data === null) return <h1 tabIndex={-1}>Loading collection…</h1>;
-  const { view, records } = data;
+  if (view === null) return <h1 tabIndex={-1}>Loading collection…</h1>;
   const repo = view.repository;
 
   return (
@@ -118,17 +137,27 @@ export function Collection({ id }: { id: string }) {
       </section>
 
       <section aria-labelledby="files-title">
-        <h2 id="files-title">Stored source files ({records.length})</h2>
-        {records.length === 0 ? (
-          <p>No files were stored by this collection.</p>
-        ) : (
+        <h2 id="files-title">Stored source files{files.kind === 'ok' ? ` (${files.records.length})` : ''}</h2>
+        {files.kind === 'loading' && <p role="status">Loading the file list…</p>}
+        {files.kind === 'error' && (
+          <div className="msg error" role="alert">
+            <p>
+              The file list could not be loaded ({files.error.code}). {files.error.message} This does not mean the collection stored no files.
+            </p>
+            <button type="button" onClick={() => setFilesAttempt((n) => n + 1)}>
+              Retry loading files
+            </button>
+          </div>
+        )}
+        {files.kind === 'ok' && files.records.length === 0 && <p>No files were stored by this collection.</p>}
+        {files.kind === 'ok' && files.records.length > 0 && (
           <div className="table-wrap">
             <table>
               <thead>
                 <tr><th scope="col">Path</th><th scope="col">Kind</th><th scope="col">Size</th><th scope="col">Selected because</th></tr>
               </thead>
               <tbody>
-                {records.map((r) => (
+                {files.records.map((r) => (
                   <tr key={r.recordId}>
                     <td><Link to={`/records/${r.recordId}?collection=${view.id}`} className="mono">{r.path}</Link></td>
                     <td>{r.kind}</td>

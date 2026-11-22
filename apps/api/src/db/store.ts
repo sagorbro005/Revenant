@@ -34,28 +34,76 @@ export function newCollectionId(): string {
   return `col_${randomBytes(12).toString('hex')}`;
 }
 
+/** The importer that owns a running collection. `id` is unique per ImportService instance. */
+export interface Owner {
+  readonly id: string;
+  readonly pid: number;
+  readonly host: string;
+}
+
 export interface StartParams {
   readonly repoKey: string;
   readonly origin: DataOrigin;
   readonly limits: Limits;
   readonly replaySource: string | null;
   readonly now: Date;
+  readonly owner: Owner;
 }
 
-/** Creates a running collection, or returns the one already running for this repository. */
-export function startCollection(db: Db, params: StartParams): { id: string; existing: boolean } {
-  return db.transaction(() => {
-    const running = db.prepare("SELECT id FROM collections WHERE repo_key = ? AND status = 'running'").get(params.repoKey) as
-      | { id: string }
-      | undefined;
-    if (running !== undefined) return { id: running.id, existing: true };
-    const id = newCollectionId();
-    db.prepare(
-      `INSERT INTO collections (id, repo_key, status, data_origin, collector_version, limits_json, started_at, replay_source)
-       VALUES (?, ?, 'running', ?, ?, ?, ?, ?)`,
-    ).run(id, params.repoKey, params.origin, COLLECTOR_VERSION, JSON.stringify(params.limits), params.now.toISOString(), params.replaySource);
-    return { id, existing: false };
-  })();
+export interface StartedCollection {
+  readonly id: string;
+  readonly existing: boolean;
+  /** Owner of the collection that is running now (this caller's owner when existing is false). */
+  readonly owner: { readonly id: string | null; readonly pid: number | null; readonly host: string | null };
+}
+
+/**
+ * Creates a running collection, or returns the one already running for this repository.
+ * Uses an immediate (write-locked) transaction so two processes cannot both create one.
+ */
+export function startCollection(db: Db, params: StartParams): StartedCollection {
+  return db
+    .transaction((): StartedCollection => {
+      const running = db
+        .prepare("SELECT id, owner_id, owner_pid, owner_host FROM collections WHERE repo_key = ? AND status = 'running'")
+        .get(params.repoKey) as { id: string; owner_id: string | null; owner_pid: number | null; owner_host: string | null } | undefined;
+      if (running !== undefined) {
+        return { id: running.id, existing: true, owner: { id: running.owner_id, pid: running.owner_pid, host: running.owner_host } };
+      }
+      const id = newCollectionId();
+      const now = params.now.toISOString();
+      db.prepare(
+        `INSERT INTO collections (id, repo_key, status, data_origin, collector_version, limits_json, started_at, replay_source,
+           owner_id, owner_pid, owner_host, heartbeat_at)
+         VALUES (?, ?, 'running', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).run(id, params.repoKey, params.origin, COLLECTOR_VERSION, JSON.stringify(params.limits), now, params.replaySource,
+        params.owner.id, params.owner.pid, params.owner.host, now);
+      return { id, existing: false, owner: { id: params.owner.id, pid: params.owner.pid, host: params.owner.host } };
+    })
+    .immediate();
+}
+
+/** Records that the owner is still working on a running collection. Returns false if it is no longer running or no longer owned. */
+export function heartbeat(db: Db, id: string, ownerId: string, now: Date): boolean {
+  return db.prepare("UPDATE collections SET heartbeat_at = ? WHERE id = ? AND status = 'running' AND owner_id = ?").run(now.toISOString(), id, ownerId).changes === 1;
+}
+
+export interface RecoveryOptions {
+  readonly now: Date;
+  /** This process's host name. Process-liveness checks are only trusted for owners on the same host. */
+  readonly host: string;
+  /** Owner IDs that belong to the caller's own live process and must never be interrupted. */
+  readonly ownIds: ReadonlySet<string>;
+  /** A running collection with no heartbeat for this long is considered abandoned. */
+  readonly staleAfterMs: number;
+  /** true: process exists; false: it does not; null: cannot tell. */
+  readonly isProcessAlive: (pid: number) => boolean | null;
+}
+
+export interface RecoveryResult {
+  readonly interrupted: ReadonlyArray<{ readonly id: string; readonly reason: string }>;
+  /** Running collections left untouched because their owner appears to be alive. */
+  readonly active: ReadonlyArray<{ readonly id: string; readonly ownerPid: number | null; readonly ownerHost: string | null; readonly heartbeatAt: string | null }>;
 }
 
 export interface FailParams {
@@ -84,14 +132,68 @@ export function failCollection(db: Db, id: string, params: FailParams): void {
   );
 }
 
-/** Marks collections left running by a crashed process. Returns how many were changed. */
-export function markInterruptedCollections(db: Db, now: Date): number {
-  return db
-    .prepare(
-      `UPDATE collections SET status = 'interrupted', finished_at = ?, error_code = 'interrupted',
-         error_detail = 'The process stopped before this collection finished.' WHERE status = 'running'`,
-    )
-    .run(now.toISOString()).changes;
+/**
+ * Marks only abandoned running collections as interrupted. A collection is abandoned when its owner process
+ * no longer exists on this host, or when it has sent no heartbeat for `staleAfterMs` (any host, and rows from
+ * before ownership was recorded). The update is conditional on the heartbeat it was judged by, so an owner
+ * that heartbeats in the meantime keeps its collection.
+ */
+export function markInterruptedCollections(db: Db, options: RecoveryOptions): RecoveryResult {
+  const rows = db
+    .prepare("SELECT id, owner_id, owner_pid, owner_host, heartbeat_at, started_at FROM collections WHERE status = 'running' ORDER BY started_at")
+    .all() as Array<{ id: string; owner_id: string | null; owner_pid: number | null; owner_host: string | null; heartbeat_at: string | null; started_at: string }>;
+  const interrupted: Array<{ id: string; reason: string }> = [];
+  const active: Array<{ id: string; ownerPid: number | null; ownerHost: string | null; heartbeatAt: string | null }> = [];
+  const update = db.prepare(
+    `UPDATE collections SET status = 'interrupted', finished_at = ?, error_code = 'interrupted', error_detail = ?
+     WHERE id = ? AND status = 'running' AND COALESCE(heartbeat_at, '') = ?`,
+  );
+  for (const row of rows) {
+    if (row.owner_id !== null && options.ownIds.has(row.owner_id)) {
+      active.push({ id: row.id, ownerPid: row.owner_pid, ownerHost: row.owner_host, heartbeatAt: row.heartbeat_at });
+      continue;
+    }
+    let reason: string | null = null;
+    if (row.owner_pid !== null && row.owner_host === options.host && options.isProcessAlive(row.owner_pid) === false) {
+      reason = `The owning process (pid ${row.owner_pid}) no longer exists.`;
+    } else {
+      const last = Date.parse(row.heartbeat_at ?? row.started_at);
+      const age = options.now.getTime() - last;
+      if (!Number.isFinite(last) || age > options.staleAfterMs) {
+        reason = row.owner_id === null
+          ? 'No owner was recorded and the collection stopped long ago.'
+          : `No heartbeat from the owner for ${Math.round(age / 1000)} s.`;
+      }
+    }
+    if (reason === null) {
+      active.push({ id: row.id, ownerPid: row.owner_pid, ownerHost: row.owner_host, heartbeatAt: row.heartbeat_at });
+      continue;
+    }
+    if (update.run(options.now.toISOString(), reason, row.id, row.heartbeat_at ?? '').changes === 1) interrupted.push({ id: row.id, reason });
+    else active.push({ id: row.id, ownerPid: row.owner_pid, ownerHost: row.owner_host, heartbeatAt: row.heartbeat_at });
+  }
+  return { interrupted, active };
+}
+
+/** Process liveness on this host. EPERM means the process exists but belongs to someone else. */
+export function processAlive(pid: number): boolean | null {
+  if (!Number.isInteger(pid) || pid <= 0) return null;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === 'ESRCH') return false;
+    if (code === 'EPERM') return true;
+    return null;
+  }
+}
+
+export function getCollectionOwner(db: Db, id: string): { status: string; ownerId: string | null; ownerPid: number | null; ownerHost: string | null; heartbeatAt: string | null } | null {
+  const row = db.prepare('SELECT status, owner_id, owner_pid, owner_host, heartbeat_at FROM collections WHERE id = ?').get(id) as
+    | { status: string; owner_id: string | null; owner_pid: number | null; owner_host: string | null; heartbeat_at: string | null }
+    | undefined;
+  return row === undefined ? null : { status: row.status, ownerId: row.owner_id, ownerPid: row.owner_pid, ownerHost: row.owner_host, heartbeatAt: row.heartbeat_at };
 }
 
 /** Publishes a finished collection in one transaction. Throws ContentConflictError and writes nothing on conflict. */

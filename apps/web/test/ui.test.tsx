@@ -168,6 +168,77 @@ describe('Collection page', () => {
   });
 });
 
+describe('Collection page: the file list never fails silently', () => {
+  const filesRegion = () => screen.getByRole('region', { name: /Stored source files/ });
+  const withRecords = (r: (url: string) => { status: number; body: unknown } | 'network') => {
+    vi.stubGlobal('fetch', async (url: string) => {
+      calls.push({ url, method: 'GET' });
+      if (url === `/api/collections/${COL}`) return new Response(JSON.stringify(view), { status: 200 });
+      const out = r(url);
+      if (out === 'network') throw new TypeError('Failed to fetch');
+      return new Response(JSON.stringify(out.body), { status: out.status });
+    });
+  };
+
+  it('network failure: shows an error with retry, never "No files were stored"', async () => {
+    withRecords(() => 'network');
+    at(`/collections/${COL}`);
+    expect(await within(await screen.findByRole('region', { name: /Stored source files/ })).findByRole('alert')).toBeTruthy();
+    expect(filesRegion().textContent).toMatch(/network_error/);
+    expect(filesRegion().textContent).toMatch(/does not mean the collection stored no files/);
+    expect(filesRegion().textContent).not.toMatch(/No files were stored/);
+    expect(screen.getByRole('heading', { level: 1, name: 'sass/node-sass-middleware' })).toBeTruthy(); // the rest of the page still renders
+  });
+
+  it('server failure: shows the API error code', async () => {
+    withRecords(() => ({ status: 500, body: { error: { code: 'internal_error', message: 'Internal error.' } } }));
+    at(`/collections/${COL}`);
+    await screen.findByRole('heading', { level: 1, name: 'sass/node-sass-middleware' });
+    expect(await within(filesRegion()).findByText(/internal_error/)).toBeTruthy();
+    expect(filesRegion().textContent).not.toMatch(/No files were stored/);
+  });
+
+  it('schema mismatch: refuses the response instead of showing an empty list', async () => {
+    withRecords(() => ({ status: 200, body: { collectionId: COL, records: [{ recordId: REC, path: 'LICENSE' }] } }));
+    at(`/collections/${COL}`);
+    await screen.findByRole('heading', { level: 1, name: 'sass/node-sass-middleware' });
+    expect(await within(filesRegion()).findByText(/invalid_response/)).toBeTruthy();
+    expect(within(filesRegion()).queryByRole('link')).toBeNull();
+    expect(filesRegion().textContent).not.toMatch(/No files were stored/);
+  });
+
+  it('retry: a failed load can be retried and then succeeds', async () => {
+    let attempts = 0;
+    withRecords(() => (++attempts === 1 ? 'network' : { status: 200, body: records }));
+    at(`/collections/${COL}`);
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry loading files' }));
+    expect(await within(filesRegion()).findByRole('link', { name: 'LICENSE' })).toBeTruthy();
+    expect(attempts).toBe(2);
+    expect(within(filesRegion()).queryByRole('alert')).toBeNull();
+  });
+
+  it('genuine empty list: only a successful, schema-valid empty response says no files were stored', async () => {
+    withRecords(() => ({ status: 200, body: { collectionId: COL, records: [] } }));
+    at(`/collections/${COL}`);
+    expect(await within(await screen.findByRole('region', { name: /Stored source files/ })).findByText('No files were stored by this collection.')).toBeTruthy();
+    expect(within(filesRegion()).queryByRole('alert')).toBeNull();
+  });
+
+  it('loading: shows a loading state while the list is pending', async () => {
+    let resolveFetch!: (r: Response) => void;
+    vi.stubGlobal('fetch', async (url: string) => {
+      if (url === `/api/collections/${COL}`) return new Response(JSON.stringify(view), { status: 200 });
+      return new Promise<Response>((r) => { resolveFetch = r; });
+    });
+    at(`/collections/${COL}`);
+    await screen.findByRole('heading', { level: 1, name: 'sass/node-sass-middleware' });
+    expect(within(filesRegion()).getByText('Loading the file list…')).toBeTruthy();
+    expect(filesRegion().textContent).not.toMatch(/No files were stored/);
+    resolveFetch(new Response(JSON.stringify(records), { status: 200 }));
+    expect(await within(filesRegion()).findByRole('link', { name: 'LICENSE' })).toBeTruthy();
+  });
+});
+
 describe('Source view', () => {
   it('renders stored text as text with line numbers, verified integrity and a permalink', async () => {
     at(`/records/${REC}?collection=${COL}`);

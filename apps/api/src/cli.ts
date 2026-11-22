@@ -26,6 +26,8 @@ export interface CliDeps {
   /** Replaceable in tests. Must return a live transport. */
   readonly liveTransport?: () => Transport;
   readonly db?: Db;
+  /** How long `import` waits for an import owned by another process. Default 120 s. */
+  readonly waitForOtherMs?: number;
 }
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -234,9 +236,21 @@ async function runImport(
     limits,
     requestBudget: DEFAULT_REQUEST_BUDGET,
   });
-  service.recoverInterrupted();
+  const recovery = service.recoverInterrupted();
+  for (const r of recovery.interrupted) deps.out(`Recovered abandoned import ${r.id}: ${r.reason}`);
   const started = service.start(owner, name);
-  if (started.shared) deps.out('An import for this repository is already running; showing it.');
+  if (started.ownedElsewhere) {
+    if (recording !== null) {
+      deps.err(`Another process (pid ${started.ownerPid ?? 'unknown'}) is already importing this repository as ${started.collectionId}. Nothing was captured or changed.`);
+      return 3;
+    }
+    deps.out(`Another process (pid ${started.ownerPid ?? 'unknown'}) is already importing this repository as ${started.collectionId}. Waiting for it without modifying it…`);
+    const final = await service.waitFor(started.collectionId, deps.waitForOtherMs ?? 120_000);
+    if (final === 'running') {
+      deps.err(`It is still running in pid ${started.ownerPid ?? 'unknown'}. Nothing was changed. Check later with: show ${started.collectionId}`);
+      return 3;
+    }
+  }
   await service.idle();
   const view = getCollection(db, started.collectionId);
   if (view === null) {

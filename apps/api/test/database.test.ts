@@ -18,10 +18,10 @@ describe('Database', () => {
     const db = openDatabase(path);
     assert.equal(db.pragma('foreign_keys', { simple: true }), 1);
     assert.equal(db.pragma('journal_mode', { simple: true }), 'wal');
-    assert.deepEqual(db.prepare('SELECT version, name FROM schema_migrations').all(), [{ version: 1, name: 'init' }]);
+    assert.deepEqual(db.prepare('SELECT version, name FROM schema_migrations ORDER BY version').all(), [{ version: 1, name: 'init' }, { version: 2, name: 'owner' }]);
     db.close();
     const again = openDatabase(path);
-    assert.equal((again.prepare('SELECT COUNT(*) AS n FROM schema_migrations').get() as { n: number }).n, 1, 'migration is not applied twice');
+    assert.equal((again.prepare('SELECT COUNT(*) AS n FROM schema_migrations').get() as { n: number }).n, 2, 'migrations are not applied twice');
     again.close();
   });
 

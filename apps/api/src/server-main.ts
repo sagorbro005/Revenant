@@ -13,8 +13,11 @@ const service = new ImportService({
   transportSource: () => ({ transport: new FetchTransport({ token: env.githubToken }), replaySource: null }),
   log: (event) => process.stderr.write(`${JSON.stringify(event)}\n`),
 });
-const interrupted = service.recoverInterrupted();
-if (interrupted > 0) process.stderr.write(`${JSON.stringify({ event: 'recovered_interrupted', count: interrupted })}\n`);
+// Only abandoned imports (owner process gone, or no heartbeat) are interrupted. Imports owned by a live CLI or server are left alone.
+const recovery = service.recoverInterrupted();
+if (recovery.interrupted.length > 0 || recovery.active.length > 0) {
+  process.stderr.write(`${JSON.stringify({ event: 'recovery', interrupted: recovery.interrupted.length, leftRunning: recovery.active.length })}\n`);
+}
 
 const app = createApp({ db, service, logStream: { write: (line) => process.stderr.write(line) } });
 await app.listen({ host: '127.0.0.1', port: env.port });

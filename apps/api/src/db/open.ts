@@ -10,7 +10,10 @@ interface Migration {
   readonly file: string;
 }
 
-const MIGRATIONS: readonly Migration[] = [{ version: 1, name: 'init', file: './migrations/001_init.sql' }];
+const MIGRATIONS: readonly Migration[] = [
+  { version: 1, name: 'init', file: './migrations/001_init.sql' },
+  { version: 2, name: 'owner', file: './migrations/002_owner.sql' },
+];
 
 /** Opens a database, applies pragmas and runs pending migrations. Use ':memory:' for tests. */
 export function openDatabase(path: string): Db {

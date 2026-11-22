@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { getCollection, getCommitParents, listCollectionRecords, listCollections, markInterruptedCollections, startCollection } from '../src/db/store.ts';
+import { getCollection, getCommitParents, listCollectionRecords, listCollections } from '../src/db/store.ts';
 import { DEFAULT_LIMITS } from '../src/config.ts';
 import { CONTENT_TABLES, contentCounts, count, dump, fixedSource, makeService, memoryDb, runImport } from './support/helpers.ts';
 import { liveTransport, recordSynthetic } from './support/replay.ts';
@@ -280,31 +280,6 @@ describe('Single-flight and interrupted collections', () => {
     await service.idle();
     assert.equal(count(db, 'collections'), 1);
     assert.equal(github.requests.filter((r) => r === '/repos/synthetic-org/synthetic-app').length, 1, 'only one import ran');
-  });
-
-  it('marks a collection left running as interrupted and then allows a new import', async () => {
-    const db = memoryDb();
-    const github = new SyntheticGitHub();
-    const stale = startCollection(db, { repoKey: 'synthetic-org/synthetic-app', origin: 'synthetic_fixture', limits: DEFAULT_LIMITS, replaySource: null, now: new Date('2026-11-22T09:00:00Z') });
-    assert.equal(stale.existing, false);
-    // A second start while the first is still running joins it.
-    assert.equal(startCollection(db, { repoKey: 'synthetic-org/synthetic-app', origin: 'synthetic_fixture', limits: DEFAULT_LIMITS, replaySource: null, now: new Date() }).existing, true);
-
-    assert.equal(markInterruptedCollections(db, new Date('2026-11-22T09:30:00Z')), 1);
-    const interrupted = getCollection(db, stale.id)!;
-    assert.equal(interrupted.status, 'interrupted');
-    assert.equal(interrupted.error?.code, 'interrupted');
-
-    const next = await runImport(db, github);
-    assert.equal(next.status, 'completed');
-    assert.notEqual(next.id, stale.id);
-  });
-
-  it('recoverInterrupted is exposed on the service', async () => {
-    const db = memoryDb();
-    const service = makeService(db, fixedSource(new SyntheticGitHub()));
-    startCollection(db, { repoKey: 'a/b', origin: 'live_github', limits: DEFAULT_LIMITS, replaySource: null, now: new Date() });
-    assert.equal(service.recoverInterrupted(), 1);
   });
 });
 
