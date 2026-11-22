@@ -1,0 +1,21 @@
+{
+  "key": "GET /repos/sass/node-sass-middleware",
+  "status": 200,
+  "receivedAt": "2026-11-22T15:10:46.407Z",
+  "link": null,
+  "capturedRateLimit": {
+    "limit": 60,
+    "remaining": 50,
+    "resetAt": "2026-11-22T15:55:54.000Z"
+  },
+  "body": {
+    "id": 18288647,
+    "full_name": "sass/node-sass-middleware",
+    "private": false,
+    "archived": true,
+    "default_branch": "master",
+    "license": {
+      "spdx_id": "MIT"
+    }
+  }
+}

@@ -17,10 +17,10 @@ Use `node:test` and `node:assert/strict` for non-UI tests unless a spec says oth
 
 ```
 packages/domain/      evidence gate (existing, public API frozen unless a spec changes it)
-packages/contracts/   Zod schemas shared by API and clients (planned, milestone 1)
-apps/api/             Fastify API, SQLite, read-only GitHub ingestion, CLI (planned, milestone 1)
+packages/contracts/   repository URL parser, coverage and origin types, ID schemas
+apps/api/             Fastify API, SQLite, read-only GitHub ingestion, CLI
 apps/web/, apps/mcp/, apps/worker/   later milestones
-fixtures/             labelled synthetic and recorded data only
+fixtures/             recorded real captures with attribution (synthetic builders live in apps/api/test/support)
 docs/                 roadmap, status, build log, decisions
 .kiro/specs/<name>/   requirements.md, design.md, tasks.md, one spec per milestone
 ```
@@ -28,7 +28,12 @@ docs/                 roadmap, status, build log, decisions
 ## Commands that exist today
 
 ```sh
-npm test --prefix packages/domain     # 38 tests, no install step
+npm ci --ignore-scripts            # install from the lockfile, no dependency scripts
+npm test                          # all workspaces, no network (198 tests on 2026-11-22)
+npm run typecheck                 # strict tsc --noEmit, TypeScript 7.0.2
+npm test --prefix packages/domain # evidence gate only, 38 tests
+npm run revenant -- <command>     # CLI: import, capture, show, list, rate-limit
+npm run serve                     # local API on 127.0.0.1:4180
 ```
 
 Commands for later milestones are listed in `docs/STATUS.md` only after they exist and have been run.
@@ -37,6 +42,6 @@ Commands for later milestones are listed in `docs/STATUS.md` only after they exi
 
 - Parameterized SQL only. Validate every external input with Zod at the boundary. Derive API URLs from values returned by GitHub, never from user text.
 - Secrets come from the environment (`GITHUB_TOKEN`, later others). Never log, persist, echo or commit them. Provide `.env.example` with names only.
-- Tests that touch GitHub use recorded or synthetic transports. Live-network tests are opt-in and never part of `npm test`.
+- Tests that touch GitHub use recorded or synthetic transports. API tests preload `test/support/block-network.ts`, which makes `fetch` throw. Live checks are manual CLI commands and never part of `npm test`.
 - Every claim-affecting change needs tests for missing, conflicting and unrelated evidence.
 - Dependencies: check the registry for the current version and `engines` before adding. Prefer the standard library when it is enough.

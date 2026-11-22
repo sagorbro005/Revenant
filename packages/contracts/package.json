@@ -1,0 +1,19 @@
+{
+  "name": "@revenant/contracts",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "REVENANT shared contracts: repository URL parsing and coverage and provenance types.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "test": "node --test \"test/*.test.ts\""
+  },
+  "dependencies": {
+    "zod": "4.6.7"
+  }
+}

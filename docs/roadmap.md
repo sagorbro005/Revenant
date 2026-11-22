@@ -11,7 +11,7 @@ Written November 22, 2026. The original blueprint is `REVENANT-Kiroween-2026-Pla
 | Persistence | Not implemented | No code. |
 | API, UI, MCP, repair execution, runner | Not implemented | No code. |
 | Model-assisted proposals | Not implemented | No code. |
-| Git history | Local repository created this session | Commit `835baa7` imports the existing work unchanged. |
+| Git history | Local repository created this session | Commit `835baa7` imports the existing work unchanged. Milestone 1 is committed after it. |
 
 ## 2. Changes from the blueprint
 
@@ -32,10 +32,19 @@ Not changed: React and Vite, SQLite with WAL and foreign keys, one process servi
 
 Dates are Dhaka time and are targets. The internal submission target in the blueprint is December 4, 2026, 8:00 p.m. Each milestone ends with an owner review before the next starts. If dates slip, cut in the blueprint's order: PR publication, extra recipes, extra agent profiles, model refinements, animation.
 
-### M1. Workspace foundation, persistence, read-only ingestion (target Nov 22–24)
+### M1. Workspace foundation, persistence, read-only ingestion (done locally Nov 22, awaiting owner review)
 
 Spec: `.kiro/specs/ingestion-foundation/`. npm workspaces, strict type check, SQLite schema and migrations, a read-only GitHub client, bounded pinned import of repository metadata, commits, tags, releases and selected files, a local API and a CLI. Records conform to the domain `SourceRecord` type and re-verify their digests on read.
 Exit: import of a recorded real repository and a synthetic edge-case set is idempotent, honest about coverage, and passes all tests on Node 22 and 24. One optional live import of a public repository, subject to the owner's token decision.
+
+### M1.5. Demo feasibility experiment (moved here by the owner, Nov 24)
+
+A small, isolated experiment before any UI work. It is not the full runner (that stays in M4). Questions, in order:
+1. Does `sass/node-sass-middleware` actually fail on a supported runtime (Node 24, and its declared engines), and with what exact command, exit code and output? Do not infer failure from the archived flag.
+2. Does a minimal repair exist (for example a Dart Sass adapter), and can the repository's own tests demonstrate recovery?
+3. Is the license text at the pinned SHA compatible with redistribution of a patch and fixtures (GitHub reported MIT)?
+Method: a throwaway Docker container (Docker Desktop must be running, which is an owner action) with no host mounts of the developer's files and only the pinned source copied in, or a verified fallback decided with the owner. No imported code runs on the host. Output: `docs/demo-feasibility.md` with commands, versions, results and a go or fallback decision.
+Exit: a written answer to the three questions, or a documented blocker. If the candidate fails the questions, the blueprint fixture `revival-sass-demo` becomes the demo subject.
 
 ### M2. Evidence-backed report, bounded history analysis, honest baseline (Nov 24–25)
 
@@ -84,3 +93,17 @@ Blockers requiring the owner: public GitHub repository, hosting and runner spend
 | `@types/better-sqlite3` 9.6.0 may not match driver 13.2.0 | Check at install. Add a local declaration if needed. |
 | Devpost rules page returned HTTP 403 to the fetch tool | Ask the owner to paste the rules or retrieve them another way before M7. |
 | Build history must be accurate (blueprint section 1 asks to preserve the first commit and history, and to resolve any pre-window work in writing) | The local history starts at `835baa7` on November 22, 2026, after the window opened on October 30. I cannot see whether any REVENANT work exists outside this workspace. The owner confirms that, and eligibility stays with the owner and the official rules. |
+
+## 5. Milestone 1 results and further changes
+
+Installed and verified on November 22, 2026 (exact versions, `npm ci --ignore-scripts`, no install scripts approved): fastify 5.12.8, zod 4.6.7, better-sqlite3 13.2.0, typescript 7.0.2, @types/node 22.20.5, @types/better-sqlite3 9.6.0. All three load and the suites pass on Node 22.23.2 and 24.22.3. `@types/better-sqlite3` 9.6.0 type-checked cleanly against driver 13.2.0 for the surface used, so no local declaration was needed.
+
+Further changes made during implementation:
+
+| # | Change | Why |
+|---|---|---|
+| D9 | Immutable content is separated from per-import collections. Tags, releases and repository metadata are timestamped observations of a collection. | The same SHA can be collected with different limits, outcomes, collector versions and origins. Later collections must not overwrite earlier ones. Owner correction. |
+| D10 | Recorded replay never reports rate-limit state. Captured headers are provenance only. | A replay must not look like a current live limit. Owner correction. |
+| D11 | Recorded fixtures are projected through the collector schemas before storage. | Keeps author emails, logins and avatar URLs out of a public repository. |
+| D12 | One root `tsconfig.json` instead of a base plus per-package files. | All workspaces type-check together anyway. |
+| D13 | The demo feasibility experiment (M1.5) now follows M1. | Owner decision. |

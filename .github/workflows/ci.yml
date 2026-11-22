@@ -1,0 +1,29 @@
+# STATUS: written locally on 2026-11-22 and NOT YET RUN on GitHub. Nothing has been pushed.
+# The action versions below were not checked against current releases. Verify them before the first run.
+# The same commands were run locally on Node 22.23.2 and 24.22.3 from a clean `npm ci --ignore-scripts` install.
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: [22, 24]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: npm
+      # Dependency install scripts stay disabled. better-sqlite3 ships prebuilt binaries.
+      - run: npm ci --ignore-scripts
+      - run: npm run typecheck
+      - run: npm test

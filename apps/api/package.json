@@ -1,0 +1,20 @@
+{
+  "name": "@revenant/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "REVENANT API: read-only GitHub ingestion, SQLite persistence, local HTTP API and CLI.",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "test": "node --disable-warning=ExperimentalWarning --import ./test/support/block-network.ts --test \"test/*.test.ts\""
+  },
+  "dependencies": {
+    "@revenant/contracts": "^0.1.0",
+    "@revenant/domain": "^0.1.0",
+    "better-sqlite3": "13.2.0",
+    "fastify": "5.12.8",
+    "zod": "4.6.7"
+  }
+}

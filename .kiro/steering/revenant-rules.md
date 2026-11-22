@@ -20,7 +20,7 @@ These rules apply to every change, spec, test and piece of user-facing copy. If 
 ## Execution safety
 
 7. **Never execute imported repository code on the developer's host.** No `npm install`, build, test, script, hook or import of a target repository outside the isolated runner. Static reading only on the host.
-8. **A repair is verified only if** the required checks ran and passed against the exact repaired snapshot. Preserve baseline, patch digest, environment and logs. A skipped, timed-out, missing or stale check is never a pass.
+8. **A repair is verified only if** the required checks ran and passed against the exact repaired snapshot. Preserve baseline, patch digest, environment and logs. A skipped, timed-out, missing or stale check is never a pass. Bounded static-analysis collections (file-count and size limits, `suitable_for_repair = 0`) are never repair inputs. Repair verification needs the exact full snapshot in the isolated runner.
 
 ## Authority and records
 

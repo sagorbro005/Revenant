@@ -1,0 +1,22 @@
+{
+  "key": "GET /repos/sass/node-sass-middleware/branches/master",
+  "status": 200,
+  "receivedAt": "2026-11-22T15:10:47.071Z",
+  "link": null,
+  "capturedRateLimit": {
+    "limit": 60,
+    "remaining": 49,
+    "resetAt": "2026-11-22T15:55:54.000Z"
+  },
+  "body": {
+    "name": "master",
+    "commit": {
+      "sha": "f6c19edc966b73805c16755aabd201eef4fcc377",
+      "commit": {
+        "tree": {
+          "sha": "6446a2e17abe255433918fec34303ba3e65805a0"
+        }
+      }
+    }
+  }
+}

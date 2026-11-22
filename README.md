@@ -8,23 +8,46 @@ REVENANT investigates abandoned public GitHub repositories and helps restore the
 
 | Component | State |
 |---|---|
-| Evidence gate (`packages/domain`) | Implemented. Uses **synthetic** records only. |
-| GitHub ingestion, persistence, API | Not implemented. Milestone 1 spec is drafted and awaiting review. |
+| Evidence gate (`packages/domain`) | Implemented. Tested with **synthetic** records. Unchanged since the baseline commit. |
+| Read-only GitHub ingestion, SQLite persistence, local API and CLI (`apps/api`) | Implemented (milestone 1). Verified on synthetic data, one **real recorded capture** of `sass/node-sass-middleware`, and a live import within the rate limit. |
+| Reports, baseline selection, CI runs, issues and PRs | Not implemented (milestone 2). |
 | Browser interface | Not implemented. |
-| Repair execution in an isolated runner | Not implemented. |
+| Repair execution in an isolated runner | Not implemented. A feasibility experiment on the demo candidate comes first (milestone 1.5). |
 | MCP server | Not implemented. |
 
-REVENANT has not analyzed a real repository yet. Details: [docs/STATUS.md](./docs/STATUS.md). Plan and changes from the blueprint: [docs/roadmap.md](./docs/roadmap.md). Original blueprint: [REVENANT-Kiroween-2026-Plan.md](./REVENANT-Kiroween-2026-Plan.md).
+REVENANT has not produced a claim from real repository data yet, and no repair has been verified. Collections are bounded static-analysis inputs and are never repair inputs. Details: [docs/STATUS.md](./docs/STATUS.md). Plan and changes from the blueprint: [docs/roadmap.md](./docs/roadmap.md). Original blueprint: [REVENANT-Kiroween-2026-Plan.md](./REVENANT-Kiroween-2026-Plan.md).
+
+## Try it
+
+Node.js 22.18 or newer (tested on 22.23.2 and 24.22.3).
+
+```sh
+npm ci --ignore-scripts
+npm test                    # 198 tests, no network
+npm run typecheck           # strict TypeScript, 0 diagnostics
+
+# Offline replay of a real recorded capture. Creates ./data/revenant.db (git-ignored).
+npm run revenant -- import --recorded node-sass-middleware
+npm run revenant -- list
+
+# Live, read-only requests. 60 per hour without a GITHUB_TOKEN.
+npm run revenant -- rate-limit
+npm run revenant -- import https://github.com/sass/node-sass-middleware
+
+npm run serve               # local API on 127.0.0.1:4180
+```
+
+The recorded capture in [fixtures/github-recorded/node-sass-middleware](./fixtures/github-recorded/node-sass-middleware/ATTRIBUTION.md) is real third-party data with its license text and capture times. It is not evidence that the project is broken.
 
 ## Run the evidence tests
 
-Use Node.js 22.18 or newer (tested on 22.23.2 and 24.22.3). From the repository root, run the following command. This milestone has no package dependencies to install.
+From the repository root, run the following command. It needs no install step.
 
 ```sh
 npm test --prefix packages/domain
 ```
 
-On November 22, 2026 this ran 38 tests with 38 passing on both Node versions above.
+On November 22, 2026 this ran 38 tests with 38 passing on Node 22.23.2 and 24.22.3.
 
 The public entry point is `createClaimReport(scope, store, request)`. The application supplies the repository, pinned revision and evidence store. The untrusted caller supplies a claim kind and evidence IDs. A successful report contains a sourced observation, a bounded inference or a scoped search result. Invalid proposals return a rejection that callers must keep out of published reports.
 
@@ -36,8 +59,8 @@ The project rules are in [.kiro/steering/revenant-rules.md](./.kiro/steering/rev
 
 ## Kiro development
 
-On November 22, 2026, Kiro CLI 3.5.0 generated the [feature spec](./.kiro/specs/evidence-gate/requirements.md), domain implementation and tests from the [feature request](./.kiro/prompts/evidence-gate.md). Codex prepared that request, configured the workspace agent, and ran the test suite independently. The [task record](./.kiro/specs/evidence-gate/tasks.md) tracks verification. These details come from the workspace records. See [docs/build-log.md](./docs/build-log.md) for what is and is not verified.
+On November 22, 2026, Kiro CLI 3.5.0 generated the [feature spec](./.kiro/specs/evidence-gate/requirements.md), domain implementation and tests from the [feature request](./.kiro/prompts/evidence-gate.md). Codex prepared that request, configured the workspace agent, and ran the test suite independently. The [task record](./.kiro/specs/evidence-gate/tasks.md) tracks verification. These details come from the workspace records. See [docs/build-log.md](./docs/build-log.md) for what is recorded, inspected and reproduced.
 
 In Kiro CLI, open this repository and start the configured agent with `kiro-cli chat --v3 --agent evidence-engineer`. The agent's write permissions cover the evidence spec and domain package. Use the public test command above after a change.
 
-The next milestone is specified in [.kiro/specs/ingestion-foundation/](./.kiro/specs/ingestion-foundation/requirements.md).
+Milestone 1 is specified in [.kiro/specs/ingestion-foundation/](./.kiro/specs/ingestion-foundation/requirements.md), with test results in its `tasks.md`. The CI workflow in `.github/workflows/ci.yml` has not run on GitHub.

@@ -1,0 +1,30 @@
+// Starts the local API on 127.0.0.1. Live GitHub reads only. Replay of recorded data is CLI-only.
+
+import { loadEnv } from './config.ts';
+import { openDatabase } from './db/open.ts';
+import { FetchTransport } from './github/transport.ts';
+import { createApp } from './http/server.ts';
+import { ImportService } from './ingest/service.ts';
+
+const env = loadEnv();
+const db = openDatabase(env.dbPath);
+const service = new ImportService({
+  db,
+  transportSource: () => ({ transport: new FetchTransport({ token: env.githubToken }), replaySource: null }),
+  log: (event) => process.stderr.write(`${JSON.stringify(event)}\n`),
+});
+const interrupted = service.recoverInterrupted();
+if (interrupted > 0) process.stderr.write(`${JSON.stringify({ event: 'recovered_interrupted', count: interrupted })}\n`);
+
+const app = createApp({ db, service, logStream: { write: (line) => process.stderr.write(line) } });
+await app.listen({ host: '127.0.0.1', port: env.port });
+process.stderr.write(`REVENANT API listening on http://127.0.0.1:${env.port} (token ${env.githubToken === undefined ? 'not set: 60 requests per hour' : 'set'})\n`);
+
+for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+  process.on(signal, () => {
+    void app.close().then(() => {
+      db.close();
+      process.exit(0);
+    });
+  });
+}
