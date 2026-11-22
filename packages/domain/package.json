@@ -1,0 +1,17 @@
+{
+  "name": "@revenant/domain",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "REVENANT domain policy: evidence gate for STATED, INFERRED and NO EVIDENCE claims.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "test": "node --disable-warning=ExperimentalWarning --test test/evidence-gate.test.ts",
+    "test:evidence": "node --disable-warning=ExperimentalWarning --test test/evidence-gate.test.ts"
+  }
+}

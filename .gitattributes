@@ -1,0 +1,6 @@
+# Evidence digests and recorded fixtures depend on exact bytes. Store LF in the repository on every platform.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.gif binary
+*.webp binary

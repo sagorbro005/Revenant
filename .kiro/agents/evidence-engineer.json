@@ -1,0 +1,20 @@
+{
+  "name": "evidence-engineer",
+  "description": "Implement and test the evidence policy shared by REVENANT reports.",
+  "prompt": "Work from the project brief and the requested evidence feature. Keep the implementation small. Use TypeScript and the Node standard library. Write feature specs in .kiro/specs/evidence-gate and code and tests in packages/domain. The caller runs your tests in a separate process and can return failures for review. Describe only work you actually completed.",
+  "tools": ["read", "write"],
+  "permissions": {
+    "rules": [
+      {
+        "capability": "fs_read",
+        "match": ["REVENANT-Kiroween-2026-Plan.md", ".kiro/prompts/**", ".kiro/specs/evidence-gate/**", "packages/domain/**"],
+        "effect": "allow"
+      },
+      {
+        "capability": "fs_write",
+        "match": [".kiro/specs/evidence-gate/**", "packages/domain/**"],
+        "effect": "allow"
+      }
+    ]
+  }
+}

@@ -1,0 +1,9 @@
+Implement the first REVENANT milestone in this workspace. Use the evidence requirements in `REVENANT-Kiroween-2026-Plan.md`. Create the feature spec in `.kiro/specs/evidence-gate/`, implement the TypeScript domain module in `packages/domain/`, and add tests that exercise its public entry point. Keep the change runnable on Node 22.23 and 24 with the built-in test runner.
+
+A maintainer asks two questions about the same revision. Repository records can show that a file imports a compiler. Only a record that explicitly documents the reason for choosing that compiler can support an attributed rationale. A valid link to that import must never become an answer about the maintainer's intent.
+
+- Give the report API a trusted source-record boundary and a separate untrusted claim request. Allow the request to select a claim kind and server-issued evidence IDs. Reject invented locators, prose, SHA values, quoted text or extra fields from the request.
+- Validate the evidence against the requested repository, snapshot, content digest, source kind, exact span and meaning of the claim. Build the displayed text and citations from the validated records. Handle duplicate or unresolved IDs and incomplete coverage.
+- Cover all three outcomes with real examples. STATED must report a precise observation or attributable statement. INFERRED must use an explicitly supported relation and preserve its uncertainty. NO EVIDENCE must report what was searched.
+- Test a supported import statement, an explicit rationale, a bounded inference and an unanswered question. Include a genuine but irrelevant source, a wrong repository or revision, altered bytes, an invalid span, and an attempt to supply a fabricated citation.
+- Give the developer one local command to reproduce the tests. Record the files changed and the actual test result. Keep this milestone independent of network services, GitHub credentials and an LLM.
