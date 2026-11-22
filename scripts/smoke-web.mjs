@@ -85,6 +85,11 @@ try {
   check('collection: Not known section with CI unknown', col.includes('Not known') && col.includes('last known good revision is unknown'));
   check('collection: three not-collected sources', (col.match(/>Not collected</g) ?? []).length === 3);
   check('collection: link to LICENSE source', col.includes(`/records/${license.recordId}?collection=${collectionId}`));
+  const middleware = records.find((r) => r.path === 'middleware.js');
+  check('findings: STATED import of node-sass from the gate', col.includes('STATED') && col.includes('imports "node-sass"'));
+  check('findings: citation opens middleware.js line 3', col.includes(`/records/${middleware.recordId}?collection=${collectionId}&amp;lines=3`));
+  check('findings: NO EVIDENCE for the reason node-sass was chosen', col.includes('NO EVIDENCE'));
+  check('findings: reproduction step marked not available', col.includes('Reproduce the current state in an isolated runner') && col.includes('NOT AVAILABLE YET'));
 
   const src = render(`/records/${license.recordId}?collection=${collectionId}&lines=3-5`, 'source.png');
   check('source: integrity verified', src.includes('Verified'));

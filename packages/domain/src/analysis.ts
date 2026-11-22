@@ -1,0 +1,274 @@
+// Collection analysis: proposes claim requests over stored records and publishes only what the evidence gate returns.
+// This module never writes claim text, citations, URLs, SHAs or line numbers. Those come from createClaimReport.
+// It proposes candidate spans loosely; the gate decides what they mean.
+
+import { createHash } from 'node:crypto';
+import { createClaimReport } from './evidence-gate.ts';
+import type { ClaimKind, ClaimResult, Coverage, EvidenceItem, GateError, ReportScope, SourceRecord } from './evidence-gate.ts';
+
+export const ANALYZER_VERSION = 'analysis/1';
+
+export interface AnalysisInput {
+  readonly repositoryId: string;
+  readonly repositoryFullName: string;
+  readonly snapshotSha: string;
+  /** Gate-eligible stored records of one collection (source_file, decision_record, documentation, ci_config). */
+  readonly records: readonly SourceRecord[];
+  /** Stored package.json text, or null when none was stored. Untrusted; used only to choose which questions to ask. */
+  readonly manifestText: string | null;
+  readonly coverage: Coverage;
+  /** Coverage sources that were not collected (e.g. 'ci_runs'). Used for recovery steps only. */
+  readonly notCollected: readonly string[];
+}
+
+export type PublishedFinding = Exclude<ClaimResult, { status: 'REJECTED' }>;
+
+export interface Suppressed {
+  readonly kind: ClaimKind;
+  readonly subject: string | null;
+  readonly evidenceIds: readonly string[];
+  /** Record paths and lines the request pointed at, for display. Taken from the server-issued evidence items. */
+  readonly pointers: ReadonlyArray<{ readonly recordId: string; readonly path: string; readonly startLine: number; readonly endLine: number }>;
+  readonly errors: readonly GateError[];
+  readonly why: string;
+}
+
+export interface RecoveryStep {
+  readonly order: number;
+  readonly id: string;
+  readonly title: string;
+  readonly rationale: string;
+  readonly basis: ReadonlyArray<{ readonly type: 'finding'; readonly index: number } | { readonly type: 'coverage'; readonly source: string }>;
+  readonly expectedOutcome: string;
+  readonly verification: string;
+  readonly availability: 'proposed' | 'not_available';
+  readonly availabilityNote: string;
+}
+
+export interface Analysis {
+  readonly analyzerVersion: string;
+  readonly subjects: readonly string[];
+  readonly notes: readonly string[];
+  readonly findings: readonly PublishedFinding[];
+  readonly suppressed: readonly Suppressed[];
+  /** Candidate requests the gate rejected as not meaning what was asked (counted, not listed). */
+  readonly otherRejectedCount: number;
+  readonly steps: readonly RecoveryStep[];
+}
+
+const NPM_NAME = /^(?:@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$/;
+const MAX_SUBJECTS = 50;
+const MAX_LINES_PER_KIND = 40;
+const LOOSE_MODULE = /(?:require\(\s*|from\s+|^\s*import\s+)['"]([^'"]+)['"]/;
+
+const INTEGRITY = 'A cited record failed its integrity check. Nothing from it is published.';
+function explain(errors: readonly GateError[], fallback: string): string {
+  return errors.some((e) => e.code === 'digest_mismatch') ? INTEGRITY : fallback;
+}
+
+export function evidenceId(recordId: string, startLine: number, endLine: number): string {
+  return `ev_${createHash('sha256').update(`${recordId}\n${startLine}\n${endLine}`).digest('hex').slice(0, 24)}`;
+}
+
+function lines(content: string): string[] {
+  const out = content.split('\n').map((l) => (l.endsWith('\r') ? l.slice(0, -1) : l));
+  if (out[out.length - 1] === '') out.pop();
+  return out;
+}
+
+/** Dependency names from an untrusted package.json. Returns null when it is not a valid JSON object. */
+export function readDependencies(text: string | null): string[] | null {
+  if (text === null) return null;
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (typeof json !== 'object' || json === null || Array.isArray(json)) return null;
+  const deps = (json as Record<string, unknown>)['dependencies'];
+  if (deps === undefined) return [];
+  if (typeof deps !== 'object' || deps === null || Array.isArray(deps)) return null;
+  return Object.keys(deps).filter((n) => NPM_NAME.test(n)).sort().slice(0, MAX_SUBJECTS);
+}
+
+class Issuer {
+  readonly items = new Map<string, EvidenceItem>();
+  issue(recordId: string, startLine: number, endLine: number): string {
+    const id = evidenceId(recordId, startLine, endLine);
+    this.items.set(id, { id, recordId, startLine, endLine });
+    return id;
+  }
+}
+
+export function analyzeCollection(input: AnalysisInput): Analysis {
+  const notes: string[] = [];
+  const findings: PublishedFinding[] = [];
+  const suppressed: Suppressed[] = [];
+  let otherRejected = 0;
+  const issuer = new Issuer();
+  const byKind = (k: SourceRecord['kind']) => input.records.filter((r) => r.kind === k);
+  const paths = new Map(input.records.map((r) => [r.id, r.path]));
+
+  // Issue every candidate span up front so the store is identical for every request.
+  const importCandidates: Array<{ record: SourceRecord; line: number; module: string; id: string }> = [];
+  for (const r of byKind('source_file')) {
+    lines(r.content).forEach((text, i) => {
+      const m = LOOSE_MODULE.exec(text);
+      if (m !== null) importCandidates.push({ record: r, line: i + 1, module: m[1]!, id: issuer.issue(r.id, i + 1, i + 1) });
+    });
+  }
+  const runtimeLines = (k: SourceRecord['kind'], re: RegExp) =>
+    byKind(k).flatMap((r) => lines(r.content).flatMap((text, i) => (re.test(text) ? [{ record: r, line: i + 1 }] : []))).slice(0, MAX_LINES_PER_KIND);
+  const docLines = runtimeLines('documentation', /\bnode(?:\.js)?\b/i).map((c) => ({ ...c, id: issuer.issue(c.record.id, c.line, c.line) }));
+  const ciLines = runtimeLines('ci_config', /node-version/).map((c) => ({ ...c, id: issuer.issue(c.record.id, c.line, c.line) }));
+  const rationaleCandidates = byKind('decision_record').flatMap((r) => {
+    const ls = lines(r.content);
+    const h = ls.findIndex((l) => /^##\s+Rationale\s*$/i.test(l));
+    if (h === -1) return [];
+    let start = h + 2;
+    while (start <= ls.length && ls[start - 1]!.trim() === '') start += 1;
+    let end = start;
+    while (end + 1 <= ls.length && !/^#/.test(ls[end]!)) end += 1;
+    while (end > start && ls[end - 1]!.trim() === '') end -= 1;
+    return start <= ls.length ? [{ record: r, start, end, id: issuer.issue(r.id, start, end) }] : [];
+  });
+
+  const store = { records: input.records, evidence: [...issuer.items.values()] };
+  const scopeFor = (subject: string): ReportScope => ({
+    repositoryId: input.repositoryId,
+    repositoryFullName: input.repositoryFullName,
+    snapshotSha: input.snapshotSha,
+    subjectModule: subject,
+    coverage: input.coverage,
+  });
+  const pointers = (ids: readonly string[]) =>
+    ids.map((id) => {
+      const it = issuer.items.get(id)!;
+      return { recordId: it.recordId, path: paths.get(it.recordId) ?? '?', startLine: it.startLine, endLine: it.endLine };
+    });
+  const ask = (subject: string, kind: ClaimKind, evidenceIds: string[]): ClaimResult => createClaimReport(scopeFor(subject), store, { kind, evidenceIds });
+
+  // Imports of declared runtime dependencies.
+  const subjects = readDependencies(input.manifestText);
+  if (subjects === null) notes.push('No valid package.json was stored, so dependency questions were not asked.');
+  else if (subjects.length === 0) notes.push('The stored package.json declares no runtime dependencies.');
+  const imported = new Set<string>();
+  for (const subject of subjects ?? []) {
+    for (const c of importCandidates.filter((x) => x.module === subject)) {
+      const r = ask(subject, 'module_import', [c.id]);
+      if (r.status === 'REJECTED') {
+        suppressed.push({ kind: 'module_import', subject, evidenceIds: [c.id], pointers: pointers([c.id]), errors: r.errors, why: explain(r.errors, 'This line mentions the dependency, but the gate could not establish it as a top-level import.') });
+      } else {
+        findings.push(r);
+        imported.add(subject);
+      }
+    }
+  }
+  otherRejected += importCandidates.filter((c) => !(subjects ?? []).includes(c.module)).length;
+
+  // Rationale for dependencies that are actually imported.
+  for (const subject of [...imported].sort()) {
+    const matching = rationaleCandidates.filter((c) => lines(c.record.content).some((l) => l.trim() === `Subject: ${subject}`));
+    const request = matching.length === 1 ? [matching[0]!.id] : [];
+    const r = ask(subject, 'selection_rationale', request);
+    if (r.status === 'REJECTED') {
+      suppressed.push({
+        kind: 'selection_rationale',
+        subject,
+        evidenceIds: request,
+        pointers: pointers(request),
+        errors: r.errors,
+        why: explain(r.errors, 'A decision record about this dependency exists, but the gate will not publish it as a maintainer rationale.'),
+      });
+    } else findings.push(r);
+  }
+
+  // Runtime declarations in documentation versus CI.
+  for (const d of docLines) {
+    for (const c of ciLines) {
+      const r = ask('node', 'runtime_mismatch', [d.id, c.id]);
+      if (r.status !== 'REJECTED') findings.push(r);
+      else if (r.errors.every((e) => e.code === 'relation_not_satisfied')) {
+        suppressed.push({ kind: 'runtime_mismatch', subject: null, evidenceIds: [d.id, c.id], pointers: pointers([d.id, c.id]), errors: r.errors, why: 'Documentation and CI declare the same Node.js major, so there is no mismatch.' });
+      } else if (r.errors.some((e) => e.code === 'digest_mismatch')) {
+        suppressed.push({ kind: 'runtime_mismatch', subject: null, evidenceIds: [d.id, c.id], pointers: pointers([d.id, c.id]), errors: r.errors, why: 'A cited record failed its integrity check.' });
+      } else otherRejected += 1;
+    }
+  }
+  if (docLines.length === 0 || ciLines.length === 0) notes.push('No documentation line and CI line pair mentioning Node.js was available to compare.');
+
+  // Integrity failures are always surfaced, even where no question used the record.
+  for (const r of input.records) {
+    if (createHash('sha256').update(r.content, 'utf8').digest('hex') !== r.contentDigest && !suppressed.some((s) => s.pointers.some((p) => p.recordId === r.id) && s.errors.some((e) => e.code === 'digest_mismatch'))) {
+      suppressed.push({ kind: 'module_import', subject: null, evidenceIds: [], pointers: [{ recordId: r.id, path: r.path, startLine: 1, endLine: 1 }], errors: [{ code: 'digest_mismatch', detail: 'The record bytes do not match the digest recorded at ingestion.' }], why: 'This stored record failed its integrity check. Nothing from it is published.' });
+    }
+  }
+
+  return {
+    analyzerVersion: ANALYZER_VERSION,
+    subjects: subjects ?? [],
+    notes,
+    findings,
+    suppressed,
+    otherRejectedCount: otherRejected,
+    steps: deriveRecoverySteps(findings, input.notCollected),
+  };
+}
+
+/** Ordered, proposed steps derived only from published findings and coverage. Nothing here is executed. */
+export function deriveRecoverySteps(findings: readonly PublishedFinding[], notCollected: readonly string[]): RecoveryStep[] {
+  const steps: Omit<RecoveryStep, 'order'>[] = [];
+  steps.push({
+    id: 'reproduce',
+    title: 'Reproduce the current state in an isolated runner',
+    rationale: 'Any repair starts from a recorded, reproducible result at the pinned commit. A bounded static collection is not enough.',
+    basis: notCollected.includes('ci_runs') ? [{ type: 'coverage', source: 'ci_runs' }] : [],
+    expectedOutcome: 'Exit codes and logs for install, build and test at the pinned commit, on a stated runtime.',
+    verification: 'The same commands, runtime and inputs produce the same outcome in a fresh container.',
+    availability: 'not_available',
+    availabilityNote: 'Not available for imported repositories in this version (static analysis only). The controlled repair demo runs it for its synthetic fixture.',
+  });
+  findings.forEach((f, index) => {
+    if (f.status === 'INFERRED' && f.kind === 'runtime_mismatch') {
+      const [docs, ci] = f.citations;
+      steps.push({
+        id: `runtime-${index}`,
+        title: 'Decide which Node.js major the project targets',
+        rationale: `The documentation (${docs?.path} line ${docs?.startLine}) and the CI configuration (${ci?.path} line ${ci?.startLine}) declare different majors. ${f.uncertainty.doesNotEstablish}`,
+        basis: [{ type: 'finding', index }],
+        expectedOutcome: 'One Node.js major declared in both places.',
+        verification: 'The required checks pass on that runtime in the isolated runner.',
+        availability: 'proposed',
+        availabilityNote: 'A decision for a person. REVENANT does not change files here.',
+      });
+    }
+  });
+  findings.forEach((f, index) => {
+    if (f.status === 'NO EVIDENCE' && f.kind === 'selection_rationale') {
+      steps.push({
+        id: `rationale-${index}`,
+        title: 'Confirm the reason for the current dependency before replacing it',
+        rationale: `${f.text}`,
+        basis: [{ type: 'finding', index }],
+        expectedOutcome: 'An attributed decision, or an explicit decision to proceed without one.',
+        verification: 'A person records the decision. It cannot be verified by running checks.',
+        availability: 'proposed',
+        availabilityNote: 'A decision for a person.',
+      });
+    }
+  });
+  if (notCollected.includes('ci_runs')) {
+    steps.push({
+      id: 'history',
+      title: 'Collect CI history to find the last known good revision',
+      rationale: 'CI runs were not collected, so no earlier passing revision is known.',
+      basis: [{ type: 'coverage', source: 'ci_runs' }],
+      expectedOutcome: 'The nearest ancestor with passing required checks, or a bounded unknown.',
+      verification: 'The run is tied to the exact commit SHA and its required jobs completed successfully.',
+      availability: 'not_available',
+      availabilityNote: 'CI history collection is planned and not built.',
+    });
+  }
+  return steps.map((s, i) => ({ ...s, order: i + 1 }));
+}

@@ -6,6 +6,7 @@ import { COLLECTOR_VERSION } from '../config.ts';
 import type { Db } from '../db/open.ts';
 import { collectionContainsRecord, getCollection, getRecord, listCollectionRecords, listCollections } from '../db/store.ts';
 import { DEFAULT_WEB_DIST, registerSpa } from './spa.ts';
+import { collectionFindings } from '../findings.ts';
 import type { ImportService } from '../ingest/service.ts';
 
 export interface AppOptions {
@@ -143,6 +144,15 @@ export function createApp(options: AppOptions): FastifyInstance {
       githubUrl = view.repository?.fullName == null ? null : githubBlobUrl(view.repository.fullName, record.snapshotSha, record.path);
     }
     return { ...record, collectionId, githubUrl };
+  });
+
+  app.get('/api/collections/:collectionId/findings', async (request, reply) => {
+    const params = CollectionParamsSchema.safeParse(request.params);
+    if (!params.success) return sendError(reply, 400, 'invalid_collection_id', 'Collection IDs look like col_ followed by 24 hex characters.');
+    const result = collectionFindings(db, params.data.collectionId);
+    if (result.kind === 'not_found') return sendError(reply, 404, 'collection_not_found', 'No such collection.');
+    if (result.kind === 'not_completed') return sendError(reply, 409, 'collection_not_completed', 'Findings exist only for completed collections.');
+    return result.body;
   });
 
   registerSpa(app, options.webDist === undefined ? DEFAULT_WEB_DIST : options.webDist);

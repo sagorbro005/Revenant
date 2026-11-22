@@ -10,8 +10,9 @@ REVENANT investigates abandoned public GitHub repositories and helps restore the
 |---|---|
 | Evidence gate (`packages/domain`) | Implemented. Tested with **synthetic** records. Unchanged since the baseline commit. |
 | Read-only GitHub ingestion, SQLite persistence, local API and CLI (`apps/api`) | Implemented (milestone 1). Verified on synthetic data, one **real recorded capture** of `sass/node-sass-middleware`, and a live import within the rate limit. |
-| Reports, baseline selection, CI runs, issues and PRs | Not implemented (milestone 2). |
-| Browser interface (`apps/web`) | Implemented (deliverable A). You can import a public repository, see its real metadata, coverage and an explicit "Not known" list, and open each stored source file at exact lines. Findings are not shown yet. |
+| Findings and recovery steps | Implemented (deliverable B): STATED, INFERRED and NO EVIDENCE results from the evidence gate, and proposed, never executed, recovery steps. |
+| Baseline selection, CI runs, issues and PRs | Not implemented. |
+| Browser interface (`apps/web`) | Implemented (deliverable A). You can import a public repository, see its real metadata, coverage and an explicit "Not known" list, and open each stored source file at exact lines. Collection pages show evidence-gate findings (deliverable B) with exact cited lines. |
 | Repair execution in an isolated runner | Not implemented. A feasibility experiment (milestone 1.5) found that the candidate `sass/node-sass-middleware` **passes unmodified on Node 24** when node-sass builds from source, so it is not a repair demo. See [docs/demo-feasibility.md](./docs/demo-feasibility.md). The demo subject is undecided. |
 | MCP server | Not implemented. |
 
@@ -23,7 +24,7 @@ Node.js 22.18 or newer (tested on 22.23.2 and 24.22.3).
 
 ```sh
 npm ci --ignore-scripts
-npm test                    # 222 tests, no network
+npm test                    # 268 tests, no network
 npm run typecheck           # strict TypeScript, 0 diagnostics
 
 # Offline replay of a real recorded capture. Creates ./data/revenant.db (git-ignored).

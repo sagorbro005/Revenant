@@ -516,7 +516,10 @@ function checkEvidence(ctx: Context, item: EvidenceItem, allowed: readonly Expec
 // Deterministic readers
 
 const IMPORT_LINE = /^\s*import\s+(?:[\w$*{}\s,]+?\s+from\s+)?['"]([^'"]+)['"]\s*;?\s*$/;
-const REQUIRE_LINE = /^\s*(?:const|let|var)\s+[\w${}\s,:]+?\s*=\s*require\(\s*['"]([^'"]+)['"]\s*\)\s*;?\s*$/;
+// A declaration statement whose first declarator is a require. It may end the statement (";" or nothing) or
+// continue a declaration list (","), as in `var sass = require('node-sass'),`. Continuation lines that do not
+// start with const/let/var are not matched.
+const REQUIRE_LINE = /^\s*(?:const|let|var)\s+[\w${}\s,:]+?\s*=\s*require\(\s*['"]([^'"]+)['"]\s*\)\s*[;,]?\s*$/;
 // The whole line must be one affirmative requirement, e.g. "Requires Node.js 20." or "- Supports Node 22".
 // Negations, ranges ("20+", "or newer") and other surrounding prose do not match.
 const DOCUMENTED_RUNTIME = /^\s*(?:[-*]\s+)?(?:requires|supports)\s+Node(?:\.js)?\s+v?(\d+)(?:\.\d+)*\.?\s*$/i;

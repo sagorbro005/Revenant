@@ -2,6 +2,7 @@ import type { CollectionViewData, RecordMeta } from '@revenant/contracts';
 import { useEffect, useState } from 'react';
 import { ApiError, api, explainError } from '../api.ts';
 import { Link } from '../router.tsx';
+import { Findings } from './Findings.tsx';
 import { ORIGIN_LABEL, SOURCE_LABEL, STATE_LABEL, formatBytes, formatTime, shortSha, unknowns } from '../model.ts';
 
 /** The file list is loaded separately, so its failure can never look like an empty list. */
@@ -99,7 +100,7 @@ export function Collection({ id }: { id: string }) {
 
       <section aria-labelledby="findings-title">
         <h2 id="findings-title">Findings</h2>
-        <p className="panel">Not available yet. Evidence-backed findings, each linked to its exact source lines, arrive in the next deliverable. Until then REVENANT makes no claims about this repository.</p>
+        {view.status === 'completed' ? <Findings collectionId={view.id} /> : <p className="panel">No findings: this collection did not complete.</p>}
       </section>
 
       {repo !== null && (

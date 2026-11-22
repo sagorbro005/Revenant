@@ -41,6 +41,30 @@ const record = {
   author: null, integrity: 'verified', collectionId: COL, githubUrl: `https://github.com/sass/node-sass-middleware/blob/${SHA}/LICENSE`,
 };
 
+const citation = (path: string, line: number, excerpt: string) => ({
+  evidenceId: 'ev_' + 'd'.repeat(24), recordId: REC, repositoryId: 'github:18288647', snapshotSha: SHA, sourceKind: 'source_file',
+  path, startLine: line, endLine: line, contentDigest: H64, excerpt, url: `https://github.com/sass/node-sass-middleware/blob/${SHA}/${path}#L${line}`,
+});
+const findings = {
+  collectionId: COL, analyzerVersion: 'analysis/1', snapshotSha: SHA,
+  coverage: { partial: true, description: 'Bounded collection: 4 gate-eligible stored file(s); issues not collected.' },
+  subjects: ['node-sass'], notes: [],
+  findings: [
+    { status: 'STATED', kind: 'module_import', origin: 'repository_record', text: 'Repository record: middleware.js line 3 imports "node-sass" at revision f6c19edc966b.', citations: [citation('middleware.js', 3, "var sass = require('node-sass'),")] },
+    { status: 'INFERRED', kind: 'runtime_mismatch', relation: 'documented_runtime_differs', text: 'README.md line 5 declares Node.js 20; ci.yml line 10 declares Node.js 24.',
+      uncertainty: { establishes: 'The two records declare different Node.js majors.', doesNotEstablish: 'It does not establish that any build failed.', weakenedBy: ['A newer documentation line'] },
+      citations: [{ ...citation('README.md', 5, 'Requires Node.js 20.'), sourceKind: 'documentation' }, { ...citation('ci.yml', 10, 'node-version: 24'), sourceKind: 'ci_config', evidenceId: 'ev_' + 'e'.repeat(24) }] },
+    { status: 'NO EVIDENCE', kind: 'selection_rationale', text: 'No accepted decision record states why node-sass was chosen.',
+      searched: { repositoryId: 'github:18288647', snapshotSha: SHA, eligibleSourceKinds: ['decision_record'], records: [{ recordId: REC, sourceKind: 'source_file', path: 'middleware.js', result: 'not_eligible' }], coverage: { partial: true, description: 'Bounded collection.' } } },
+  ],
+  suppressed: [{ kind: 'module_import', subject: 'node-sass', evidenceIds: [], pointers: [{ recordId: REC, path: 'old.js', startLine: 2, endLine: 2 }], errors: [{ code: 'meaning_mismatch', detail: 'Inside a block comment.' }], why: 'This line mentions the dependency, but the gate could not establish it as a top-level import.' }],
+  otherRejectedCount: 4,
+  steps: [
+    { order: 1, id: 'reproduce', title: 'Reproduce the current state in an isolated runner', rationale: 'Start from a recorded result.', basis: [{ type: 'coverage', source: 'ci_runs' }], expectedOutcome: 'Exit codes and logs.', verification: 'Same outcome in a fresh container.', availability: 'not_available', availabilityNote: 'Not available for imported repositories in this version (static analysis only).' },
+    { order: 2, id: 'runtime-1', title: 'Decide which Node.js major the project targets', rationale: 'They differ.', basis: [{ type: 'finding', index: 1 }], expectedOutcome: 'One major.', verification: 'Checks pass.', availability: 'proposed', availabilityNote: 'A decision for a person.' },
+  ],
+};
+
 type Handler = (url: string, init?: RequestInit) => { status: number; body: unknown };
 let handler: Handler;
 const calls: Array<{ url: string; method: string }> = [];
@@ -51,6 +75,7 @@ beforeEach(() => {
     if (url === '/api/collections') return { status: 200, body: { collections: [{ id: COL, status: 'completed', dataOrigin: 'live_github', repository: 'sass/node-sass-middleware', pinnedSha: SHA, collectedAt: view.startedAt, completeness: 'partial' }] } };
     if (url === `/api/collections/${COL}`) return { status: 200, body: view };
     if (url === `/api/collections/${COL}/records`) return { status: 200, body: records };
+    if (url === `/api/collections/${COL}/findings`) return { status: 200, body: findings };
     if (url.startsWith(`/api/records/${REC}`)) return { status: 200, body: record };
     return { status: 404, body: { error: { code: 'not_found', message: 'No such route.' } } };
   };
@@ -148,7 +173,7 @@ describe('Collection page', () => {
     expect(within(unknown).getByText(/Only 100 were collected/)).toBeTruthy();
     expect(within(unknown).getByText(/1 selected input\(s\) were not stored/)).toBeTruthy();
     expect(within(unknown).getByText(/file contents do not establish who wrote/)).toBeTruthy();
-    expect(screen.getByRole('region', { name: 'Findings' }).textContent).toMatch(/Not available yet/);
+    expect(await within(screen.getByRole('region', { name: 'Findings' })).findByText(/imports "node-sass"/)).toBeTruthy();
     expect(screen.getByText('unknown (tag not in this collection)')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'LICENSE' }).getAttribute('href')).toBe(`/records/${REC}?collection=${COL}`);
   });
@@ -174,6 +199,7 @@ describe('Collection page: the file list never fails silently', () => {
     vi.stubGlobal('fetch', async (url: string) => {
       calls.push({ url, method: 'GET' });
       if (url === `/api/collections/${COL}`) return new Response(JSON.stringify(view), { status: 200 });
+      if (url.endsWith('/findings')) return new Response(JSON.stringify(findings), { status: 200 });
       const out = r(url);
       if (out === 'network') throw new TypeError('Failed to fetch');
       return new Response(JSON.stringify(out.body), { status: out.status });
@@ -228,6 +254,7 @@ describe('Collection page: the file list never fails silently', () => {
     let resolveFetch!: (r: Response) => void;
     vi.stubGlobal('fetch', async (url: string) => {
       if (url === `/api/collections/${COL}`) return new Response(JSON.stringify(view), { status: 200 });
+      if (url.endsWith('/findings')) return new Response(JSON.stringify(findings), { status: 200 });
       return new Promise<Response>((r) => { resolveFetch = r; });
     });
     at(`/collections/${COL}`);
@@ -236,6 +263,78 @@ describe('Collection page: the file list never fails silently', () => {
     expect(filesRegion().textContent).not.toMatch(/No files were stored/);
     resolveFetch(new Response(JSON.stringify(records), { status: 200 }));
     expect(await within(filesRegion()).findByRole('link', { name: 'LICENSE' })).toBeTruthy();
+  });
+});
+
+describe('Findings on the collection page', () => {
+  const region = () => screen.getByRole('region', { name: 'Findings' });
+  const ready = () => screen.findByRole('heading', { level: 1, name: 'sass/node-sass-middleware' });
+
+  it('shows each status as text, the gate text, and citations that open the exact lines', async () => {
+    at(`/collections/${COL}`);
+    await ready();
+    expect(await within(region()).findByText(/imports "node-sass"/)).toBeTruthy();
+    expect(within(region()).getByText('STATED')).toBeTruthy();
+    expect(within(region()).getByText('INFERRED')).toBeTruthy();
+    expect(within(region()).getByText('NO EVIDENCE')).toBeTruthy();
+    const link = within(region()).getByRole('link', { name: 'middleware.js line 3' });
+    expect(link.getAttribute('href')).toBe(`/records/${REC}?collection=${COL}&lines=3`);
+    expect(within(region()).getByText("var sass = require('node-sass'),")).toBeTruthy();
+  });
+
+  it('shows INFERRED limits and the NO EVIDENCE search scope', async () => {
+    at(`/collections/${COL}`);
+    await ready();
+    expect(await within(region()).findByText('It does not establish that any build failed.')).toBeTruthy();
+    expect(within(region()).getByText('A newer documentation line')).toBeTruthy();
+    expect(within(region()).getByText(/Searched 1 stored record\(s\); only decision_record records can answer this. Coverage partial/)).toBeTruthy();
+  });
+
+  it('lists checked-but-unpublished candidates separately, with the gate code, never as findings', async () => {
+    at(`/collections/${COL}`);
+    await ready();
+    expect(await within(region()).findByText(/1 listed, 4 other candidates rejected/)).toBeTruthy();
+    expect(within(region()).getByText('[meaning_mismatch]')).toBeTruthy();
+    expect(within(region()).getAllByRole('listitem').filter((li) => li.classList.contains('finding'))).toHaveLength(3);
+  });
+
+  it('shows ordered recovery steps with availability and a link to the finding they rest on', async () => {
+    at(`/collections/${COL}`);
+    await ready();
+    expect(await within(region()).findByText('NOT AVAILABLE YET')).toBeTruthy();
+    expect(within(region()).getByText('PROPOSED')).toBeTruthy();
+    expect(within(region()).getByText(/static analysis only/)).toBeTruthy();
+    expect(within(region()).getByRole('link', { name: 'Finding 2' }).getAttribute('href')).toBe('#finding-1');
+    expect(within(region()).getByText(/Nothing here has been executed/)).toBeTruthy();
+  });
+
+  it('a failed findings request shows an error with retry, never "no findings"', async () => {
+    let attempts = 0;
+    const base = handler;
+    handler = (url, init) => (url.endsWith('/findings') ? (++attempts === 1 ? { status: 500, body: { error: { code: 'internal_error', message: 'Internal error.' } } } : { status: 200, body: findings }) : base(url, init));
+    at(`/collections/${COL}`);
+    await ready();
+    expect(await within(region()).findByText(/Findings could not be loaded \(internal_error\)/)).toBeTruthy();
+    expect(region().textContent).not.toMatch(/published no findings/);
+    fireEvent.click(within(region()).getByRole('button', { name: 'Retry loading findings' }));
+    expect(await within(region()).findByText(/imports "node-sass"/)).toBeTruthy();
+  });
+
+  it('refuses a findings response that does not match the contract', async () => {
+    const base = handler;
+    handler = (url, init) => (url.endsWith('/findings') ? { status: 200, body: { ...findings, findings: [{ status: 'STATED', kind: 'module_import', text: 'trust me', citations: [] }] } } : base(url, init));
+    at(`/collections/${COL}`);
+    await ready();
+    expect(await within(region()).findByText(/invalid_response/)).toBeTruthy();
+    expect(region().textContent).not.toMatch(/trust me/);
+  });
+
+  it('a genuinely empty, valid response says the gate published no findings', async () => {
+    const base = handler;
+    handler = (url, init) => (url.endsWith('/findings') ? { status: 200, body: { ...findings, findings: [], suppressed: [], steps: [] } } : base(url, init));
+    at(`/collections/${COL}`);
+    await ready();
+    expect(await within(region()).findByText('The gate published no findings for this collection.')).toBeTruthy();
   });
 });
 

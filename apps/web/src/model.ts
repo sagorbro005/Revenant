@@ -67,7 +67,8 @@ export function unknowns(view: CollectionViewData): Unknown[] {
     basis: 'collection limits',
   });
   out.push({ topic: 'File authorship', text: 'Unknown. Stored files have no author: file contents do not establish who wrote or approved them.', basis: 'records store author = null' });
-  out.push({ topic: 'Findings and diagnosis', text: 'Not produced yet. Evidence-backed findings arrive in the next deliverable. Nothing on this page is an inference.', basis: 'this version' });
+  out.push({ topic: 'Findings', text: 'Limited to three questions (imports of declared dependencies, the reason for an imported dependency, documented versus CI Node.js runtime) over the stored files only. Anything else is not analyzed.', basis: 'analyzer scope' });
+  out.push({ topic: 'Current behaviour', text: 'No build, install or test was run for this repository. Whether it works today is unknown.', basis: 'static analysis only' });
   return out;
 }
 

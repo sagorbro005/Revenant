@@ -101,3 +101,17 @@ The work was imported unchanged into git as commit `835baa7`.
   - **Mutation checks.** Reintroducing either original bug fails 4 tests.
 - Mistake found: two helper scripts raced their own creation because tool calls ran in parallel. One showed a misleading "fallback removed" line before anything had been patched. Both were re-run after the file existed, and the results were verified with grep.
 - Not done: Node 24 rerun, deleting disk-cleanup candidates (as instructed).
+
+### 8. Deliverable B: findings and recovery steps, November 23, 2026
+
+- Tool: Kiro IDE agent. Model as reported by the session: Claude Opus 5.5.
+- Human did: asked for deliverable B without another planning cycle.
+- Agent did (reproduced):
+  - **Gate change.** Found that the gate rejected the real capture's `var sass = require('node-sass'),` and widened `REQUIRE_LINE` to first declarators ending in `,`. Added 7 tests; the 38 originals are unchanged.
+  - **Analyzer and steps.** Wrote `analysis.ts`, which proposes requests, publishes only gate results, lists informative rejections, and derives proposed recovery steps.
+  - **API and UI.** Added the findings endpoint, shared schemas and the UI section.
+  - **Tests.** 15 domain, 4 API, 7 UI and 4 smoke checks. Two mutation checks were caught.
+  - **Verification.** Ran everything on Node 22.23.2 and 24.22.3.
+  - **Screenshot review.** Removed duplicated coverage text from NO EVIDENCE cards and explained the "other candidates" count.
+- Mistakes found by tests: an API test whose synthetic manifest declared no dependencies (the test was wrong, not the code), and UI test stubs that also intercepted the new findings request.
+- Not done: deliverable C. No live import was submitted through the browser form.

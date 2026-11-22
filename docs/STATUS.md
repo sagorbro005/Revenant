@@ -1,22 +1,22 @@
 # REVENANT status
 
-Last updated: November 23, 2026, after the review fixes to deliverable A. Update this file at the end of every deliverable.
+Last updated: November 23, 2026, after deliverable B (findings and recovery steps). Update this file at the end of every deliverable.
 
 ## Resume in a fresh chat
 
 1. Read `.kiro/steering/*.md` (loaded automatically in Kiro), then this file, then `docs/roadmap.md` (section "Current plan").
-2. Done: milestone 1 (ingestion), milestone 1.5 (feasibility, final no-go for `sass/node-sass-middleware`), deliverable A (browser interface) and its review fixes.
-3. **In progress: deliverable B** (supported diagnosis and recovery information). After that: deliverable C (controlled repair demo on the labelled synthetic fixture `revival-sass-demo`).
+2. Done: milestone 1 (ingestion), milestone 1.5 (feasibility, final no-go for `sass/node-sass-middleware`), deliverable A (browser interface) with its review fixes, and deliverable B (findings and recovery steps; `.kiro/specs/findings/`).
+3. **Next: deliverable C**, the controlled repair demo on the labelled synthetic fixture `revival-sass-demo`.
 4. Blueprint: `REVENANT-Kiroween-2026-Plan.md`. Departures from it: `docs/roadmap.md`.
 
 ## Current status
 
 | Component | State |
 |---|---|
-| Evidence gate (`packages/domain`) | Works. Unchanged since the baseline commit `835baa7`. Exercised with synthetic records and with records stored by the importer. |
+| Evidence gate (`packages/domain`) | Works. One recorded change since the baseline: `REQUIRE_LINE` also accepts `var x = require('m'),` (deliverable B). The 38 original tests are unchanged. |
 | Read-only GitHub ingestion, SQLite, CLI, local API (`apps/api`) | Works against live GitHub (within the rate limit), the recorded capture and synthetic data. Running imports have an owner (process ID, host, heartbeat). Recovery interrupts only abandoned imports. |
 | Browser interface (`apps/web`) | Works: import, collections, collection page with "Not known", source view with line ranges, and a labelled demo entry. The file list shows loading, error and retry states. |
-| Findings and recovery steps | Not built (deliverable B). The collection page says "Not available yet". |
+| Findings and recovery steps | Work. Findings are published only by the evidence gate (STATED, INFERRED, NO EVIDENCE). Each citation opens its exact lines. Rejected candidates are listed separately. Steps are proposed and never executed. |
 | Controlled repair demo | Not built (deliverable C). The page is labelled SYNTHETIC FIXTURE and says "not yet available". |
 | Isolated runner | Proven in milestone 1.5 (`experiments/node-sass-middleware`). Not yet wired into the app. |
 | MCP, CI/issue/PR history, deployment, submission | Not started. Still on the roadmap. |
@@ -34,6 +34,7 @@ npm run start                                                 # builds the UI, s
 | Home: enter a public GitHub URL, then **Import repository** | Progress, then the collection page. An invalid URL is rejected before any request. GitHub errors show their code. | Real read-only GitHub requests (60 per hour without a token) |
 | Home: **Stored collections** | Each collection with its status, data origin and pinned commit | Real stored data |
 | Collection page | GitHub-reported facts, pinned SHA, "Repair input: No", **Not known**, eight coverage rows, files, omissions, releases, provenance | Real stored data |
+| Collection page: **Findings** | Gate findings with a text status, the exact cited lines (click to open them), INFERRED limits, NO EVIDENCE search scope, "Checked but not published", ordered recovery steps | Real analysis of stored records. For the recorded capture: STATED import at `middleware.js` line 3, NO EVIDENCE for the reason node-sass was chosen. |
 | A file under **Stored source files** | Stored bytes with line numbers, "Verified" integrity, digests and a GitHub link at the pinned commit. Click a line number, shift-click another; the URL keeps the range. | Real stored bytes |
 | **Controlled repair demo** | Labelled SYNTHETIC FIXTURE, "Status: not yet available" | Labelled synthetic |
 
@@ -41,24 +42,25 @@ Other commands: `npm test`, `npm run typecheck`, `node scripts/smoke-web.mjs` (r
 
 If another process is already importing the same repository, `import` waits up to 120 seconds without changing anything, then exits with code 3 and the owner's process ID.
 
-## Current verification (November 23, 2026, Node 22.23.2, after the review fixes)
+## Current verification (November 23, 2026, after deliverable B)
 
-| Check | Result |
-|---|---|
-| `npm test` | 235 pass: domain 38, contracts 55, api 121, web 21 |
-| `npm run typecheck` | 0 diagnostics |
-| `npm run build:web` | builds |
-| `node scripts/smoke-web.mjs` | 13/13 in headless Edge 157 |
-| `experiments/node-sass-middleware` tests | 21/21 |
-| Mutation: restore "interrupt every running collection" | 4 tests fail (caught) |
-| Mutation: restore the empty-list fallback for a failed file list | 4 tests fail (caught) |
+| Check | Node 22.23.2 | Node 24.22.3 |
+|---|---|---|
+| `npm test` workspaces | 268 pass: domain 60, contracts 55, api 125, web 28 | same 268 pass |
+| `npm run typecheck` | 0 diagnostics | not run (one compiler) |
+| `npm run build:web` | builds | not run |
+| `node scripts/smoke-web.mjs` | 17/17 in headless Edge 157 | not run |
 
-Not yet re-run after deliverable A: the Node 24 run of the full suite (last run November 22, 198 tests), and the CI workflow (never run on GitHub).
+Mutation checks:
+- Review fixes: restoring "interrupt every running collection" fails 4 tests; restoring the empty-list fallback fails 4 tests.
+- Deliverable B: publishing a rejected import fails 3 tests; bypassing the gate for runtime pairs fails 1 test.
+
+Never run: the CI workflow on GitHub.
 
 ## Known limitations (current)
 
 - Unauthenticated GitHub access allows 60 requests per hour. A fresh small import costs about 12; a cached re-import costs 6.
-- No finding has been produced from real data yet (deliverable B).
+- Findings answer three questions only (imports of declared dependencies, the reason for an imported dependency, documented versus CI Node.js runtime). They never say a project is broken; that needs a measured run (deliverable C, fixture only).
 - Authors are `null`. Decision records cannot support a maintainer rationale, and authorship is never inferred from the last commit that touched a file.
 - Collections are bounded (30 files, 100 KiB each) and marked `suitable_for_repair = 0`. They are never repair inputs.
 - Recovery treats an owner on another host as alive until it misses heartbeats for 60 seconds. On the same host, a dead process ID is recovered at once. If a process ID is reused by an unrelated process, recovery waits for the heartbeat timeout instead (the safe direction).
@@ -106,4 +108,8 @@ The token is sent only to `api.github.com`. Tests show it is not written to the 
 
 ## Next concrete task
 
-Deliverable B. Deterministic readers over the stored records will issue evidence IDs. Findings are produced only through `createClaimReport`, shown with STATED, INFERRED or NO EVIDENCE, and linked to exact source lines. Ordered recovery steps are derived from the findings.
+Deliverable C: the controlled repair demo.
+- Create the labelled synthetic fixture `revival-sass-demo`. Its README declares Node 20, its CI declares Node 24, and it uses node-sass with its own tests and an independent CSS check.
+- Run its required checks in the isolated runner (reusing `experiments/node-sass-middleware/docker-args.ts`) on the pinned Node 24.22.3 image, and record the real failure.
+- Show the source-backed diagnosis from the gate, plus the measured failure.
+- Preview the minimal patch and its digest, apply it to a clean copy, rerun the same checks, and show the receipt.

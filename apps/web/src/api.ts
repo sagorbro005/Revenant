@@ -3,6 +3,7 @@ import {
   ApiErrorSchema,
   CollectionListSchema,
   CollectionViewSchema,
+  FindingsResponseSchema,
   ImportStartedSchema,
   RecordListSchema,
   RecordViewSchema,
@@ -51,6 +52,7 @@ export const api = {
   listCollections: () => call('/api/collections', CollectionListSchema),
   getCollection: (id: string) => call(`/api/collections/${enc(id)}`, CollectionViewSchema),
   getRecords: (id: string) => call(`/api/collections/${enc(id)}/records`, RecordListSchema),
+  getFindings: (id: string) => call(`/api/collections/${enc(id)}/findings`, FindingsResponseSchema),
   getRecord: (recordId: string, collectionId: string | null) =>
     call(`/api/records/${enc(recordId)}${collectionId === null ? '' : `?collection=${enc(collectionId)}`}`, RecordViewSchema),
   startImport: (url: string) => call('/api/imports', ImportStartedSchema, { method: 'POST', body: { url } }),
@@ -68,6 +70,7 @@ export function explainError(code: string): string {
     network_error: 'The REVENANT server could not be reached. Start it with npm run start.',
     content_conflict: 'GitHub returned content that conflicts with what is already stored for this commit. Nothing was changed.',
     interrupted: 'The server stopped before this import finished.',
+    collection_not_completed: 'Findings exist only for completed collections.',
   };
   return map[code] ?? 'See the error code for details.';
 }

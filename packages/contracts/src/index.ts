@@ -37,4 +37,6 @@ export {
   githubBlobUrl,
 } from './views.ts';
 export type { CollectionSummary, CollectionViewData, ImportStarted, RecordMeta, RecordViewData } from './views.ts';
+export { CitationSchema, FindingSchema, FindingsResponseSchema, RecoveryStepSchema, SuppressedSchema } from './findings.ts';
+export type { Finding, FindingsResponse, RecoveryStepView, SuppressedView } from './findings.ts';
 export type { ApiError, ImportRequest } from './api.ts';

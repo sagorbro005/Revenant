@@ -11,7 +11,7 @@
     "node": ">=22.18.0"
   },
   "scripts": {
-    "test": "node --disable-warning=ExperimentalWarning --test test/evidence-gate.test.ts",
-    "test:evidence": "node --disable-warning=ExperimentalWarning --test test/evidence-gate.test.ts"
+    "test": "node --disable-warning=ExperimentalWarning --test \"test/*.test.ts\"",
+    "test:evidence": "node --disable-warning=ExperimentalWarning --test \"test/*.test.ts\""
   }
 }

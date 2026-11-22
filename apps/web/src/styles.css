@@ -74,3 +74,25 @@ thead th { color: var(--muted); font-size: 0.8rem; text-transform: uppercase; le
   .row { flex-direction: column; align-items: stretch; }
   main { padding: 0.75rem; }
 }
+
+.findings { list-style: none; padding: 0; }
+.finding { border-left: 4px solid var(--line); }
+.finding.status-STATED { border-left-color: var(--ok); }
+.finding.status-INFERRED { border-left-color: var(--info); }
+.finding.status-NO-EVIDENCE { border-left-color: var(--warn); }
+.status-badge.status-STATED { color: var(--ok); }
+.status-badge.status-INFERRED { color: var(--info); }
+.status-badge.status-NO-EVIDENCE { color: var(--warn); }
+.claim { font-size: 1.05rem; margin: 0.5rem 0; }
+.citations { list-style: none; padding: 0; }
+.citations li { margin: 0.5rem 0; }
+.excerpt { margin: 0.25rem 0 0; padding: 0.5rem 0.75rem; background: #0d0d0d; border: 1px solid var(--line); border-radius: 6px; overflow-x: auto; font: 0.85rem/1.5 ui-monospace, Consolas, monospace; white-space: pre; }
+.limits { display: grid; grid-template-columns: max-content 1fr; gap: 0.25rem 1rem; margin: 0.5rem 0; }
+.limits dt { color: var(--muted); font-size: 0.85rem; }
+.limits dd { margin: 0; }
+.limits ul { margin: 0; padding-left: 1.1rem; }
+.steps { padding-left: 1.25rem; }
+.avail-proposed { color: var(--info); }
+.avail-na { color: var(--muted); }
+details summary { cursor: pointer; font-weight: 600; }
+@media (max-width: 480px) { .limits { grid-template-columns: 1fr; } }
