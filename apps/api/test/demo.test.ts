@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
+import { VerificationSchema } from '@revenant/contracts';
 import { DemoService } from '../src/runner/demo.ts';
 import type { ContainerRun } from '../src/runner/runner.ts';
-import { sha256, treeDigest } from '../src/runner/runner.ts';
+import { EXPECTED_COMMANDS, sha256, treeDigest } from '../src/runner/runner.ts';
 import { createApp } from '../src/http/server.ts';
 import { fixedSource, makeService, memoryDb } from './support/helpers.ts';
 import { tempDir } from './support/replay.ts';
@@ -16,9 +17,21 @@ const BEFORE_LOG = [
   'TypeError: util.isString is not a function', '    at buildTheme (/home/node/app/scripts/build-theme.js:9:13)', '',
 ].join('\n');
 
-type Behaviour = { before: 'fail_build' | 'pass' | 'setup'; after: 'pass' | 'fail_test' | 'setup'; cache?: 'ok' | 'fail'; afterImage?: string; capInstall?: boolean };
+type Behaviour = {
+  before: 'fail_build' | 'pass' | 'setup'; after: 'pass' | 'fail_test' | 'setup'; cache?: 'ok' | 'fail'; capInstall?: boolean;
+  /** Image ID the patched container reports; null = docker inspect failed. */
+  afterImage?: string | null;
+  /** The patched run's fixture.digest file. */
+  afterFixtureDigest?: 'missing' | 'malformed';
+  /** The patched run's cache-input.digest file. */
+  afterCacheDigest?: 'missing' | 'malformed';
+  /** A step of the patched run whose log has no "+ command" header. */
+  afterNoCommand?: string;
+  /** The profile image (pinned image ID); null = it could not be resolved. */
+  expectedImage?: string | null;
+};
 const IMAGE = 'sha256:' + '7'.repeat(64);
-const COMMANDS: Record<string, string> = { install: 'npm ci --offline --no-audit --no-fund', build: 'npm run build', test: 'npm test', oracle: 'node /harness/css-oracle.mjs', 'fill-cache': 'npm ci --ignore-scripts' };
+const COMMANDS: Record<string, string> = { ...EXPECTED_COMMANDS, 'fill-cache': 'npm ci --ignore-scripts' };
 
 function fakeRunner(b: Behaviour, calls: string[], hold: { promise: Promise<void> | null }) {
   let n = 0;
@@ -34,7 +47,7 @@ function fakeRunner(b: Behaviour, calls: string[], hold: { promise: Promise<void
       runId, phase, mode, startedAt: new Date().toISOString(), finishedAt: new Date().toISOString(), containerExit: 0, timedOut: false,
       imageId: after && b.afterImage !== undefined ? b.afterImage : IMAGE, environment: 'node=v24.22.3\nnet=lo \nuid=1000', outDir: out, argv: [],
     };
-    const step = (name: string, exitCode: number, text = `+ ${COMMANDS[name] ?? name}\n`) => {
+    const step = (name: string, exitCode: number, text = after && b.afterNoCommand === name ? `${name} output without a header\n` : `+ ${COMMANDS[name] ?? name}\n`) => {
       const log = Buffer.from(text, 'utf8');
       const capped = name === 'install' && b.capInstall === true;
       return { name, exitCode, seconds: 0.1, command: text.startsWith('+ ') ? text.split('\n')[0]!.slice(2) : null, log, logSha256: sha256(log), originalLogBytes: capped ? log.length + 5000 : log.length, logTruncated: capped };
@@ -49,8 +62,11 @@ function fakeRunner(b: Behaviour, calls: string[], hold: { promise: Promise<void
     const which = after ? b.after : b.before;
     if (which === 'setup') return { ...base, status: 'setup_failure', reason: 'npm cache digest does not match', failedStep: null, steps: [] };
     writeFileSync(join(out, 'input-tree.digest'), 'e'.repeat(64));
-    writeFileSync(join(out, 'fixture.digest'), env['EXPECT_FIXTURE_DIGEST']! + '\n');
-    writeFileSync(join(out, 'cache-input.digest'), env['EXPECT_CACHE_DIGEST']! + '\n');
+    const digestFile = (file: string, value: string, mode: 'missing' | 'malformed' | undefined) => {
+      if (mode !== 'missing') writeFileSync(join(out, file), mode === 'malformed' ? value.slice(0, 20) + 'XYZ\n' : value + '\n');
+    };
+    digestFile('fixture.digest', env['EXPECT_FIXTURE_DIGEST']!, after ? b.afterFixtureDigest : undefined);
+    digestFile('cache-input.digest', env['EXPECT_CACHE_DIGEST']!, after ? b.afterCacheDigest : undefined);
     writeFileSync(join(out, 'patch.sha256'), after ? env['EXPECT_PATCH_DIGEST']! : 'none');
     if (after) writeFileSync(join(out, 'tests-integrity.txt'), 'unchanged');
     if (which === 'fail_build') return { ...base, status: 'check_failed', reason: 'build', failedStep: 'build', steps: [step('install', 0), step('build', 1, BEFORE_LOG)] };
@@ -67,7 +83,7 @@ function setup(b: Behaviour, docker = { available: true, detail: 'fake docker' }
   const calls: string[] = [];
   const hold: { promise: Promise<void> | null } = { promise: null };
   const dataDir = tempDir('revenant-demo-');
-  const demo = new DemoService({ dataDir, runner: fakeRunner(b, calls, hold), docker: () => docker });
+  const demo = new DemoService({ dataDir, runner: fakeRunner(b, calls, hold), docker: () => docker, imageId: () => (b.expectedImage === undefined ? IMAGE : b.expectedImage) });
   const db = memoryDb();
   const app = createApp({ db, service: makeService(db, fixedSource(new SyntheticGitHub())), demo, webDist: null });
   return { demo, app, calls, hold, dataDir };
@@ -197,7 +213,7 @@ describe('Controlled repair demo API (fake runner)', () => {
       }
     }
     const receipt = (await app.inject({ method: 'GET', url: `/api/demo/verifications/${id}/receipt` })).json().receipt;
-    assert.equal(receipt.version, 2);
+    assert.equal(receipt.version, 3);
     assert.equal(receipt.logRetention.capBytesPerLog, 262144);
     assert.deepEqual(receipt.before.steps.find((s: { name: string }) => s.name === 'build').log, build.log);
   });
@@ -228,21 +244,61 @@ describe('Controlled repair demo API (fake runner)', () => {
     assert.equal((await app.inject({ method: 'GET', url: `/api/demo/verifications/${id}/logs/${v.before!.runId}/..%2Fx` })).statusCode, 400);
   });
 
-  it('restored names only the identities the controller compared; a different image between runs blocks restored', async () => {
-    const ok = setup({ before: 'fail_build', after: 'pass' });
-    const a = ok.demo.start();
-    await ok.demo.idle();
-    const v = ok.demo.get(a.id)!;
-    assert.equal(v.verdict!.verdict, 'restored');
-    assert.match(v.verdict!.explanation, /compared image ID, fixture digest, npm cache digest, install command, build command of both runs and found them equal\. Not compared: test command, oracle command\./);
-    assert.deepEqual((v.receipt as { identityComparison: { differing: string[] } }).identityComparison.differing, []);
+  const runWith = async (b: Behaviour) => {
+    const s = setup(b);
+    const { id } = s.demo.start();
+    await s.demo.idle();
+    return s.demo.get(id)!;
+  };
 
-    const other = setup({ before: 'fail_build', after: 'pass', afterImage: 'sha256:' + '8'.repeat(64) });
-    const b = other.demo.start();
-    await other.demo.idle();
-    const w = other.demo.get(b.id)!;
+  it('normal early baseline failure: restored, with test and oracle listed as not reached, and the profile in the receipt', async () => {
+    const v = await runWith({ before: 'fail_build', after: 'pass' });
+    assert.equal(v.verdict!.verdict, 'restored');
+    assert.match(v.verdict!.explanation, /confirmed for both runs, against the expected execution profile: image ID, fixture digest, npm cache digest, install command, build command\. Not reached by the unmodified run after its failure, so not compared: test, oracle\./);
+    const r = v.receipt as { version: number; executionProfile: { image: string; commands: Record<string, string> }; identityComparison: { missing: string[]; notReached: string[] } };
+    assert.equal(r.version, 3);
+    assert.equal(r.executionProfile.image, IMAGE);
+    assert.deepEqual(r.executionProfile.commands, { ...EXPECTED_COMMANDS });
+    assert.deepEqual(r.identityComparison.missing, []);
+    assert.deepEqual(r.identityComparison.notReached, ['test (not reached by the unmodified run)', 'oracle (not reached by the unmodified run)']);
+  });
+
+  it('missing image inspection, or an unresolvable pinned image, is a setup failure and never restored', async () => {
+    const a = await runWith({ before: 'fail_build', after: 'pass', afterImage: null });
+    assert.equal(a.verdict!.verdict, 'setup_failure');
+    assert.match(a.verdict!.explanation, /missing or malformed: image ID of the patched run/);
+    const b = await runWith({ before: 'fail_build', after: 'pass', expectedImage: null });
+    assert.equal(b.verdict!.verdict, 'setup_failure');
+    assert.match(b.verdict!.explanation, /missing or malformed: expected image ID/);
+    const c = await runWith({ before: 'fail_build', after: 'pass', afterImage: 'sha256:' + '8'.repeat(64) });
+    assert.equal(c.verdict!.verdict, 'setup_failure');
+    assert.match(c.verdict!.explanation, /different between the runs: image ID/);
+  });
+
+  it('missing or malformed fixture and cache digest files are a setup failure', async () => {
+    for (const [b, expect] of [
+      [{ afterFixtureDigest: 'missing' }, /fixture digest of the patched run/],
+      [{ afterFixtureDigest: 'malformed' }, /fixture digest of the patched run/],
+      [{ afterCacheDigest: 'missing' }, /npm cache digest of the patched run/],
+      [{ afterCacheDigest: 'malformed' }, /npm cache digest of the patched run/],
+    ] as const) {
+      const v = await runWith({ before: 'fail_build', after: 'pass', ...b });
+      assert.equal(v.verdict!.verdict, 'setup_failure', JSON.stringify(b));
+      assert.match(v.verdict!.explanation, expect);
+      // The controller does not pass a malformed value on: it records null, and the response still meets the contract.
+      assert.equal(v.after!.fixtureDigest === null || /^[0-9a-f]{64}$/.test(v.after!.fixtureDigest), true);
+      assert.equal(v.after!.cacheInputDigest === null || /^[0-9a-f]{64}$/.test(v.after!.cacheInputDigest), true);
+      assert.ok(VerificationSchema.safeParse(JSON.parse(JSON.stringify(v))).success, JSON.stringify(b));
+    }
+  });
+
+  it('a check log without its command header is a setup failure', async () => {
+    const v = await runWith({ before: 'fail_build', after: 'pass', afterNoCommand: 'oracle' });
+    assert.equal(v.verdict!.verdict, 'setup_failure');
+    assert.match(v.verdict!.explanation, /missing or malformed: oracle command of the patched run/);
+    const w = await runWith({ before: 'fail_build', after: 'pass', afterNoCommand: 'build' });
     assert.equal(w.verdict!.verdict, 'setup_failure');
-    assert.match(w.verdict!.explanation, /differed in: image ID/);
+    assert.match(w.verdict!.explanation, /build command of the patched run/);
   });
 
   it('does not serve or list verification records written before log retention (format 1)', async () => {

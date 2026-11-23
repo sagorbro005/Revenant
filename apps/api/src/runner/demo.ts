@@ -1,11 +1,11 @@
 // Controlled repair demo for the SYNTHETIC fixture revival-sass-demo.
 // Every result comes from a real container run. Claims come only from the evidence gate.
 import { analyzeCollection, compareIdentity, computeContentDigest, observeFailure, runLogRecord, verdictFor } from '@revenant/domain';
-import type { Analysis, ClaimResult, IdentityComparison, RunIdentity, RunSummary, SourceRecord, Verdict } from '@revenant/domain';
+import type { Analysis, ClaimResult, ExecutionProfile, IdentityComparison, RunIdentity, RunSummary, SourceRecord, Verdict } from '@revenant/domain';
 import { randomBytes } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { FIXTURE_DIR, HARNESS_DIR, LOG_CAP_BYTES, PATCH_FILE, RUNNER_IMAGE, dockerStatus, runContainer, sha256, treeDigest } from './runner.ts';
+import { EXPECTED_COMMANDS, FIXTURE_DIR, HARNESS_DIR, LOG_CAP_BYTES, PATCH_FILE, RUNNER_IMAGE, dockerStatus, pinnedImageId, runContainer, sha256, treeDigest } from './runner.ts';
 import type { ContainerRun } from './runner.ts';
 
 export const DEMO_REPOSITORY_ID = 'synthetic:revival-sass-demo';
@@ -92,6 +92,8 @@ export interface DemoServiceOptions {
   /** Replaceable in tests. Must run real containers in production. */
   readonly runner?: Runner;
   readonly docker?: () => { available: boolean; detail: string };
+  /** Local image ID of the pinned runner image (the profile value). Replaceable in tests. */
+  readonly imageId?: () => string | null;
   readonly fixtureDir?: string;
   readonly patchFile?: string;
 }
@@ -345,8 +347,11 @@ export class DemoService {
     mkdirSync(work, { recursive: true });
     const { treeDigest: fixtureDigest, snapshotSha } = this.snapshot();
     const patchSha = sha256(readFileSync(this.#patch));
+    // Resolved before any run: what both containers must report. null fails closed in the comparison.
+    const expectedImage = (this.#o.imageId ?? pinnedImageId)();
     const cache = await this.#cache(work);
     v.cache = { digest: cache.digest, reused: cache.reused, runId: cache.runId };
+    const profile: ExecutionProfile = { image: expectedImage, fixtureDigest, cacheDigest: cache.digest, commands: EXPECTED_COMMANDS };
 
     v.phase = 'before';
     const before = await this.#verifyRun(work, v.id, 'before', cache.dir, cache.digest, fixtureDigest, patchSha);
@@ -361,11 +366,11 @@ export class DemoService {
 
     v.phase = 'after';
     v.after = (await this.#verifyRun(work, v.id, 'after', cache.dir, cache.digest, fixtureDigest, patchSha)).view;
-    const comparison: IdentityComparison = compareIdentity(identity(v.before), identity(v.after));
+    const comparison: IdentityComparison = compareIdentity(identity(v.before), identity(v.after), profile);
     v.verdict = verdictFor(summary(v.before), summary(v.after), comparison);
     const body = {
       kind: 'revenant-verification-receipt',
-      version: 2,
+      version: 3,
       synthetic: true,
       subject: 'revival-sass-demo (SYNTHETIC FIXTURE, broken on purpose; not a discovered real-world failure)',
       verificationId: v.id,
@@ -381,6 +386,7 @@ export class DemoService {
         digest: 'sha256 of exactly the retained bytes stored at each step log path (relative to the demo data directory)',
         truncated: 'true means the retained bytes are only the first capBytesPerLog bytes of a longer log (capped); originalBytes is the size of the full log, which was not kept',
       },
+      executionProfile: profile,
       identityComparison: comparison,
       before: runReceipt(v.before),
       after: runReceipt(v.after),

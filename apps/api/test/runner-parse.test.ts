@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { HARNESS_DIR, LOG_CAP_BYTES, parseRunArtifacts, sha256 } from '../src/runner/runner.ts';
+import { EXPECTED_COMMANDS, HARNESS_DIR, LOG_CAP_BYTES, parseRunArtifacts, sha256 } from '../src/runner/runner.ts';
 import type { CompletionFacts } from '../src/runner/runner.ts';
 import { tempDir } from './support/replay.ts';
 
@@ -72,6 +72,7 @@ describe('parseRunArtifacts: well-formed artifacts', () => {
 
   it('a capped log is marked truncated, keeps its original size, and the digest covers only the retained bytes', () => {
     const kept = Buffer.alloc(LOG_CAP_BYTES, 0x61);
+    kept.write(`+ ${CMD['install']}\n`, 0, 'utf8');
     const p = parse({ steps: passSteps().map((s) => (s.name === 'install' ? { ...s, log: kept, bytes: '900000\n' } : s)) });
     assert.equal(p.status, 'passed');
     const install = p.steps[0]!;
@@ -186,5 +187,22 @@ describe('parseRunArtifacts: fails closed', () => {
     const p = parseRunArtifacts(out, 'verify', OK);
     assert.equal(p.status, 'setup_failure');
     assert.deepEqual(p.steps, []);
+  });
+});
+
+describe('parseRunArtifacts: command headers and the execution profile', () => {
+  it('rejects a step log without its "+ command" header (the command is unknown)', () => {
+    rejected(failBuild({ log: Buffer.from('TypeError: x\n') }), OK, /the log of "build" has no command header/);
+    rejected({ steps: passSteps().map((s) => (s.name === 'oracle' ? { ...s, log: Buffer.from('\n+ node x\n') } : s)) }, OK, /the log of "oracle" has no command header/);
+    rejected({ steps: passSteps().map((s) => (s.name === 'install' ? { ...s, log: Buffer.from('+ \n') } : s)) }, OK, /the log of "install" has no command header/);
+  });
+
+  it('EXPECTED_COMMANDS is exactly what demo.sh logs for each required check', () => {
+    const sh = readFileSync(join(HARNESS_DIR, 'demo.sh'), 'utf8');
+    for (const [check, cmd] of Object.entries(EXPECTED_COMMANDS)) {
+      const line = new RegExp(`^\\s*step ${check} \\d+ (.+?) \\|\\| finish`, 'm').exec(sh);
+      assert.ok(line !== null, check);
+      assert.equal(line[1]!.replace(/"\$OUT/g, '/home/node/out').replace(/"/g, ''), cmd, check);
+    }
   });
 });

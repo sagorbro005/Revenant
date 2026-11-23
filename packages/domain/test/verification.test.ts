@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { compareIdentity, computeContentDigest, createClaimReport, observeFailure, runLogRecord, summaryProblems, verdictFor } from '../src/index.ts';
-import type { ClaimResult, RunSummary, SourceRecord } from '../src/index.ts';
+import type { ClaimResult, ExecutionProfile, RunIdentity, RunSummary, SourceRecord } from '../src/index.ts';
 
 const SNAP = 'd'.repeat(40);
 const REPO = 'synthetic:revival-sass-demo';
@@ -91,37 +91,140 @@ describe('verdictFor (FC-6)', () => {
   const pass: RunSummary = { outcome: 'passed', failedCheck: null, checks: [{ name: 'install', exitCode: 0 }, { name: 'build', exitCode: 0 }, { name: 'test', exitCode: 0 }, { name: 'oracle', exitCode: 0 }] };
   const failBuild: RunSummary = { outcome: 'check_failed', failedCheck: 'build', checks: [{ name: 'install', exitCode: 0 }, { name: 'build', exitCode: 1 }] };
   const setup: RunSummary = { outcome: 'setup_failure', failedCheck: null, checks: [] };
+  const IMG = 'sha256:' + 'a'.repeat(64);
+  const CMDS = { install: 'npm ci --offline --no-audit --no-fund', build: 'npm run build', test: 'npm test', oracle: 'node /harness/css-oracle.mjs out' };
+  const PROFILE: ExecutionProfile = { image: IMG, fixtureDigest: 'f'.repeat(64), cacheDigest: 'c'.repeat(64), commands: CMDS };
+  /** The identity a run records: commands only for the checks it executed. */
+  const ran = (s: RunSummary, over: Partial<RunIdentity> = {}): RunIdentity => ({
+    image: IMG, fixtureDigest: 'f'.repeat(64), cacheDigest: 'c'.repeat(64),
+    commands: Object.fromEntries(s.checks.map((c) => [c.name, CMDS[c.name as keyof typeof CMDS]])), ...over,
+  });
+  const idFor = (b: RunSummary, a: RunSummary, ob: Partial<RunIdentity> = {}, oa: Partial<RunIdentity> = {}, profile = PROFILE) => compareIdentity(ran(b, ob), ran(a, oa), profile);
 
-  it('restored only for a real before-failure and a full after-pass', () => {
-    assert.equal(verdictFor(failBuild, pass).verdict, 'restored');
+  it('restored for the normal early-baseline-failure case: test and oracle not reached by the baseline, not missing', () => {
+    const id = idFor(failBuild, pass);
+    assert.deepEqual(id.equal, ['image ID', 'fixture digest', 'npm cache digest', 'install command', 'build command']);
+    assert.deepEqual(id.missing, []);
+    assert.deepEqual(id.notReached, ['test (not reached by the unmodified run)', 'oracle (not reached by the unmodified run)']);
+    const v = verdictFor(failBuild, pass, id);
+    assert.equal(v.verdict, 'restored');
+    assert.match(v.explanation, /failed the "build" check with exit code 1/);
+    assert.match(v.explanation, /confirmed for both runs, against the expected execution profile: image ID, fixture digest, npm cache digest, install command, build command\./);
+    assert.match(v.explanation, /Not reached by the unmodified run after its failure, so not compared: test, oracle\./);
   });
-  it('every other combination is reported as it is', () => {
-    assert.equal(verdictFor(pass, pass).verdict, 'not_reproduced');
-    assert.equal(verdictFor(setup, pass).verdict, 'setup_failure');
-    assert.equal(verdictFor(failBuild, setup).verdict, 'setup_failure');
-    assert.equal(verdictFor(failBuild, failBuild).verdict, 'still_failing');
-    assert.equal(verdictFor(failBuild, null).verdict, 'still_failing');
-    assert.equal(verdictFor(failBuild, { outcome: 'test_integrity_violation', failedCheck: null, checks: [] }).verdict, 'integrity_violation');
+
+  // Reproduced by the review at c372e6c: every identity "notCompared", or no comparison, returned "restored".
+  it('review repro: no comparison, or a comparison with nothing recorded, never gives restored', () => {
+    assert.equal(verdictFor(failBuild, pass, null).verdict, 'setup_failure');
+    const nothing: RunIdentity = { image: null, fixtureDigest: null, cacheDigest: null, commands: {} };
+    const empty = compareIdentity(nothing, nothing, { image: null, fixtureDigest: null, cacheDigest: null, commands: {} });
+    const v = verdictFor(failBuild, pass, empty);
+    assert.equal(v.verdict, 'setup_failure');
+    assert.match(v.explanation, /cannot be shown to be comparable/);
   });
-  it('a patched run that failed a check, with consistent evidence, is still failing', () => {
+
+  it('a comparison that lists nothing at all (not built by compareIdentity) never gives restored', () => {
+    const blank = { equal: [], differing: [], unexpected: [], missing: [], notReached: [] };
+    const v = verdictFor(failBuild, pass, blank);
+    assert.equal(v.verdict, 'setup_failure');
+    assert.match(v.explanation, /not confirmed: image ID, fixture digest, npm cache digest, install command, build command/);
+    const noImage = { ...idFor(failBuild, pass), equal: idFor(failBuild, pass).equal.filter((l) => l !== 'image ID') };
+    assert.equal(verdictFor(failBuild, pass, noImage).verdict, 'setup_failure');
+  });
+
+  it('missing image inspection on either run, or no expected image, blocks restored', () => {
+    for (const [ob, oa, expect] of [
+      [{ image: null }, {}, 'image ID of the unmodified run'],
+      [{}, { image: null }, 'image ID of the patched run'],
+    ] as const) {
+      const id = idFor(failBuild, pass, ob, oa);
+      assert.ok(id.missing.includes(expect), JSON.stringify(id));
+      assert.equal(verdictFor(failBuild, pass, id).verdict, 'setup_failure');
+    }
+    const noProfileImage = idFor(failBuild, pass, {}, {}, { ...PROFILE, image: null });
+    assert.deepEqual(noProfileImage.missing, ['expected image ID']);
+    assert.equal(verdictFor(failBuild, pass, noProfileImage).verdict, 'setup_failure');
+  });
+
+  it('missing or malformed image IDs and digest values block restored', () => {
+    const bad: Array<[Partial<RunIdentity>, string]> = [
+      [{ image: '9d26' + 'a'.repeat(60) }, 'image ID of the patched run'],
+      [{ image: 'sha256:' + 'A'.repeat(64) }, 'image ID of the patched run'],
+      [{ fixtureDigest: null }, 'fixture digest of the patched run'],
+      [{ fixtureDigest: '' }, 'fixture digest of the patched run'],
+      [{ fixtureDigest: 'f'.repeat(63) }, 'fixture digest of the patched run'],
+      [{ cacheDigest: null }, 'npm cache digest of the patched run'],
+      [{ cacheDigest: 'c'.repeat(64) + '\n' }, 'npm cache digest of the patched run'],
+    ];
+    for (const [over, expect] of bad) {
+      const id = idFor(failBuild, pass, {}, over);
+      assert.ok(id.missing.includes(expect), `${JSON.stringify(over)} -> ${JSON.stringify(id.missing)}`);
+      assert.equal(verdictFor(failBuild, pass, id).verdict, 'setup_failure', JSON.stringify(over));
+    }
+  });
+
+  it('a missing command header for a check that ran blocks restored, on either run', () => {
+    const noBuildCmd = { commands: { install: CMDS.install, build: null } };
+    const id1 = idFor(failBuild, pass, noBuildCmd);
+    assert.ok(id1.missing.includes('build command of the unmodified run'));
+    assert.equal(verdictFor(failBuild, pass, id1).verdict, 'setup_failure');
+    const id2 = idFor(failBuild, pass, {}, { commands: { ...CMDS, oracle: '  ' } });
+    assert.ok(id2.missing.includes('oracle command of the patched run'), JSON.stringify(id2));
+    assert.equal(verdictFor(failBuild, pass, id2).verdict, 'setup_failure');
+    // A command that ran must be recorded; a command the baseline never reached is not required.
+    const id3 = idFor(failBuild, pass, { commands: { install: CMDS.install } });
+    assert.ok(id3.missing.length === 0 && verdictFor(failBuild, pass, id3).verdict === 'setup_failure', 'build ran in both runs but the baseline identity omits it');
+  });
+
+  it('values that differ between the runs, or from the expected profile, block restored', () => {
+    const other = 'sha256:' + 'b'.repeat(64);
+    const img = idFor(failBuild, pass, {}, { image: other });
+    assert.deepEqual(img.differing, ['image ID']);
+    assert.equal(verdictFor(failBuild, pass, img).verdict, 'setup_failure');
+    const bothOther = idFor(failBuild, pass, { image: other }, { image: other });
+    assert.deepEqual(bothOther.unexpected, ['image ID']);
+    assert.equal(verdictFor(failBuild, pass, bothOther).verdict, 'setup_failure');
+    const cmd = idFor(failBuild, pass, {}, { commands: { ...CMDS, build: 'true' } });
+    assert.deepEqual(cmd.differing, ['build command']);
+    assert.equal(verdictFor(failBuild, pass, cmd).verdict, 'setup_failure');
+    const oracleOnlyAfter = idFor(failBuild, pass, {}, { commands: { ...CMDS, oracle: 'true' } });
+    assert.deepEqual(oracleOnlyAfter.unexpected, ['oracle command'], 'a check only the patched run reached is still checked against the profile');
+    assert.equal(verdictFor(failBuild, pass, oracleOnlyAfter).verdict, 'setup_failure');
+    const cache = idFor(failBuild, pass, {}, {}, { ...PROFILE, cacheDigest: 'd'.repeat(64) });
+    assert.deepEqual(cache.unexpected, ['npm cache digest']);
+  });
+
+  it('still_failing also needs comparable runs', () => {
     const failTest: RunSummary = { outcome: 'check_failed', failedCheck: 'test', checks: [{ name: 'install', exitCode: 0 }, { name: 'build', exitCode: 0 }, { name: 'test', exitCode: 1 }] };
-    const v = verdictFor(failBuild, failTest);
+    const v = verdictFor(failBuild, failTest, idFor(failBuild, failTest));
     assert.equal(v.verdict, 'still_failing');
     assert.match(v.explanation, /failed the "test" check with exit code 1/);
+    assert.equal(verdictFor(failBuild, failTest, idFor(failBuild, failTest, {}, { image: null })).verdict, 'setup_failure');
+    assert.equal(verdictFor(failBuild, failBuild, idFor(failBuild, failBuild)).verdict, 'still_failing');
+  });
+
+  it('verdicts that need no comparison are reported as they are', () => {
+    assert.equal(verdictFor(pass, pass, null).verdict, 'not_reproduced');
+    assert.equal(verdictFor(setup, pass, null).verdict, 'setup_failure');
+    assert.equal(verdictFor(failBuild, setup, null).verdict, 'setup_failure');
+    assert.equal(verdictFor(failBuild, null, null).verdict, 'still_failing');
+    assert.equal(verdictFor(failBuild, { outcome: 'test_integrity_violation', failedCheck: null, checks: [] }, null).verdict, 'integrity_violation');
   });
 
   // Reproduced by the review at e423bbe: each of these returned "restored".
   it('review repro 1: a baseline that claims check_failed with no failed check and no results is rejected', () => {
-    assert.equal(verdictFor({ outcome: 'check_failed', failedCheck: null, checks: [] }, pass).verdict, 'integrity_violation');
+    const b: RunSummary = { outcome: 'check_failed', failedCheck: null, checks: [] };
+    assert.equal(verdictFor(b, pass, idFor(b, pass)).verdict, 'integrity_violation');
   });
   it('review repro 2: a baseline that names build as failed while recording build exit code 0 is rejected', () => {
-    const v = verdictFor({ outcome: 'check_failed', failedCheck: 'build', checks: [{ name: 'install', exitCode: 0 }, { name: 'build', exitCode: 0 }] }, pass);
+    const b: RunSummary = { outcome: 'check_failed', failedCheck: 'build', checks: [{ name: 'install', exitCode: 0 }, { name: 'build', exitCode: 0 }] };
+    const v = verdictFor(b, pass, idFor(b, pass));
     assert.equal(v.verdict, 'integrity_violation');
     assert.match(v.explanation, /unmodified run: the failed check "build" recorded exit code 0/);
   });
   it('review repro 3: duplicate after-run results (build 1 then build 0) are rejected', () => {
     const dup: RunSummary = { ...pass, checks: [{ name: 'install', exitCode: 0 }, { name: 'build', exitCode: 1 }, { name: 'build', exitCode: 0 }, { name: 'test', exitCode: 0 }, { name: 'oracle', exitCode: 0 }] };
-    const v = verdictFor(failBuild, dup);
+    const v = verdictFor(failBuild, dup, idFor(failBuild, pass));
     assert.equal(v.verdict, 'integrity_violation');
     assert.match(v.explanation, /patched run: more than one result for build/);
   });
@@ -143,34 +246,7 @@ describe('verdictFor (FC-6)', () => {
       ['after has an unknown check', failBuild, { ...pass, checks: [...pass.checks, { name: 'lint', exitCode: 0 }] }],
       ['after outcome is unknown', failBuild, { ...pass, outcome: 'great' as never }],
     ];
-    for (const [label, b, a] of cases) assert.equal(verdictFor(b, a).verdict, 'integrity_violation', label);
-  });
-
-  it('restored names the measured baseline exit code and does not claim identities nobody compared', () => {
-    const v = verdictFor(failBuild, pass);
-    assert.equal(v.verdict, 'restored');
-    assert.match(v.explanation, /failed the "build" check with exit code 1/);
-    assert.match(v.explanation, /did not compare the two runs’ image, inputs or commands/);
-    assert.doesNotMatch(v.explanation, /same image/);
-  });
-
-  it('identity: lists what both runs recorded, and a difference blocks restored', () => {
-    const cmds = { install: 'npm ci --offline', build: 'npm run build' };
-    const same = { image: 'sha256:' + 'a'.repeat(64), fixtureDigest: 'f'.repeat(64), cacheDigest: 'c'.repeat(64) };
-    const id = compareIdentity({ ...same, commands: cmds }, { ...same, commands: { ...cmds, test: 'npm test', oracle: 'node oracle' } });
-    assert.deepEqual(id.equal, ['image ID', 'fixture digest', 'npm cache digest', 'install command', 'build command']);
-    assert.deepEqual(id.notCompared, ['test command', 'oracle command']);
-    const v = verdictFor(failBuild, pass, id);
-    assert.equal(v.verdict, 'restored');
-    assert.match(v.explanation, /compared image ID, fixture digest, npm cache digest, install command, build command of both runs and found them equal\. Not compared: test command, oracle command\./);
-
-    const otherImage = compareIdentity({ ...same, commands: cmds }, { ...same, image: 'sha256:' + 'b'.repeat(64), commands: cmds });
-    assert.deepEqual(otherImage.differing, ['image ID']);
-    assert.equal(verdictFor(failBuild, pass, otherImage).verdict, 'setup_failure');
-    const otherCmd = compareIdentity({ ...same, commands: cmds }, { ...same, commands: { ...cmds, build: 'true' } });
-    assert.equal(verdictFor(failBuild, pass, otherCmd).verdict, 'setup_failure');
-    const unrecorded = compareIdentity({ ...same, image: null, commands: {} }, { ...same, commands: cmds });
-    assert.ok(unrecorded.notCompared.includes('image ID') && unrecorded.notCompared.includes('build command'));
+    for (const [label, b, a] of cases) assert.equal(verdictFor(b, a, idFor(failBuild, pass)).verdict, 'integrity_violation', label);
   });
 
   it('summaryProblems accepts the consistent shapes the harness produces', () => {

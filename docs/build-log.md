@@ -188,3 +188,15 @@ The work was imported unchanged into git as commit `835baa7`.
   - One run checked a verification that had finished before the click, which caused 3 false failures. The script now waits for the new verification ID.
   - A probe under mobile emulation reported a 980 px layout. The acceptance script's own measurements (360 px) were used instead.
 - Not done: MCP, deployment, submission. Nothing was pushed or published, and no money was spent. The scratch clone and screenshots are kept in `%TEMP%`, and nothing was deleted.
+
+### 13. Identity evidence required for a verdict, November 23, 2026
+
+- Tool: Kiro IDE agent. Model as reported by the session: Claude Opus 5.5.
+- Human did: commissioned a review of `c372e6c`. It confirmed 377 tests, the build, 20/20 smoke checks, and the retained log and receipt hashes. It reported that `verdictFor` returned `restored` when every identity was "not compared".
+- Agent did (reproduced):
+  - Reproduced the gap: an empty comparison and no comparison both returned `restored`.
+  - Added `ExecutionProfile` and `identityProblems()` to the shared policy. `compareIdentity` now separates missing evidence from checks that were not reached.
+  - Made the controller resolve the pinned image ID before any run. Added `EXPECTED_COMMANDS`, checked against `demo.sh` by a test. The parser now rejects step logs without a command header. The receipt is now version 3.
+  - Added 13 tests. Ran 7 mutation checks. The first run left 2 survivors: the confirmation check in `identityProblems`, and the controller's digest validation (masked by the domain's own validation). I added tests for both, and all 7 were then caught.
+  - Ran all checks on Node 22.23.2 and 24.22.3. Docker Desktop had stopped again; I relaunched it as the user. Ran 1 real restored verification and 1 real negative control.
+- Not done in this session entry: the MCP server (next entry).

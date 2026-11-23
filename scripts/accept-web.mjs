@@ -343,7 +343,7 @@ try {
       const hex = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(b.receipt))))].map((x) => x.toString(16).padStart(2, '0')).join('');
       return { version: b.receipt.version, ok: hex === b.receiptSha256, synthetic: b.receipt.synthetic };
     })()`);
-    check('demo: receipt is version 2, synthetic, and its SHA-256 recomputes in the browser', receipt.version === 2 && receipt.ok && receipt.synthetic === true, JSON.stringify(receipt));
+    check('demo: receipt is version 3, synthetic, and its SHA-256 recomputes in the browser', receipt.version === 3 && receipt.ok && receipt.synthetic === true, JSON.stringify(receipt));
     await shot('demo.png');
   }
   await audit('demo');

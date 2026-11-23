@@ -135,6 +135,28 @@ Automated checks after the fixes:
 | `npm run build:web` | builds | not run |
 | smoke (Edge) | 20/20 | not run |
 
+## Identity evidence is required (review of `c372e6c`, November 23, 2026)
+
+The review found that `verdictFor` returned `restored` when `compareIdentity` listed every identity as "not compared", and also when no comparison was passed at all. Both cases were reproduced before fixing.
+
+- [x] 13. **Shared policy** (`packages/domain/src/verification.ts`).
+  - `compareIdentity(before, after, profile)` takes an `ExecutionProfile`: the expected image ID, fixture digest, npm cache digest and the command of every required check.
+  - The image ID (`sha256:` + 64 hex), fixture digest and cache digest (64 hex) must be present and well formed for both runs and the profile. They must be equal to each other and to the profile.
+  - Every required check a run executed must have a recorded command equal to the profile's. A check the unmodified run did not reach after its failure is listed under `notReached`, which is not missing evidence.
+  - `verdictFor` now requires a comparison for both `restored` and `still_failing`. Missing, malformed, differing, unexpected or unconfirmed identity gives `setup_failure`, with the reason.
+- [x] 14. **Controller.**
+  - The expected image ID is resolved from the pinned digest (`pinnedImageId()`) before any run.
+  - `EXPECTED_COMMANDS` holds the harness's command lines; a test reads `demo.sh` and checks them.
+  - The parser rejects a step log without its `+ command` header.
+  - The receipt is now version 3 and includes `executionProfile`.
+- [x] 15. **Tests.**
+  - Domain: 7 identity tests (no comparison, an empty comparison, missing image inspection, malformed digests, missing command headers, profile mismatches, the normal early-baseline failure).
+  - API: 4 tests (the normal case with the profile in the receipt; image inspection missing or unresolvable; missing or malformed digest files; missing command headers).
+  - Parser: 2 tests.
+  - Mutation checks: 7 of 7 caught.
+- Real runs (Docker Desktop 29.9.2): `ver_c5712f8db2ec05ef2bf800c0` restored. Image ID, fixture digest, cache digest, install and build commands were confirmed against the profile; test and oracle were not reached by the baseline. The negative control `ver_6845a36ccd174050e466f0c3` gave still_failing.
+- Automated checks: 386 tests (domain 132, contracts 55, api 163, web 36) on Node 22.23.2 and 24.22.3. Typecheck 0, web build, smoke 20/20.
+
 ## Limits
 
 - The runner is a local controller inside the API process on the developer's Docker Desktop (WSL2). It is not a separate hosted worker. Docker reduces risk and is not a guarantee.

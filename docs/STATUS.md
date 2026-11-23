@@ -46,7 +46,8 @@ If another process is already importing the same repository, `import` waits up t
 
 | Check | Node 22.23.2 | Node 24.22.3 |
 |---|---|---|
-| `npm test` workspaces | 377 pass: domain 128, contracts 55, api 158, web 36 | same 377 pass |
+| `npm test` workspaces (after the identity fix) | 386 pass: domain 132, contracts 55, api 163, web 36 | same 386 pass |
+| Real verification after the identity fix | `ver_c5712f8d…` restored, with every essential identity confirmed against the profile; negative control `ver_6845a36c…` still_failing | n/a |
 | `npm run typecheck` | 0 diagnostics | not run (one compiler) |
 | `npm run build:web` | builds | not run |
 | `node scripts/smoke-web.mjs` | 20/20 in headless Edge | not run |
@@ -118,6 +119,7 @@ The token is sent only to `api.github.com`. Tests show it is not written to the 
 | Nov 23 | Gate review fixes at `8c2fa09`: 318 tests. | `docs/build-log.md` session 9 |
 | Nov 23 | Deliverable C at `e423bbe`: 347 tests, 20/20 smoke checks, 5 of 5 real demo verifications restored, 1 real negative control still_failing. A third review found that `verdictFor` and the artifact parser accepted inconsistent evidence (`Number('')` became exit code 0), and that receipts hashed log bytes that were deleted. Fixed in the commit after it. | `.kiro/specs/controlled-repair/tasks.md` |
 | Nov 23 | Verification-integrity fixes at `08a5998`: 377 tests, 1 real restored run, 1 real negative control. | same, tasks 8 to 12 |
+| Nov 23 | Review of `c372e6c`: `restored` was possible with no identity evidence. Fixed in the next commit: 386 tests, a real restored run with every essential identity confirmed, and a negative control. | `.kiro/specs/controlled-repair/tasks.md` tasks 13 to 15 |
 | Nov 23 | Acceptance pass from a clean clone: 2 live imports through the form (the first was rate-limited and reported as partial), 2 demo runs (one from an empty cache), keyboard and 360 px checks, 32/32. One overflow was fixed in `27cdc80`. | this file, "Acceptance pass" |
 
 ## Acceptance pass over A to C (November 23, 2026)

@@ -40,6 +40,17 @@ export function treeDigest(dir: string): string {
 /** Must equal LOG_CAP in runner-harness/demo.sh (a test checks this). */
 export const LOG_CAP_BYTES = 262_144;
 
+/**
+ * The execution profile's command lines: exactly what demo.sh logs as the first line ("+ ...") of each required
+ * check in verify mode, with $OUT expanded to /home/node/out (a test reads demo.sh and checks this).
+ */
+export const EXPECTED_COMMANDS: Readonly<Record<'install' | 'build' | 'test' | 'oracle', string>> = Object.freeze({
+  install: 'npm ci --offline --no-audit --no-fund',
+  build: 'npm run build',
+  test: 'npm test',
+  oracle: 'node /harness/css-oracle.mjs /home/node/out/css /harness/expected.json /home/node/out/oracle.json',
+});
+
 export interface StepResult {
   readonly name: string;
   readonly exitCode: number;
@@ -206,6 +217,8 @@ export function parseRunArtifacts(outDir: string, mode: string, facts: Completio
     if (!checks.every((n, i) => n === CHECKS[i])) problems.push('a required check is missing before a later one');
     if (facts.expectPatch && steps.length > 0 && steps[0]!.name !== 'patch') problems.push('the patched run has no patch step');
     if (!facts.expectPatch && seen.has('patch')) problems.push('an unpatched run applied a patch');
+    // The harness writes "+ <command>" as the first log line of every step. Without it the command is unknown.
+    for (const s of steps) if (s.command === null || s.command.trim() === '') problems.push(`the log of "${s.name}" has no command header`);
   }
   if (status === 'passed' && (checks.length !== CHECKS.length || firstFailure !== -1)) problems.push('a passed run needs exactly one exit code 0 for each required check');
   if (status === 'check_failed') {
@@ -229,6 +242,15 @@ function docker(args: string[], allowFail = false, timeout = 60_000): { ok: bool
   const r = spawnSync('docker', args, { encoding: 'utf8', timeout, maxBuffer: 32 * 1024 * 1024 });
   if (r.status !== 0 && !allowFail) throw new Error(`docker ${args[0]} failed: ${(r.stderr || r.stdout || String(r.error)).slice(0, 300)}`);
   return { ok: r.status === 0, out: (r.stdout ?? '').trim() };
+}
+
+/**
+ * The local image ID of the pinned runner reference, as Docker reports it, or null. This is the profile value every
+ * container's reported image ID must equal. It is resolved from the pinned digest, never from a tag.
+ */
+export function pinnedImageId(): string | null {
+  const r = docker(['image', 'inspect', '--format', '{{.Id}}', `node@${RUNNER_IMAGE.split('@')[1]}`], true, 20_000);
+  return r.ok && /^sha256:[0-9a-f]{64}$/.test(r.out) ? r.out : null;
 }
 
 export function dockerStatus(): { available: boolean; detail: string } {
