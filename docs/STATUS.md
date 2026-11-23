@@ -19,7 +19,8 @@ Last updated: November 23, 2026, after the verification-integrity fixes and the 
 | Findings and recovery steps | Work. Findings are published only by the evidence gate (STATED, INFERRED, NO EVIDENCE). Each citation opens its exact lines. Rejected candidates are listed separately. Steps are proposed and never executed. |
 | Controlled repair demo | Works. **Run verification** runs real offline containers on the pinned Node 24.22.3 image: the unmodified fixture fails its build (`util.isString is not a function`), the gate publishes the measured failure, the reviewed patch is applied to a clean copy, the same checks pass, and a receipt is produced. Labelled SYNTHETIC throughout. Run artifacts and check results are validated fail-closed. Each step's retained log bytes are kept and served at their advertised digest (capped logs are labelled). |
 | Isolated runner | Wired into the app for the demo fixture only (`apps/api/src/runner/`). It is a local controller on Docker Desktop, not a separate hosted worker. |
-| MCP, CI/issue/PR history, deployment, submission | Not started. Still on the roadmap. |
+| MCP server (`apps/mcp`) | Works locally over stdio against the running API. It has 7 read-only tools: report, evidence search, recovery plan, project list, and `verify_repair` (retrieves and re-checks; never runs anything). Drift and last-known-good answer `unavailable` / `unknown`. Real stdio calls were recorded. **Calls from Kiro itself are pending:** the Kiro config must be installed by the owner (see Next concrete task). |
+| CI/issue/PR history, drift, last known good, deployment, submission | Not started. Still on the roadmap. |
 
 ## How to try it
 
@@ -46,7 +47,8 @@ If another process is already importing the same repository, `import` waits up t
 
 | Check | Node 22.23.2 | Node 24.22.3 |
 |---|---|---|
-| `npm test` workspaces (after the identity fix) | 386 pass: domain 132, contracts 55, api 163, web 36 | same 386 pass |
+| `npm test` workspaces (after the MCP server) | 404 pass: domain 132, contracts 55, api 163, mcp 18, web 36 | same 404 pass |
+| Real MCP calls over stdio (`node scripts/mcp-demo.ts`, an SDK client, not Kiro) | 8 calls. The report, search, plan and `verify_repair` (4/4 checks) returned as recorded in `.kiro/specs/mcp-server/tasks.md`. | not run |
 | Real verification after the identity fix | `ver_c5712f8d…` restored, with every essential identity confirmed against the profile; negative control `ver_6845a36c…` still_failing | n/a |
 | `npm run typecheck` | 0 diagnostics | not run (one compiler) |
 | `npm run build:web` | builds | not run |
@@ -120,6 +122,7 @@ The token is sent only to `api.github.com`. Tests show it is not written to the 
 | Nov 23 | Deliverable C at `e423bbe`: 347 tests, 20/20 smoke checks, 5 of 5 real demo verifications restored, 1 real negative control still_failing. A third review found that `verdictFor` and the artifact parser accepted inconsistent evidence (`Number('')` became exit code 0), and that receipts hashed log bytes that were deleted. Fixed in the commit after it. | `.kiro/specs/controlled-repair/tasks.md` |
 | Nov 23 | Verification-integrity fixes at `08a5998`: 377 tests, 1 real restored run, 1 real negative control. | same, tasks 8 to 12 |
 | Nov 23 | Review of `c372e6c`: `restored` was possible with no identity evidence. Fixed in the next commit: 386 tests, a real restored run with every essential identity confirmed, and a negative control. | `.kiro/specs/controlled-repair/tasks.md` tasks 13 to 15 |
+| Nov 23 | MCP server: 7 read-only tools, 18 protocol tests, 10/10 mutations caught, real stdio calls against the workspace API. The Kiro config was not installed: the write was blocked by a permission rule. | `.kiro/specs/mcp-server/tasks.md` |
 | Nov 23 | Acceptance pass from a clean clone: 2 live imports through the form (the first was rate-limited and reported as partial), 2 demo runs (one from an empty cache), keyboard and 360 px checks, 32/32. One overflow was fixed in `27cdc80`. | this file, "Acceptance pass" |
 
 ## Acceptance pass over A to C (November 23, 2026)
@@ -143,4 +146,9 @@ Final run: 32/32 checks, 0 focus issues (`--skip-import`, after both live import
 
 ## Next concrete task
 
-Ask the owner which comes next: the MCP server (milestone 6 in the roadmap), or deployment and submission preparation. Both need owner approval for any hosting cost or publishing. The Devpost rules must be read before submission.
+**Connect the MCP server to Kiro and record a real Kiro call** (`.kiro/specs/mcp-server/tasks.md`, task 9).
+1. The owner copies `apps/mcp/kiro-mcp.json` to `.kiro/settings/mcp.json`, or adds the same entry in Kiro's MCP settings. A Kiro permission rule blocked the agent from writing that file.
+2. Run `npm start`, then check the Kiro panel's MCP servers tab. Logs are in the Output tab under "Kiro - MCP Logs".
+3. In Kiro chat, call `get_revival_report`, `search_project_evidence`, `get_recovery_plan` and `verify_repair`, and record the results in `docs/build-log.md`.
+
+After that: deployment and submission preparation, which need owner approval for any hosting cost or publishing. The Devpost rules must be read before submission.

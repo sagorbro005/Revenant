@@ -1,0 +1,22 @@
+{
+  "name": "@revenant/mcp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "REVENANT MCP server (stdio). A read-only adapter over the local REVENANT API.",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "test": "node --disable-warning=ExperimentalWarning --test \"test/*.test.ts\""
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "2.4.0",
+    "@revenant/contracts": "^0.1.0",
+    "@revenant/domain": "^0.1.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "2.4.0"
+  }
+}

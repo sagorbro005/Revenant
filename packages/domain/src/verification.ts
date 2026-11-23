@@ -16,6 +16,16 @@ export interface RunSummary {
 
 export const REQUIRED_CHECKS = ['install', 'build', 'test', 'oracle'] as const;
 const REQUIRED: readonly string[] = REQUIRED_CHECKS;
+
+/**
+ * Maps a recorded run (controller status, failed check, executed steps) to the summary the verdict policy reads.
+ * Any status other than passed, check_failed or test_integrity_violation is a setup failure. Non-check steps
+ * (patch, fill-cache) are left out. Used by the API when it decides and by clients when they re-check a verdict.
+ */
+export function summarizeRun(r: { readonly status: string; readonly failedCheck: string | null; readonly steps: ReadonlyArray<{ readonly name: string; readonly exitCode: number }> }): RunSummary {
+  const outcome: RunOutcome = r.status === 'passed' ? 'passed' : r.status === 'check_failed' ? 'check_failed' : r.status === 'test_integrity_violation' ? 'test_integrity_violation' : 'setup_failure';
+  return { outcome, failedCheck: r.failedCheck, checks: r.steps.filter((s) => REQUIRED.includes(s.name)).map((s) => ({ name: s.name, exitCode: s.exitCode })) };
+}
 const OUTCOMES: readonly string[] = ['passed', 'check_failed', 'setup_failure', 'test_integrity_violation'];
 
 export type Verdict =

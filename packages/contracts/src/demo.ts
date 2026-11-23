@@ -33,6 +33,33 @@ export const RunViewSchema = z.object({
   css: z.record(z.string(), z.string()),
 });
 
+export const IdentityComparisonSchema = z.object({
+  equal: z.array(z.string()),
+  differing: z.array(z.string()),
+  unexpected: z.array(z.string()),
+  missing: z.array(z.string()),
+  notReached: z.array(z.string()),
+});
+
+export const ExecutionProfileSchema = z.object({
+  image: z.string().nullable(),
+  fixtureDigest: z.string().nullable(),
+  cacheDigest: z.string().nullable(),
+  commands: z.record(z.string(), z.string()),
+});
+
+/** The parts of a version 3 receipt that clients re-check. Other fields are kept as they are. */
+export const ReceiptV3Schema = z
+  .object({
+    kind: z.literal('revenant-verification-receipt'),
+    version: z.literal(3),
+    synthetic: z.literal(true),
+    verificationId: z.string().regex(/^ver_[0-9a-f]{24}$/),
+    executionProfile: ExecutionProfileSchema,
+    identityComparison: IdentityComparisonSchema,
+  })
+  .passthrough();
+
 export const VerdictSchema = z.object({
   verdict: z.enum(['restored', 'not_reproduced', 'still_failing', 'setup_failure', 'integrity_violation']),
   explanation: z.string(),
@@ -75,6 +102,7 @@ export const DemoInfoSchema = z.object({
 
 export const DemoFileSchema = z.object({ path: z.string(), content: z.string(), contentDigest: Hex64, synthetic: z.literal(true) });
 export const VerificationStartedSchema = z.object({ verificationId: z.string(), shared: z.boolean() });
+export const ReceiptResponseSchema = z.object({ receipt: z.record(z.string(), z.unknown()), receiptSha256: Hex64 });
 
 export type DemoInfo = z.infer<typeof DemoInfoSchema>;
 export type Verification = z.infer<typeof VerificationSchema>;

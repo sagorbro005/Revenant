@@ -200,3 +200,20 @@ The work was imported unchanged into git as commit `835baa7`.
   - Added 13 tests. Ran 7 mutation checks. The first run left 2 survivors: the confirmation check in `identityProblems`, and the controller's digest validation (masked by the domain's own validation). I added tests for both, and all 7 were then caught.
   - Ran all checks on Node 22.23.2 and 24.22.3. Docker Desktop had stopped again; I relaunched it as the user. Ran 1 real restored verification and 1 real negative control.
 - Not done in this session entry: the MCP server (next entry).
+
+### 14. Milestone 6: local MCP server, November 23, 2026
+
+- Tool: Kiro IDE agent. Model as reported by the session: Claude Opus 5.5. The Kiro `introspect` sub-agent was used once, to read the Kiro MCP configuration docs.
+- Human did: authorized local implementation, configuration and testing of the MCP server, and no hosting or publishing. Set the requirements:
+  - reuse the evidence and verification policies;
+  - make history and last-known-good tools explicitly unavailable;
+  - make `verify_repair` retrieve rather than execute;
+  - demonstrate real calls.
+- Agent did (reproduced):
+  - **Spec.** Wrote `.kiro/specs/mcp-server/`.
+  - **SDK.** Checked the registry: `@modelcontextprotocol/sdk` 1.32.2 is v1; `@modelcontextprotocol/server` 2.4.0 is the stable v2 line. Chose v2, after reading the vendor docs on 2025-era client support. Installed it with `--ignore-scripts`; none of the 14 added packages has an install script.
+  - **Server.** Built the loopback-only, GET-only API client with contract validation and the seven tools. Moved `summarizeRun` into the domain package and the fake runner into test support.
+  - **Tests.** 18 MCP protocol tests against the real API app. Ran 10 mutation checks: 9 were caught at first; a tampered-receipt test was added for the tenth.
+  - **Real calls.** Ran 8 real stdio MCP calls (`scripts/mcp-demo.ts`) against `npm start` with the workspace database. Results are in `.kiro/specs/mcp-server/tasks.md`.
+- **Blocked:** the agent's write of `.kiro/settings/mcp.json` was denied by a Kiro permission rule. The entry is in `apps/mcp/kiro-mcp.json` for the owner to install. So **no call from Kiro itself has been made yet.** The recorded calls came from an MCP SDK client process started with the same command and args.
+- Not done: the Kiro call (pending the config), drift and last-known-good analysis, hosting. Nothing was pushed or published, and no money was spent.

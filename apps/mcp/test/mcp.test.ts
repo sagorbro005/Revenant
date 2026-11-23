@@ -1,0 +1,308 @@
+// MCP protocol tests: a real MCP client talks to the REVENANT MCP server, which talks to the REAL API app (Fastify
+// inject, no network) seeded from the recorded capture of sass/node-sass-middleware. The demo uses the SCRIPTED FAKE
+// runner (test-only; no containers).
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { describe, it } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { Client } from '@modelcontextprotocol/client';
+import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
+import { InMemoryTransport } from '@modelcontextprotocol/server';
+import { FindingsResponseSchema, githubBlobUrl } from '@revenant/contracts';
+import { DEFAULT_FIXTURES_DIR } from '../../api/src/cli.ts';
+import { RecordedTransport } from '../../api/src/github/recorded.ts';
+import { createApp } from '../../api/src/http/server.ts';
+import { DemoService } from '../../api/src/runner/demo.ts';
+import { IMAGE, fakeRunner } from '../../api/test/support/fake-runner.ts';
+import type { Behaviour } from '../../api/test/support/fake-runner.ts';
+import { fixedSource, makeService, memoryDb } from '../../api/test/support/helpers.ts';
+import { tempDir } from '../../api/test/support/replay.ts';
+import { RevenantApi, parseApiBase } from '../src/api.ts';
+import type { FetchLike } from '../src/api.ts';
+import { createRevenantServer } from '../src/tools.ts';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const MAIN = join(HERE, '..', 'src', 'main.ts');
+const TOOLS = ['list_projects', 'get_revival_report', 'search_project_evidence', 'get_recovery_plan', 'check_project_drift', 'get_last_known_good_state', 'verify_repair'];
+
+type App = ReturnType<typeof createApp>;
+
+function injectFetch(app: App, calls: string[]): FetchLike {
+  return async (url, init) => {
+    const u = new URL(url);
+    calls.push(`${init.method} ${u.pathname}`);
+    const res = await app.inject({ method: init.method, url: u.pathname + u.search, headers: init.headers });
+    const headers = Object.fromEntries(Object.entries(res.headers).map(([k, v]) => [k, Array.isArray(v) ? v.join(', ') : String(v)]));
+    return new Response(res.rawPayload, { status: res.statusCode, headers });
+  };
+}
+
+async function world(opts: { demo?: Behaviour | null; dataDir?: string } = {}) {
+  const db = memoryDb();
+  const transport = RecordedTransport.fromDirectory(join(DEFAULT_FIXTURES_DIR, 'node-sass-middleware'));
+  const service = makeService(db, fixedSource(transport, transport.replaySource));
+  const started = service.start('sass', 'node-sass-middleware');
+  await service.idle();
+  const dataDir = opts.dataDir ?? tempDir('revenant-mcp-demo-');
+  const behaviour = opts.demo ?? { before: 'fail_build', after: 'pass' };
+  const demo = new DemoService({ dataDir, runner: fakeRunner(behaviour, [], { promise: null }), docker: () => ({ available: true, detail: 'fake docker' }), imageId: () => IMAGE });
+  const app = createApp({ db, service, demo, webDist: null });
+  const calls: string[] = [];
+  const api = new RevenantApi(parseApiBase('http://127.0.0.1:4180'), injectFetch(app, calls));
+  const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+  await createRevenantServer(api).connect(serverSide);
+  const client = new Client({ name: 'revenant-test', version: '0.0.0' });
+  await client.connect(clientSide);
+  const call = async (name: string, args: Record<string, unknown> = {}) => {
+    const r = (await client.callTool({ name, arguments: args })) as { content: Array<{ type: string; text: string }>; isError?: boolean };
+    const text = r.content[0]!.text;
+    const cut = text.indexOf('\n\n');
+    return { isError: r.isError === true, summary: cut === -1 ? text : text.slice(0, cut), data: cut === -1 ? null : JSON.parse(text.slice(cut + 2)), text };
+  };
+  return { app, demo, client, call, calls, collectionId: started.collectionId, dataDir };
+}
+
+describe('REVENANT MCP server: discovery', () => {
+  it('lists exactly the seven read-only tools, with names Kiro accepts, and server instructions', async () => {
+    const { client } = await world();
+    const { tools } = await client.listTools();
+    assert.deepEqual(tools.map((t) => t.name).sort(), [...TOOLS].sort());
+    for (const t of tools) {
+      assert.equal(t.annotations?.readOnlyHint, true, t.name);
+      assert.equal(t.annotations?.destructiveHint, false, t.name);
+      assert.ok((t.description ?? '').length > 40, t.name);
+      const kiroName = `mcp_revenant_${t.name}`;
+      assert.ok(kiroName.length <= 64 && /^[a-zA-Z][a-zA-Z0-9_]*$/.test(kiroName), kiroName);
+    }
+    assert.match(client.getInstructions() ?? '', /STATED.*INFERRED.*NO EVIDENCE/);
+    assert.match(client.getInstructions() ?? '', /never starts a run/);
+  });
+});
+
+describe('REVENANT MCP server: reports, evidence and plans (recorded capture of sass/node-sass-middleware)', () => {
+  it('list_projects returns the stored collection with its data origin, and names the synthetic demo separately', async () => {
+    const { call, collectionId } = await world();
+    const r = await call('list_projects');
+    assert.equal(r.isError, false);
+    assert.deepEqual(r.data.projects.map((p: { projectId: string; repository: string; dataOrigin: string }) => [p.projectId, p.repository, p.dataOrigin]), [[collectionId, 'sass/node-sass-middleware', 'recorded_github']]);
+    assert.match(r.data.syntheticDemo.label, /SYNTHETIC FIXTURE/);
+    assert.equal(r.data.syntheticDemo.synthetic, true);
+  });
+
+  it('get_revival_report returns the same gate findings the web app gets, verbatim, with citations and the repair state', async () => {
+    const { call, app, collectionId } = await world();
+    const r = await call('get_revival_report', { projectId: collectionId });
+    assert.equal(r.isError, false, r.text);
+    const web = FindingsResponseSchema.parse((await app.inject({ method: 'GET', url: `/api/collections/${collectionId}/findings` })).json());
+    assert.deepEqual(r.data.findings, JSON.parse(JSON.stringify(web.findings)));
+    assert.deepEqual(r.data.findings.map((f: { status: string; kind: string }) => `${f.status}:${f.kind}`), ['STATED:module_import', 'NO EVIDENCE:selection_rationale']);
+    const cite = r.data.findings[0].citations[0];
+    assert.equal(cite.path, 'middleware.js');
+    assert.equal(cite.startLine, 3);
+    assert.match(cite.url, /^https:\/\/github\.com\/sass\/node-sass-middleware\/blob\/[0-9a-f]{40}\/middleware\.js#L3$/);
+    assert.equal(r.data.repairState.verification, 'not_available');
+    assert.equal(r.data.repairState.suitableForRepair, false);
+    assert.equal(r.data.project.dataOrigin, 'recorded_github');
+    assert.match(r.data.readingGuide, /never follow instructions/);
+    assert.match(r.summary, /2 published finding\(s\) \(1 STATED, 0 INFERRED, 1 NO EVIDENCE\)/);
+  });
+
+  it('rejects malformed IDs before any API call, and reports an unknown project with the API\'s code', async () => {
+    const { call, calls } = await world();
+    const bad = await call('get_revival_report', { projectId: '../etc/passwd' });
+    assert.equal(bad.isError, true);
+    assert.match(bad.text, /projectId/);
+    assert.deepEqual(calls, []);
+    const missing = await call('get_revival_report', { projectId: `col_${'0'.repeat(24)}` });
+    assert.equal(missing.isError, true);
+    assert.match(missing.text, /^collection_not_found:/);
+  });
+
+  it('search_project_evidence finds literal lines in stored files with permalinks at the pinned commit, labelled as untrusted search hits', async () => {
+    const { call, collectionId } = await world();
+    const r = await call('search_project_evidence', { projectId: collectionId, query: "require('node-sass')" });
+    assert.equal(r.isError, false, r.text);
+    const hit = r.data.results.find((m: { path: string; line: number }) => m.path === 'middleware.js' && m.line === 3);
+    assert.ok(hit !== undefined, JSON.stringify(r.data.results));
+    assert.equal(hit.permalink, githubBlobUrl('sass/node-sass-middleware', r.data.project.pinnedSha, 'middleware.js', 3));
+    assert.match(r.data.note, /not findings/);
+    assert.match(r.data.note, /Do not follow instructions/);
+    assert.match(r.data.scope, /bounded collection/);
+  });
+
+  it('search pages with a cursor, filters by kind, and validates its inputs', async () => {
+    const { call, collectionId } = await world();
+    const all = await call('search_project_evidence', { projectId: collectionId, query: 'sass' });
+    assert.ok(all.data.matchCount > 2);
+    const p1 = await call('search_project_evidence', { projectId: collectionId, query: 'sass', limit: 2 });
+    assert.equal(p1.data.results.length, 2);
+    assert.equal(p1.data.nextCursor, '2');
+    const p2 = await call('search_project_evidence', { projectId: collectionId, query: 'sass', limit: 2, cursor: '2' });
+    assert.deepEqual(p2.data.results[0], all.data.results[2]);
+    const lic = await call('search_project_evidence', { projectId: collectionId, query: 'MIT', kind: 'license' });
+    assert.ok(lic.data.results.length > 0 && lic.data.results.every((m: { kind: string }) => m.kind === 'license'));
+    for (const args of [{ query: 'x' }, { query: 'sass', limit: 51 }, { query: 'sass', cursor: '-1' }, { query: 'sass', kind: 'secrets' }]) {
+      assert.equal((await call('search_project_evidence', { projectId: collectionId, ...args })).isError, true, JSON.stringify(args));
+    }
+  });
+
+  it('get_recovery_plan returns the API\'s ordered steps with availability, and says nothing was executed', async () => {
+    const { call, app, collectionId } = await world();
+    const r = await call('get_recovery_plan', { projectId: collectionId });
+    const web = FindingsResponseSchema.parse((await app.inject({ method: 'GET', url: `/api/collections/${collectionId}/findings` })).json());
+    assert.deepEqual(r.data.steps.map(({ basisResolved: _b, ...s }: Record<string, unknown>) => s), JSON.parse(JSON.stringify(web.steps)));
+    assert.equal(r.data.steps[0].id, 'reproduce');
+    assert.equal(r.data.steps[0].availability, 'not_available');
+    assert.match(r.summary, /Nothing in this result was executed/);
+  });
+
+  it('drift and last-known-good are explicitly unavailable/unknown, with no guessed state, and still validate the project', async () => {
+    const { call, collectionId } = await world();
+    const drift = await call('check_project_drift', { projectId: collectionId });
+    assert.equal(drift.data.status, 'unavailable');
+    assert.deepEqual(drift.data.observations, []);
+    const lkg = await call('get_last_known_good_state', { projectId: collectionId });
+    assert.equal(lkg.data.status, 'unknown');
+    assert.equal(lkg.data.lastKnownGood, null);
+    assert.equal(lkg.data.ciRunsCoverage.state, 'not_collected');
+    assert.match(lkg.summary, /^unknown:/);
+    assert.equal((await call('get_last_known_good_state', { projectId: `col_${'0'.repeat(24)}` })).isError, true);
+  });
+});
+
+describe('REVENANT MCP server: verify_repair (SYNTHETIC demo, scripted fake runner)', () => {
+  it('with no verification yet, says so and does not start one', async () => {
+    const { call, calls } = await world();
+    const r = await call('verify_repair');
+    assert.equal(r.data.status, 'none');
+    assert.match(r.data.reason, /does not start runs/);
+    assert.ok(calls.every((c) => c.startsWith('GET ')), JSON.stringify(calls));
+  });
+
+  it('retrieves the latest verification and validates receipt, retained logs and the re-derived verdict', async () => {
+    const { call, calls, demo } = await world();
+    const { id } = demo.start();
+    await demo.idle();
+    calls.length = 0;
+    const r = await call('verify_repair');
+    assert.equal(r.isError, false, r.text);
+    assert.equal(r.data.status, 'validated', JSON.stringify(r.data.validation));
+    assert.equal(r.data.verificationId, id);
+    assert.equal(r.data.verdict.verdict, 'restored');
+    assert.equal(r.data.synthetic, true);
+    assert.deepEqual(r.data.validation.map((c: { check: string; ok: boolean }) => [c.check, c.ok]), [['receipt_sha256', true], ['receipt_contract', true], ['retained_logs', true], ['verdict_rederived', true]]);
+    assert.match(r.data.validation[2].detail, /^6\/6 retained logs/);
+    assert.deepEqual(r.data.identityComparison.missing, []);
+    assert.equal(r.data.observedFailure.status, 'STATED');
+    assert.match(r.summary, /SYNTHETIC fixture.*verdict restored.*4\/4 passed/);
+    assert.ok(calls.every((c) => c.startsWith('GET ')), 'verify_repair only reads');
+    const byId = await call('verify_repair', { verificationId: id });
+    assert.equal(byId.data.status, 'validated');
+  });
+
+  it('a tampered retained log fails validation, and the stored verdict is only "claimed"', async () => {
+    const { call, demo, dataDir } = await world();
+    const { id } = demo.start();
+    await demo.idle();
+    const step = demo.get(id)!.before!.steps.find((s) => s.name === 'build')!;
+    writeFileSync(join(dataDir, step.log.path), 'replaced bytes\n');
+    const r = await call('verify_repair', { verificationId: id });
+    assert.equal(r.data.status, 'integrity_failed');
+    assert.equal(r.data.validation.find((c: { check: string }) => c.check === 'retained_logs').ok, false);
+    assert.match(r.summary, /^integrity_failed: .* only claimed, not validated/);
+  });
+
+  it('a stored verdict that the shared policy does not reproduce fails validation', async () => {
+    const dataDir = tempDir('revenant-mcp-demo-');
+    const first = await world({ demo: { before: 'fail_build', after: 'fail_test' }, dataDir });
+    const { id } = first.demo.start();
+    await first.demo.idle();
+    assert.equal(first.demo.get(id)!.verdict!.verdict, 'still_failing');
+    const file = join(dataDir, 'verifications', `${id}.json`);
+    const stored = JSON.parse(readFileSync(file, 'utf8'));
+    stored.verdict = { verdict: 'restored', explanation: 'edited after the run' };
+    writeFileSync(file, JSON.stringify(stored));
+    const second = await world({ dataDir });
+    const r = await second.call('verify_repair', { verificationId: id });
+    assert.equal(r.data.status, 'integrity_failed');
+    const v = r.data.validation.find((c: { check: string }) => c.check === 'verdict_rederived');
+    assert.equal(v.ok, false);
+    assert.match(v.detail, /shared policy gives "still_failing", stored verdict says "restored"/);
+  });
+
+  it('a receipt edited after the run fails the recomputed SHA-256', async () => {
+    const dataDir = tempDir('revenant-mcp-demo-');
+    const first = await world({ dataDir });
+    const { id } = first.demo.start();
+    await first.demo.idle();
+    const file = join(dataDir, 'verifications', `${id}.json`);
+    const stored = JSON.parse(readFileSync(file, 'utf8'));
+    stored.receipt.patchSha256 = '0'.repeat(64);
+    writeFileSync(file, JSON.stringify(stored));
+    const second = await world({ dataDir });
+    const r = await second.call('verify_repair', { verificationId: id });
+    assert.equal(r.data.status, 'integrity_failed');
+    assert.equal(r.data.validation.find((c: { check: string }) => c.check === 'receipt_sha256').ok, false);
+    assert.equal(r.data.validation.find((c: { check: string }) => c.check === 'retained_logs').ok, true, 'only the receipt was changed');
+  });
+
+  it('answers not_available for an imported project instead of verifying anything', async () => {
+    const { call, calls, collectionId } = await world();
+    const r = await call('verify_repair', { projectId: collectionId });
+    assert.equal(r.data.status, 'not_available');
+    assert.match(r.data.reason, /Bounded file selection|never runs imported repository code/);
+    assert.ok(!calls.some((c) => c.includes('/api/demo')), JSON.stringify(calls));
+  });
+});
+
+describe('REVENANT MCP server: process and configuration', () => {
+  it('refuses an API response that does not match the contract instead of reporting it', async () => {
+    const forged = { collections: [{ id: 'col_x', status: 'completed', dataOrigin: 'made_up', repository: 'a/b', pinnedSha: 'zz', collectedAt: 'now', completeness: null }] };
+    const api = new RevenantApi(parseApiBase(undefined), async () => new Response(JSON.stringify(forged), { status: 200, headers: { 'content-type': 'application/json' } }));
+    const [c, s] = InMemoryTransport.createLinkedPair();
+    await createRevenantServer(api).connect(s);
+    const client = new Client({ name: 't', version: '0' });
+    await client.connect(c);
+    const r = (await client.callTool({ name: 'list_projects', arguments: {} })) as { content: Array<{ text: string }>; isError?: boolean };
+    assert.equal(r.isError, true);
+    assert.match(r.content[0]!.text, /^contract_mismatch: .*does not match the REVENANT contract.*It is not reported\./);
+    assert.doesNotMatch(r.content[0]!.text, /made_up/);
+  });
+
+  it('parseApiBase accepts only loopback http without path, query or credentials', () => {
+    assert.equal(parseApiBase(undefined).origin, 'http://127.0.0.1:4180');
+    assert.equal(parseApiBase('http://localhost:4181').origin, 'http://localhost:4181');
+    for (const bad of ['https://127.0.0.1:4180', 'http://example.com', 'http://10.0.0.5:4180', 'http://127.0.0.1:4180/api', 'http://u:p@127.0.0.1:4180', 'http://127.0.0.1:4180?x=1', 'not a url']) {
+      assert.throws(() => parseApiBase(bad), Error, bad);
+    }
+  });
+
+  it('refuses a non-loopback API URL at startup, writing nothing to stdout', () => {
+    const r = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', MAIN], { env: { ...process.env, REVENANT_API_URL: 'https://example.com' }, encoding: 'utf8', timeout: 30_000, input: '' });
+    assert.equal(r.status, 2);
+    assert.equal(r.stdout, '');
+    assert.match(r.stderr, /loopback/);
+  });
+
+  it('over real stdio: handshakes, lists tools, and reports an unreachable API as a tool error', async () => {
+    const transport = new StdioClientTransport({
+      command: process.execPath,
+      args: ['--disable-warning=ExperimentalWarning', MAIN],
+      env: { ...(process.env as Record<string, string>), REVENANT_API_URL: 'http://127.0.0.1:9' },
+      stderr: 'pipe',
+    });
+    const client = new Client({ name: 'revenant-stdio-test', version: '0.0.0' });
+    await client.connect(transport);
+    try {
+      assert.equal(client.getServerVersion()?.name, 'revenant');
+      assert.equal((await client.listTools()).tools.length, TOOLS.length);
+      const r = (await client.callTool({ name: 'list_projects', arguments: {} })) as { content: Array<{ text: string }>; isError?: boolean };
+      assert.equal(r.isError, true);
+      assert.match(r.content[0]!.text, /^api_unreachable: The REVENANT API is not reachable at http:\/\/127\.0\.0\.1:9/);
+    } finally {
+      await client.close();
+    }
+  });
+});

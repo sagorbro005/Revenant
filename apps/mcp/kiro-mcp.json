@@ -1,0 +1,21 @@
+{
+  "mcpServers": {
+    "revenant": {
+      "command": "node",
+      "args": ["--disable-warning=ExperimentalWarning", "apps/mcp/src/main.ts"],
+      "env": {
+        "REVENANT_API_URL": "http://127.0.0.1:4180"
+      },
+      "disabled": false,
+      "autoApprove": [
+        "list_projects",
+        "get_revival_report",
+        "search_project_evidence",
+        "get_recovery_plan",
+        "check_project_drift",
+        "get_last_known_good_state",
+        "verify_repair"
+      ]
+    }
+  }
+}
