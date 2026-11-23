@@ -25,6 +25,7 @@ Status: **done locally, November 23, 2026.** Not pushed or published.
   - `POST /api/demo/verifications` (single-flight; 503 if the runner is unavailable)
   - `GET /api/demo/verifications/:id`
   - `GET /api/demo/verifications/:id/receipt` (download)
+  - `GET /api/demo/verifications/:id/logs/:runId/:step` (retained log bytes; added in task 10)
 - **UI** `/demo` shows:
   - the synthetic label;
   - the fixture files, which open at exact lines;
@@ -62,6 +63,7 @@ Status: **done locally, November 23, 2026.** Not pushed or published.
 - Each container recorded its own isolation: Node v24.22.3, uid 1000, only `lo`, `CapEff=0`, `NoNewPrivs=1`, 2 GiB memory, 512 processes, 2 CPUs.
 - No containers or volumes were left behind.
 - Verification records are in `data/runner/verifications/` (git-ignored). Each holds its receipt and receipt SHA-256.
+- **Superseded:** these records are format 1. Their receipts hash full logs that were not kept. Since task 10 the app no longer serves them. Their check results do pass the new consistency rules.
 
 ## Automated checks (November 23, 2026)
 
@@ -73,6 +75,65 @@ Status: **done locally, November 23, 2026.** Not pushed or published.
 | web | 35/35 | 35/35 |
 | typecheck | 0 diagnostics | not run |
 | smoke (Edge 157) | 20/20 | not run |
+
+## Verification-integrity fixes after review (November 23, 2026)
+
+An independent review of `e423bbe` reproduced the results above. It then found that the verdict and the artifact parser could be fooled, and that the receipt advertised digests of log bytes the app had deleted. All were reproduced before fixing (the three verdict cases returned `restored`; `Number('')` is `0`).
+
+- [x] 8. **`verdictFor` fails closed** (`packages/domain/src/verification.ts`).
+  - `summaryProblems()` rejects: unknown outcomes or checks; non-integer or out-of-range exit codes; duplicate results; results out of the required order or after a failure; a passed run without exactly one exit code 0 per required check; a failed run whose named check is unknown, unrecorded, not last, or recorded with exit code 0; a failed check named by a passed or setup-failed run.
+  - Any problem on either side gives `integrity_violation`.
+  - `compareIdentity()` compares only what both runs recorded: the image ID from `docker inspect`, the fixture and npm cache digests computed in the container, and each check's logged command line. A difference gives `setup_failure`. The restored explanation names what was compared and what was not. It no longer claims "same image, inputs and commands".
+- [x] 9. **The artifact parser fails closed** (`parseRunArtifacts` in `runner.ts`).
+  - Every step needs a non-empty, well-formed `.exit` (plain integer 0 to 255), `.seconds`, `.bytes`, `.log.sha256` and `.log`. Step names must be unique and allowed for the mode, and the ORDER file must be complete.
+  - The status must be one the mode can report, and the reason must be present.
+  - Status, reason and steps must agree.
+  - A wall-time kill, exit 137, a missing or nonzero `docker run` exit, or a failed `docker cp` is a setup failure even when the artifacts say passed.
+  - A patched run must start with its patch step, and an unpatched run must not have one.
+- [x] 10. **Log retention.**
+  - The harness now hashes the retained bytes (the first 262,144 bytes), not the full log, and records the original size. The host re-hashes them when parsing.
+  - The demo stores them under `logs/<verification>/<run>/<step>.log`.
+  - Each step records `{sha256, bytes, originalBytes, truncated, capBytes, path}`. Capped logs are labelled CAPPED in the UI and the receipt.
+  - `GET /api/demo/verifications/:id/logs/:runId/:step` serves the stored bytes and re-hashes them on every read. If they no longer match, it answers 500 `log_integrity_failed`.
+  - The UI tail is display only. The `observed_failure` record is built from the retained bytes.
+  - The receipt is now version 2, with `logRetention` and `identityComparison`. Verification records are now format 2. Format 1 records (whose log bytes were not kept) are no longer listed or served.
+- [x] 11. **Regression tests.**
+  - Domain: 7 tests, including the three review repros.
+  - Parser: 17 tests that write real artifact files to disk, with no mocked runner.
+  - API: 5 tests (retained bytes, capped label, tamper and removal, identity, format 1).
+  - UI: 1 test.
+- [x] 12. **Mutation checks.** Each reverted fix makes tests fail:
+  - Ignoring summary problems: 4 tests fail.
+  - Reading an empty `.exit` as `Number('')`: 2.
+  - Skipping the retained-bytes digest check: 1.
+  - Ignoring a failed `docker cp`: 1.
+  - Accepting duplicate steps: 1.
+  - Serving logs without re-hashing: 1.
+  - Skipping the identity comparison: 1.
+
+Real runs with the changed harness (Docker Desktop 29.9.2):
+
+| Verification | Before | After | Verdict |
+|---|---|---|---|
+| `ver_8457e4f61ceaa1add658e3e3` | `run_13f6…` build exit 1 | `run_ee15…` patch, install, build, test, oracle all 0 | restored |
+| `ver_61a84fcd9f0c9f165ca8794a` negative control | `run_e0c8…` build exit 1 | `run_1d66…` build exit 1 | still_failing |
+
+For `ver_8457…`:
+- All 7 retained logs re-hash to their advertised digests (none capped). The receipt SHA-256 matches.
+- The controller compared these and found them equal: the image ID (`sha256:9d2667…7496` for both runs), the fixture digest, the npm cache digest, and the install and build commands.
+- Not compared: the test and oracle commands, because the before-run stopped at build.
+
+Automated checks after the fixes:
+
+| Check | Node 22.23.2 | Node 24.22.3 |
+|---|---|---|
+| domain | 128/128 | 128/128 |
+| contracts | 55/55 | 55/55 |
+| api | 158/158 | 158/158 |
+| web | 36/36 | 36/36 (vitest) |
+| typecheck | 0 diagnostics | not run |
+| `npm run build:web` | builds | not run |
+| smoke (Edge) | 20/20 | not run |
 
 ## Limits
 

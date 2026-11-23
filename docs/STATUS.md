@@ -1,6 +1,6 @@
 # REVENANT status
 
-Last updated: November 23, 2026, after deliverable C (controlled repair demo). Update this file at the end of every deliverable.
+Last updated: November 23, 2026, after the verification-integrity fixes to deliverable C. Update this file at the end of every deliverable.
 
 ## Resume in a fresh chat
 
@@ -17,7 +17,7 @@ Last updated: November 23, 2026, after deliverable C (controlled repair demo). U
 | Read-only GitHub ingestion, SQLite, CLI, local API (`apps/api`) | Works against live GitHub (within the rate limit), the recorded capture and synthetic data. Running imports have an owner (process ID, host, heartbeat). Recovery interrupts only abandoned imports. |
 | Browser interface (`apps/web`) | Works: import, collections, collection page with "Not known", source view with line ranges, and a labelled demo entry. The file list shows loading, error and retry states. |
 | Findings and recovery steps | Work. Findings are published only by the evidence gate (STATED, INFERRED, NO EVIDENCE). Each citation opens its exact lines. Rejected candidates are listed separately. Steps are proposed and never executed. |
-| Controlled repair demo | Works. **Run verification** runs real offline containers on the pinned Node 24.22.3 image: the unmodified fixture fails its build (`util.isString is not a function`), the gate publishes the measured failure, the reviewed patch is applied to a clean copy, the same checks pass, and a receipt is produced. Labelled SYNTHETIC throughout. |
+| Controlled repair demo | Works. **Run verification** runs real offline containers on the pinned Node 24.22.3 image: the unmodified fixture fails its build (`util.isString is not a function`), the gate publishes the measured failure, the reviewed patch is applied to a clean copy, the same checks pass, and a receipt is produced. Labelled SYNTHETIC throughout. Run artifacts and check results are validated fail-closed. Each step's retained log bytes are kept and served at their advertised digest (capped logs are labelled). |
 | Isolated runner | Wired into the app for the demo fixture only (`apps/api/src/runner/`). It is a local controller on Docker Desktop, not a separate hosted worker. |
 | MCP, CI/issue/PR history, deployment, submission | Not started. Still on the roadmap. |
 
@@ -42,18 +42,20 @@ Other commands: `npm test`, `npm run typecheck`, `node scripts/smoke-web.mjs` (r
 
 If another process is already importing the same repository, `import` waits up to 120 seconds without changing anything, then exits with code 3 and the owner's process ID.
 
-## Current verification (November 23, 2026, after deliverable C)
+## Current verification (November 23, 2026, after the verification-integrity fixes)
 
 | Check | Node 22.23.2 | Node 24.22.3 |
 |---|---|---|
-| `npm test` workspaces | 347 pass: domain 121, contracts 55, api 136, web 35 | same 347 pass |
+| `npm test` workspaces | 377 pass: domain 128, contracts 55, api 158, web 36 | same 377 pass |
 | `npm run typecheck` | 0 diagnostics | not run (one compiler) |
 | `npm run build:web` | builds | not run |
-| `node scripts/smoke-web.mjs` | 20/20 in headless Edge 157 | not run |
-| Real demo verifications (`node scripts/verify-demo.ts`, plus one through the HTTP server) | 5 of 5 restored: before build exit 1, after all required checks 0 | n/a (the container runs Node 24.22.3) |
-| Real negative control (`node scripts/verify-demo-negative.ts`, README-only patch) | still_failing, correctly | n/a |
+| `node scripts/smoke-web.mjs` | 20/20 in headless Edge | not run |
+| Real demo verification after the fixes (`node scripts/verify-demo.ts 1`) | `ver_8457e4f6…` restored; all 7 retained logs re-hash to their digests; image ID, fixture, cache, install and build commands compared equal | n/a (the container runs Node 24.22.3) |
+| Real negative control after the fixes (`node scripts/verify-demo-negative.ts`) | `ver_61a84fcd…` still_failing, correctly | n/a |
+| Earlier real runs (deliverable C, before the fixes) | 5 of 5 restored, 1 negative still_failing. These are format 1 records, which are no longer served (their full logs were not kept). | n/a |
 
 Mutation checks:
+- Verification integrity: ignoring summary problems fails 4 tests; reading an empty `.exit` as `Number('')` fails 2; skipping the retained-bytes digest, the `docker cp` check, the duplicate-step check, the log re-hash or the identity comparison fails 1 each.
 - Review fixes: restoring "interrupt every running collection" fails 4 tests; restoring the empty-list fallback fails 4.
 - Deliverable B: publishing a rejected import fails 3 tests; bypassing the gate for runtime pairs fails 1.
 - Gate context rules: disabling the require-identity, documentation-context and workflow-structure checks fails 22, 8 and 12 tests.
@@ -112,7 +114,8 @@ The token is sent only to `api.github.com`. Tests show it is not written to the 
 | Nov 23 | Deliverable A at `a814970`: 222 tests and 13/13 smoke checks. An independent review reproduced these results and found three issues, fixed in `c7d6407`. | `.kiro/specs/web-interface/tasks.md` |
 | Nov 23 | Deliverable B at `0108b53`: 268 tests and 17/17 smoke checks. A second review found two probes that produced unsupported findings and a mislabeled count. These are fixed in the gate in the commit after it. | `.kiro/specs/findings/tasks.md` |
 | Nov 23 | Gate review fixes at `8c2fa09`: 318 tests. | `docs/build-log.md` session 9 |
-| Nov 23 | Deliverable C (the commit after `8c2fa09`): 347 tests, 20/20 smoke checks, 5 of 5 real demo verifications restored, 1 real negative control still_failing. | `.kiro/specs/controlled-repair/tasks.md` |
+| Nov 23 | Deliverable C at `e423bbe`: 347 tests, 20/20 smoke checks, 5 of 5 real demo verifications restored, 1 real negative control still_failing. A third review found that `verdictFor` and the artifact parser accepted inconsistent evidence (`Number('')` became exit code 0), and that receipts hashed log bytes that were deleted. Fixed in the commit after it. | `.kiro/specs/controlled-repair/tasks.md` |
+| Nov 23 | Verification-integrity fixes: 377 tests, 1 real restored run, 1 real negative control. | same, tasks 8 to 12 |
 
 ## Next concrete task
 

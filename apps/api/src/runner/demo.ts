@@ -1,11 +1,11 @@
 // Controlled repair demo for the SYNTHETIC fixture revival-sass-demo.
 // Every result comes from a real container run. Claims come only from the evidence gate.
-import { analyzeCollection, computeContentDigest, observeFailure, runLogRecord, verdictFor } from '@revenant/domain';
-import type { Analysis, ClaimResult, RunSummary, SourceRecord, Verdict } from '@revenant/domain';
+import { analyzeCollection, compareIdentity, computeContentDigest, observeFailure, runLogRecord, verdictFor } from '@revenant/domain';
+import type { Analysis, ClaimResult, IdentityComparison, RunIdentity, RunSummary, SourceRecord, Verdict } from '@revenant/domain';
 import { randomBytes } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { FIXTURE_DIR, HARNESS_DIR, PATCH_FILE, RUNNER_IMAGE, dockerStatus, runContainer, sha256, treeDigest } from './runner.ts';
+import { FIXTURE_DIR, HARNESS_DIR, LOG_CAP_BYTES, PATCH_FILE, RUNNER_IMAGE, dockerStatus, runContainer, sha256, treeDigest } from './runner.ts';
 import type { ContainerRun } from './runner.ts';
 
 export const DEMO_REPOSITORY_ID = 'synthetic:revival-sass-demo';
@@ -28,8 +28,13 @@ export interface RunView {
   readonly failedCheck: string | null;
   readonly startedAt: string;
   readonly finishedAt: string;
-  readonly steps: ReadonlyArray<{ name: string; exitCode: number; seconds: number; logSha256: string; logTail: string }>;
+  readonly steps: ReadonlyArray<RunStepView>;
   readonly environment: Readonly<Record<string, string>>;
+  /** Container image ID reported by Docker after the run. */
+  readonly imageId: string | null;
+  /** Fixture and npm cache digests the harness computed inside the container. */
+  readonly fixtureDigest: string | null;
+  readonly cacheInputDigest: string | null;
   readonly inputTreeDigest: string | null;
   readonly patchSha256: string | null;
   readonly testsUnchanged: boolean | null;
@@ -37,7 +42,33 @@ export interface RunView {
   readonly css: Readonly<Record<string, string>>;
 }
 
+/** Retained log evidence for one step. `sha256` covers exactly the `bytes` bytes kept on disk at `path`. */
+export interface RetainedLog {
+  readonly sha256: string;
+  readonly bytes: number;
+  readonly originalBytes: number;
+  /** true: the retained bytes are only the first capBytes bytes of a longer log (capped). */
+  readonly truncated: boolean;
+  readonly capBytes: number;
+  /** Relative to the demo data directory. */
+  readonly path: string;
+}
+
+export interface RunStepView {
+  readonly name: string;
+  readonly exitCode: number;
+  readonly seconds: number;
+  readonly command: string | null;
+  readonly log: RetainedLog;
+  /** Display only: the last lines of the retained log. Not evidence; the digest is over `log`. */
+  readonly logTail: string;
+}
+
+/** Records written before log retention (format 1) advertise digests of bytes that were not kept; they are not served. */
+export const VERIFICATION_FORMAT = 2;
+
 export interface Verification {
+  readonly format: typeof VERIFICATION_FORMAT;
   readonly id: string;
   readonly synthetic: true;
   state: 'running' | 'done';
@@ -112,7 +143,7 @@ export class DemoService {
     for (const f of stored) {
       try {
         const v = JSON.parse(readFileSync(join(options.dataDir, 'verifications', f), 'utf8')) as Verification;
-        if (v.state === 'done' && (this.#latest === null || v.startedAt > this.#latest.startedAt)) this.#latest = v;
+        if (v.format === VERIFICATION_FORMAT && v.state === 'done' && (this.#latest === null || v.startedAt > this.#latest.startedAt)) this.#latest = v;
       } catch {
         // ignore unreadable files
       }
@@ -180,7 +211,24 @@ export class DemoService {
     if (this.#current?.id === id) return this.#current;
     if (this.#latest?.id === id) return this.#latest;
     const p = join(this.#o.dataDir, 'verifications', `${id}.json`);
-    return existsSync(p) ? (JSON.parse(readFileSync(p, 'utf8')) as Verification) : null;
+    if (!existsSync(p)) return null;
+    const v = JSON.parse(readFileSync(p, 'utf8')) as Verification;
+    return v.format === VERIFICATION_FORMAT ? v : null;
+  }
+
+  /**
+   * The retained bytes of one step log, re-hashed on read. `integrity_failed` means the stored bytes no longer match
+   * the digest the verification advertises.
+   */
+  log(id: string, runId: string, step: string): { kind: 'ok'; bytes: Buffer; log: RetainedLog } | { kind: 'not_found' } | { kind: 'integrity_failed'; log: RetainedLog } {
+    const v = this.get(id);
+    const run = [v?.before, v?.after].find((r) => r?.runId === runId);
+    const s = run?.steps.find((x) => x.name === step);
+    if (s === undefined) return { kind: 'not_found' };
+    const p = join(this.#o.dataDir, s.log.path);
+    if (!existsSync(p)) return { kind: 'integrity_failed', log: s.log };
+    const bytes = readFileSync(p);
+    return sha256(bytes) === s.log.sha256 && bytes.length === s.log.bytes ? { kind: 'ok', bytes, log: s.log } : { kind: 'integrity_failed', log: s.log };
   }
 
   /** Starts a verification, or returns the one already running (single-flight). */
@@ -189,6 +237,7 @@ export class DemoService {
     const docker = (this.#o.docker ?? dockerStatus)();
     if (!docker.available) return { id: '', shared: false, unavailable: docker.detail };
     const v: Verification = {
+      format: VERIFICATION_FORMAT,
       id: `ver_${randomBytes(12).toString('hex')}`, synthetic: true, state: 'running', phase: 'provisioning', startedAt: new Date().toISOString(), finishedAt: null,
       error: null, cache: null, before: null, after: null, observedFailure: null, verdict: null, receipt: null, receiptSha256: null,
     };
@@ -235,7 +284,24 @@ export class DemoService {
     return { dir: join(dir, 'npm-cache'), digest, reused: false, runId: run.runId };
   }
 
-  async #verifyRun(work: string, label: 'before' | 'after', cacheDir: string, cacheDigest: string, fixtureDigest: string, patchSha: string): Promise<{ view: RunView; logs: Record<string, string> }> {
+  /** Writes each step's retained bytes under logs/<verification>/<run>/ and re-reads them before advertising the digest. */
+  #retain(verificationId: string, run: ContainerRun): RunStepView[] {
+    const rel = join('logs', verificationId, run.runId);
+    mkdirSync(join(this.#o.dataDir, rel), { recursive: true });
+    return run.steps.map((s) => {
+      const path = `${rel}/${s.name}.log`.split('\\').join('/');
+      writeFileSync(join(this.#o.dataDir, path), s.log);
+      const stored = readFileSync(join(this.#o.dataDir, path));
+      if (sha256(stored) !== s.logSha256 || sha256(s.log) !== s.logSha256) throw new Error(`The retained log of "${s.name}" does not match its digest.`);
+      return {
+        name: s.name, exitCode: s.exitCode, seconds: s.seconds, command: s.command,
+        log: { sha256: s.logSha256, bytes: stored.length, originalBytes: s.originalLogBytes, truncated: s.logTruncated, capBytes: LOG_CAP_BYTES, path },
+        logTail: tail(s.log.toString('utf8')),
+      };
+    });
+  }
+
+  async #verifyRun(work: string, verificationId: string, label: 'before' | 'after', cacheDir: string, cacheDigest: string, fixtureDigest: string, patchSha: string): Promise<{ view: RunView; logs: Record<string, string> }> {
     const inputs = join(work, `inputs-${label}`);
     mkdirSync(inputs, { recursive: true });
     cpSync(cacheDir, join(inputs, 'npm-cache'), { recursive: true });
@@ -254,17 +320,24 @@ export class DemoService {
     if (existsSync(cssDir)) for (const f of readdirSync(cssDir)) if (/^[a-z]+\.css$/.test(f)) css[f.slice(0, -4)] = readFileSync(join(cssDir, f), 'utf8');
     const oracleText = readIf(join(run.outDir, 'oracle.json'));
     rmSync(inputs, { recursive: true, force: true });
+    const digestIf = (file: string): string | null => {
+      const d = readIf(join(run.outDir, file));
+      return d !== null && /^[0-9a-f]{64}$/.test(d) ? d : null;
+    };
     const view: RunView = {
       runId: run.runId, label, status: run.status, reason: run.reason, failedCheck: run.failedStep, startedAt: run.startedAt, finishedAt: run.finishedAt,
-      steps: run.steps.map((s) => ({ name: s.name, exitCode: s.exitCode, seconds: s.seconds, logSha256: s.logSha256, logTail: tail(s.log) })),
+      steps: this.#retain(verificationId, run),
       environment: parseEnv(run.environment),
+      imageId: run.imageId,
+      fixtureDigest: digestIf('fixture.digest'),
+      cacheInputDigest: digestIf('cache-input.digest'),
       inputTreeDigest: readIf(join(run.outDir, 'input-tree.digest')),
       patchSha256: readIf(join(run.outDir, 'patch.sha256')),
       testsUnchanged: label === 'after' ? readIf(join(run.outDir, 'tests-integrity.txt')) === 'unchanged' : null,
       oracle: oracleText === null ? null : JSON.parse(oracleText),
       css,
     };
-    return { view, logs: Object.fromEntries(run.steps.map((s) => [s.name, s.log])) };
+    return { view, logs: Object.fromEntries(run.steps.map((s) => [s.name, s.log.toString('utf8')])) };
   }
 
   async #run(v: Verification): Promise<void> {
@@ -276,7 +349,7 @@ export class DemoService {
     v.cache = { digest: cache.digest, reused: cache.reused, runId: cache.runId };
 
     v.phase = 'before';
-    const before = await this.#verifyRun(work, 'before', cache.dir, cache.digest, fixtureDigest, patchSha);
+    const before = await this.#verifyRun(work, v.id, 'before', cache.dir, cache.digest, fixtureDigest, patchSha);
     v.before = before.view;
     if (v.before.status === 'check_failed' && v.before.failedCheck !== null) {
       const step = v.before.steps.find((s) => s.name === v.before!.failedCheck)!;
@@ -287,11 +360,12 @@ export class DemoService {
     }
 
     v.phase = 'after';
-    v.after = (await this.#verifyRun(work, 'after', cache.dir, cache.digest, fixtureDigest, patchSha)).view;
-    v.verdict = verdictFor(summary(v.before), summary(v.after));
+    v.after = (await this.#verifyRun(work, v.id, 'after', cache.dir, cache.digest, fixtureDigest, patchSha)).view;
+    const comparison: IdentityComparison = compareIdentity(identity(v.before), identity(v.after));
+    v.verdict = verdictFor(summary(v.before), summary(v.after), comparison);
     const body = {
       kind: 'revenant-verification-receipt',
-      version: 1,
+      version: 2,
       synthetic: true,
       subject: 'revival-sass-demo (SYNTHETIC FIXTURE, broken on purpose; not a discovered real-world failure)',
       verificationId: v.id,
@@ -302,6 +376,12 @@ export class DemoService {
       patchSha256: patchSha,
       requiredChecks: ['npm ci --offline', 'npm run build', 'npm test', 'REVENANT CSS oracle'],
       isolation: 'network none; uid 1000; read-only root; all capabilities dropped; no-new-privileges; 2 CPUs; 2 GiB; 512 processes; read-only bind mounts only',
+      logRetention: {
+        capBytesPerLog: LOG_CAP_BYTES,
+        digest: 'sha256 of exactly the retained bytes stored at each step log path (relative to the demo data directory)',
+        truncated: 'true means the retained bytes are only the first capBytesPerLog bytes of a longer log (capped); originalBytes is the size of the full log, which was not kept',
+      },
+      identityComparison: comparison,
       before: runReceipt(v.before),
       after: runReceipt(v.after),
       verdict: v.verdict,
@@ -318,10 +398,22 @@ function summary(r: RunView): RunSummary {
   return { outcome, failedCheck: r.failedCheck, checks: r.steps.filter((s) => ['install', 'build', 'test', 'oracle'].includes(s.name)).map((s) => ({ name: s.name, exitCode: s.exitCode })) };
 }
 
+/** Only values the controller or harness recorded for this run; the comparison lists anything missing as not compared. */
+function identity(r: RunView): RunIdentity {
+  return {
+    image: r.imageId,
+    fixtureDigest: r.fixtureDigest,
+    cacheDigest: r.cacheInputDigest,
+    commands: Object.fromEntries(r.steps.map((s) => [s.name, s.command])),
+  };
+}
+
 function runReceipt(r: RunView) {
   return {
     runId: r.runId, status: r.status, failedCheck: r.failedCheck, startedAt: r.startedAt, finishedAt: r.finishedAt,
-    node: r.environment['node'] ?? null, network: r.environment['net'] ?? null, inputTreeDigest: r.inputTreeDigest, patchSha256: r.patchSha256,
-    testsUnchanged: r.testsUnchanged, steps: r.steps.map((s) => ({ name: s.name, exitCode: s.exitCode, seconds: s.seconds, logSha256: s.logSha256 })),
+    imageId: r.imageId, node: r.environment['node'] ?? null, network: r.environment['net'] ?? null,
+    fixtureDigest: r.fixtureDigest, cacheInputDigest: r.cacheInputDigest, inputTreeDigest: r.inputTreeDigest, patchSha256: r.patchSha256,
+    testsUnchanged: r.testsUnchanged,
+    steps: r.steps.map((s) => ({ name: s.name, command: s.command, exitCode: s.exitCode, seconds: s.seconds, log: s.log })),
   };
 }

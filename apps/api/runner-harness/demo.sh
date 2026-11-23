@@ -20,8 +20,11 @@ step() {
   end=$(date -u +%s.%N)
   echo "$code" > "$OUT/steps/$name.exit"
   awk -v s="$start" -v e="$end" 'BEGIN { printf "%.2f\n", e - s }' > "$OUT/steps/$name.seconds"
-  sha256sum "$full" | cut -d' ' -f1 > "$OUT/steps/$name.sha256"
+  # Retained evidence: the first LOG_CAP bytes, byte for byte. The digest covers exactly those retained bytes;
+  # .bytes is the original size, so the controller can tell a capped log from a complete one.
+  wc -c < "$full" | tr -d ' ' > "$OUT/steps/$name.bytes"
   head -c "$LOG_CAP" "$full" > "$OUT/steps/$name.log"
+  sha256sum "$OUT/steps/$name.log" | cut -d' ' -f1 > "$OUT/steps/$name.log.sha256"
   echo "$name" >> "$OUT/steps/ORDER"
   return "$code"
 }
@@ -63,7 +66,8 @@ case "$MODE" in
     [ "$(ls /sys/class/net | tr '\n' ' ')" = "lo " ] || finish setup_failure "a network interface other than lo is present"
     [ "$(cat "$OUT/fixture.digest")" = "${EXPECT_FIXTURE_DIGEST:-}" ] || finish setup_failure "fixture digest does not match the expected snapshot"
     [ -d /inputs/npm-cache/_cacache ] || finish setup_failure "npm cache input missing"
-    [ "$(tree_digest /inputs/npm-cache)" = "${EXPECT_CACHE_DIGEST:-}" ] || finish setup_failure "npm cache digest does not match"
+    tree_digest /inputs/npm-cache > "$OUT/cache-input.digest"
+    [ "$(cat "$OUT/cache-input.digest")" = "${EXPECT_CACHE_DIGEST:-}" ] || finish setup_failure "npm cache digest does not match"
     mkdir -p "$HOME/app" "$HOME/.npm" && cp -r /fixture/. "$HOME/app/" && cp -r /inputs/npm-cache/_cacache "$HOME/.npm/"
     cd "$HOME/app"
     if [ -f /inputs/repair.patch ]; then

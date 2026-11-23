@@ -13,7 +13,7 @@ REVENANT investigates abandoned public GitHub repositories and helps restore the
 | Findings and recovery steps | Implemented (deliverable B): STATED, INFERRED and NO EVIDENCE results from the evidence gate, and proposed, never executed, recovery steps. |
 | Baseline selection, CI runs, issues and PRs | Not implemented. |
 | Browser interface (`apps/web`) | Implemented (deliverable A). You can import a public repository, see its real metadata, coverage and an explicit "Not known" list, and open each stored source file at exact lines. Collection pages show evidence-gate findings (deliverable B) with exact cited lines. |
-| Controlled repair demo (`/demo`) | Implemented (deliverable C) for the **synthetic fixture** `revival-sass-demo` only. **Run verification** runs the real before and after checks in offline, non-root containers on Node 24.22.3, shows the measured failure, the patch and its digest, and the verdict, and offers a receipt. The fixture is broken on purpose. It is not a discovered failure. The real candidate `sass/node-sass-middleware` passed unmodified on Node 24 ([docs/demo-feasibility.md](./docs/demo-feasibility.md)). |
+| Controlled repair demo (`/demo`) | Implemented (deliverable C) for the **synthetic fixture** `revival-sass-demo` only. **Run verification** runs the real before and after checks in offline, non-root containers on Node 24.22.3, shows the measured failure, the patch and its digest, and the verdict, and offers a receipt. Each step's retained log bytes (capped at 256 KiB, labelled when capped) can be downloaded and match the digest in the receipt. The fixture is broken on purpose. It is not a discovered failure. The real candidate `sass/node-sass-middleware` passed unmodified on Node 24 ([docs/demo-feasibility.md](./docs/demo-feasibility.md)). |
 | MCP server | Not implemented. |
 
 Imported repositories get static, evidence-gated findings only. The only verified repair is the synthetic demo fixture's. Collections are bounded static-analysis inputs and are never repair inputs. Details: [docs/STATUS.md](./docs/STATUS.md). Plan and changes from the blueprint: [docs/roadmap.md](./docs/roadmap.md). Original blueprint: [REVENANT-Kiroween-2026-Plan.md](./REVENANT-Kiroween-2026-Plan.md).
@@ -24,7 +24,7 @@ Node.js 22.18 or newer (tested on 22.23.2 and 24.22.3).
 
 ```sh
 npm ci --ignore-scripts
-npm test                    # 347 tests, no network
+npm test                    # 377 tests, no network
 npm run typecheck           # strict TypeScript, 0 diagnostics
 
 # Offline replay of a real recorded capture. Creates ./data/revenant.db (git-ignored).

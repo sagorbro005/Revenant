@@ -15,6 +15,8 @@ export interface RunSummary {
 }
 
 export const REQUIRED_CHECKS = ['install', 'build', 'test', 'oracle'] as const;
+const REQUIRED: readonly string[] = REQUIRED_CHECKS;
+const OUTCOMES: readonly string[] = ['passed', 'check_failed', 'setup_failure', 'test_integrity_violation'];
 
 export type Verdict =
   | { readonly verdict: 'restored'; readonly explanation: string }
@@ -24,24 +26,100 @@ export type Verdict =
   | { readonly verdict: 'integrity_violation'; readonly explanation: string };
 
 /**
- * FC-6. Restored only when the unmodified run failed a required check for a non-setup reason and the patched run
- * passed every required check. A skipped, missing or setup-failed check is never a pass.
+ * Every reason a run summary is malformed, contradictory or incomplete for its outcome. Empty means consistent.
+ * Checks run in REQUIRED_CHECKS order and stop at the first failure, so recorded results must be a prefix of that
+ * order, each check at most once, with an integer exit code 0..255.
  */
-export function verdictFor(before: RunSummary, after: RunSummary | null): Verdict {
+export function summaryProblems(s: RunSummary): string[] {
+  if (!OUTCOMES.includes(s.outcome)) return [`unknown outcome "${String(s.outcome)}"`];
+  const problems: string[] = [];
+  const names = s.checks.map((c) => c.name);
+  for (const c of s.checks) {
+    if (!REQUIRED.includes(c.name)) problems.push(`unknown check "${c.name}"`);
+    if (!Number.isInteger(c.exitCode) || c.exitCode < 0 || c.exitCode > 255) problems.push(`check "${c.name}" has no valid exit code`);
+  }
+  const dup = [...new Set(names.filter((n, i) => names.indexOf(n) !== i))];
+  if (dup.length > 0) problems.push(`more than one result for ${dup.join(', ')}`);
+  if (problems.length > 0) return problems;
+  if (!names.every((n, i) => n === REQUIRED_CHECKS[i])) problems.push(`checks are not in the required order (${names.join(', ')})`);
+  const firstFailure = s.checks.findIndex((c) => c.exitCode !== 0);
+  if (firstFailure !== -1 && firstFailure !== s.checks.length - 1) problems.push(`a check ran after "${names[firstFailure]}" failed`);
+  if (s.outcome === 'passed') {
+    if (s.failedCheck !== null) problems.push(`a passed run names a failed check ("${s.failedCheck}")`);
+    if (names.length !== REQUIRED_CHECKS.length || firstFailure !== -1) problems.push('a passed run needs exactly one exit code 0 for each required check');
+  } else if (s.outcome === 'check_failed') {
+    const last = s.checks.at(-1);
+    if (s.failedCheck === null || !REQUIRED.includes(s.failedCheck)) problems.push('a failed run must name a known required check');
+    else if (last === undefined || last.name !== s.failedCheck) problems.push(`no recorded result for the failed check "${s.failedCheck}"`);
+    else if (last.exitCode === 0) problems.push(`the failed check "${s.failedCheck}" recorded exit code 0`);
+  } else if (s.failedCheck !== null) {
+    problems.push(`a ${s.outcome} run names a failed check ("${s.failedCheck}")`);
+  }
+  return problems;
+}
+
+/** What the controller recorded about one run, for a like-for-like comparison. null means not recorded. */
+export interface RunIdentity {
+  readonly image: string | null;
+  readonly fixtureDigest: string | null;
+  readonly cacheDigest: string | null;
+  /** Command line of each required check that ran, as the harness logged it. */
+  readonly commands: Readonly<Record<string, string | null>>;
+}
+
+export interface IdentityComparison {
+  readonly equal: readonly string[];
+  readonly differing: readonly string[];
+  readonly notCompared: readonly string[];
+}
+
+/** Compares only what both runs recorded. Anything missing on either side is listed as not compared. */
+export function compareIdentity(before: RunIdentity, after: RunIdentity): IdentityComparison {
+  const equal: string[] = [];
+  const differing: string[] = [];
+  const notCompared: string[] = [];
+  const pairs: Array<[string, string | null | undefined, string | null | undefined]> = [
+    ['image ID', before.image, after.image],
+    ['fixture digest', before.fixtureDigest, after.fixtureDigest],
+    ['npm cache digest', before.cacheDigest, after.cacheDigest],
+    ...REQUIRED_CHECKS.map((c): [string, string | null | undefined, string | null | undefined] => [`${c} command`, before.commands[c], after.commands[c]]),
+  ];
+  for (const [label, a, b] of pairs) {
+    if (a === null || a === undefined || b === null || b === undefined) notCompared.push(label);
+    else (a === b ? equal : differing).push(label);
+  }
+  return { equal, differing, notCompared };
+}
+
+/**
+ * FC-6. Restored only when both run summaries are consistent, the unmodified run failed a known required check with
+ * a recorded nonzero exit code, the patched run recorded exactly one exit code 0 for every required check, and no
+ * controller-compared identity differs. A skipped, missing, duplicate or setup-failed check is never a pass.
+ * The explanation names only identities the controller actually compared.
+ */
+export function verdictFor(before: RunSummary, after: RunSummary | null, identity: IdentityComparison | null = null): Verdict {
+  const bad = [...summaryProblems(before).map((p) => `unmodified run: ${p}`), ...(after === null ? [] : summaryProblems(after).map((p) => `patched run: ${p}`))];
+  if (bad.length > 0) return { verdict: 'integrity_violation', explanation: `The recorded check results are inconsistent, so they do not support a verdict (${bad.join('; ')}).` };
   if (before.outcome === 'setup_failure') return { verdict: 'setup_failure', explanation: 'The unmodified run could not be set up, so nothing was measured.' };
   if (before.outcome === 'test_integrity_violation') return { verdict: 'integrity_violation', explanation: 'The unmodified run reported a test-integrity violation, which should be impossible without a patch.' };
   if (before.outcome === 'passed') return { verdict: 'not_reproduced', explanation: 'The unmodified fixture passed every required check, so there was no failure to repair.' };
   if (after === null) return { verdict: 'still_failing', explanation: 'The patched run did not happen.' };
   if (after.outcome === 'setup_failure') return { verdict: 'setup_failure', explanation: 'The patched run could not be set up, so the repair was not measured.' };
   if (after.outcome === 'test_integrity_violation') return { verdict: 'integrity_violation', explanation: 'The patch changed test files, so its result does not count.' };
-  const ran = new Map(after.checks.map((c) => [c.name, c.exitCode]));
-  const missing = REQUIRED_CHECKS.filter((c) => ran.get(c) !== 0);
-  if (after.outcome !== 'passed' || missing.length > 0) {
-    return { verdict: 'still_failing', explanation: `The patched run did not pass every required check (${missing.join(', ') || after.failedCheck || 'unknown'}).` };
+  if (identity !== null && identity.differing.length > 0) {
+    return { verdict: 'setup_failure', explanation: `The two runs differed in: ${identity.differing.join(', ')}. The comparison does not isolate the patch, so the repair was not measured.` };
   }
+  if (after.outcome !== 'passed') {
+    return { verdict: 'still_failing', explanation: `The patched run failed the "${after.failedCheck}" check with exit code ${after.checks.at(-1)!.exitCode}.` };
+  }
+  const failed = before.checks.at(-1)!;
+  const compared =
+    identity === null
+      ? ' The controller did not compare the two runs’ image, inputs or commands.'
+      : `${identity.equal.length > 0 ? ` The controller compared ${identity.equal.join(', ')} of both runs and found them equal.` : ''}${identity.notCompared.length > 0 ? ` Not compared: ${identity.notCompared.join(', ')}.` : ''}`;
   return {
     verdict: 'restored',
-    explanation: `The unmodified run failed the "${before.failedCheck}" check, and the patched run passed ${REQUIRED_CHECKS.join(', ')} on the same image, inputs and commands.`,
+    explanation: `The unmodified run failed the "${failed.name}" check with exit code ${failed.exitCode}, and the patched run recorded exit code 0 once for each of ${REQUIRED_CHECKS.join(', ')}.${compared}`,
   };
 }
 

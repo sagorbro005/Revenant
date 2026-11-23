@@ -200,6 +200,23 @@ export function createApp(options: AppOptions): FastifyInstance {
       .send({ receipt: v.receipt, receiptSha256: v.receiptSha256 });
   });
 
+  // Retained step log bytes, exactly as advertised by the receipt digest (re-hashed on every read).
+  const LogParams = z.strictObject({ id: z.string().regex(/^ver_[0-9a-f]{24}$/), runId: z.string().regex(/^run_[0-9a-f]{24}$/), step: z.string().regex(/^[a-z][a-z-]{0,31}$/) });
+  app.get('/api/demo/verifications/:id/logs/:runId/:step', async (request, reply) => {
+    if (demo === null) return noDemo(reply);
+    const p = LogParams.safeParse(request.params);
+    if (!p.success) return sendError(reply, 400, 'invalid_log_reference', 'Expected a verification ID, a run ID and a step name.');
+    const r = demo.log(p.data.id, p.data.runId, p.data.step);
+    if (r.kind === 'not_found') return sendError(reply, 404, 'log_not_found', 'No such step log in this verification.');
+    if (r.kind === 'integrity_failed') return sendError(reply, 500, 'log_integrity_failed', 'The stored log bytes are missing or no longer match the advertised digest.');
+    return reply
+      .header('content-type', 'text/plain; charset=utf-8')
+      .header('x-content-sha256', r.log.sha256)
+      .header('x-log-truncated', String(r.log.truncated))
+      .header('x-log-original-bytes', String(r.log.originalBytes))
+      .send(r.bytes);
+  });
+
   registerSpa(app, options.webDist === undefined ? DEFAULT_WEB_DIST : options.webDist);
   return app;
 }

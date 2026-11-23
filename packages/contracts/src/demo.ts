@@ -12,8 +12,20 @@ export const RunViewSchema = z.object({
   failedCheck: z.string().nullable(),
   startedAt: z.string(),
   finishedAt: z.string(),
-  steps: z.array(z.object({ name: z.string(), exitCode: z.number().int(), seconds: z.number(), logSha256: z.string(), logTail: z.string() })),
+  steps: z.array(z.object({
+    name: z.string(),
+    exitCode: z.number().int(),
+    seconds: z.number(),
+    command: z.string().nullable(),
+    /** Retained evidence: sha256 covers exactly `bytes` stored bytes. truncated = capped at capBytes. */
+    log: z.object({ sha256: Hex64, bytes: z.number().int().nonnegative(), originalBytes: z.number().int().nonnegative(), truncated: z.boolean(), capBytes: z.number().int().positive(), path: z.string() }),
+    /** Display only. */
+    logTail: z.string(),
+  })),
   environment: z.record(z.string(), z.string()),
+  imageId: z.string().nullable(),
+  fixtureDigest: Hex64.nullable(),
+  cacheInputDigest: Hex64.nullable(),
   inputTreeDigest: z.string().nullable(),
   patchSha256: z.string().nullable(),
   testsUnchanged: z.boolean().nullable(),
@@ -27,6 +39,7 @@ export const VerdictSchema = z.object({
 });
 
 export const VerificationSchema = z.object({
+  format: z.literal(2),
   id: z.string().regex(/^ver_[0-9a-f]{24}$/),
   synthetic: z.literal(true),
   state: z.enum(['running', 'done']),

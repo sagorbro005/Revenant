@@ -37,12 +37,22 @@ export function treeDigest(dir: string): string {
   return sha256(files.map((f) => `${sha256(readFileSync(join(dir, f)))}  ${f}\n`).join(''));
 }
 
+/** Must equal LOG_CAP in runner-harness/demo.sh (a test checks this). */
+export const LOG_CAP_BYTES = 262_144;
+
 export interface StepResult {
   readonly name: string;
   readonly exitCode: number;
   readonly seconds: number;
+  /** Command line the harness logged as the first line ("+ ..."), or null. */
+  readonly command: string | null;
+  /** The retained log bytes, exactly as copied from the container (at most LOG_CAP_BYTES). */
+  readonly log: Buffer;
+  /** sha256 of exactly `log`. Recorded in the container and recomputed on the host. */
   readonly logSha256: string;
-  readonly log: string;
+  /** Size of the original log in the container. Greater than log.length only when the log was capped. */
+  readonly originalLogBytes: number;
+  readonly logTruncated: boolean;
 }
 
 export type RunStatus = 'passed' | 'check_failed' | 'setup_failure' | 'test_integrity_violation' | 'infra_network' | 'completed';
@@ -59,9 +69,160 @@ export interface ContainerRun {
   readonly finishedAt: string;
   readonly containerExit: number | null;
   readonly timedOut: boolean;
+  /** Image ID Docker reports for the finished container (`docker inspect`), or null if it could not be read. */
+  readonly imageId: string | null;
   readonly environment: string;
   readonly outDir: string;
   readonly argv: readonly string[];
+}
+
+const MODE_STEPS: Readonly<Record<string, readonly string[]>> = { lock: ['resolve'], cache: ['fill-cache'], verify: ['patch', 'install', 'build', 'test', 'oracle'] };
+const MODE_STATUS: Readonly<Record<string, readonly RunStatus[]>> = {
+  lock: ['completed', 'infra_network', 'setup_failure'],
+  cache: ['completed', 'infra_network', 'setup_failure'],
+  verify: ['passed', 'check_failed', 'setup_failure', 'test_integrity_violation'],
+};
+const CHECKS: readonly string[] = ['install', 'build', 'test', 'oracle'];
+const RE = {
+  step: /^[a-z][a-z-]{0,31}$/,
+  exit: /^(?:0|[1-9][0-9]{0,2})$/,
+  seconds: /^[0-9]{1,6}(?:\.[0-9]{1,3})?$/,
+  bytes: /^(?:0|[1-9][0-9]{0,11})$/,
+  hex64: /^[0-9a-f]{64}$/,
+  status: /^[a-z_]{1,40}$/,
+} as const;
+
+export interface CompletionFacts {
+  /** Exit code of `docker run`, or null if it did not start or report one. */
+  readonly containerExit: number | null;
+  readonly timedOut: boolean;
+  /** Whether `docker cp` of /home/node/out succeeded. */
+  readonly copied: boolean;
+  /** Whether a patch was supplied (verify mode): the run must then start with a successful patch step. */
+  readonly expectPatch: boolean;
+}
+
+export interface ParsedRun {
+  readonly status: RunStatus;
+  readonly reason: string;
+  readonly failedStep: string | null;
+  readonly steps: readonly StepResult[];
+  readonly environment: string;
+  /** Why the artifacts were rejected. Non-empty only when status is setup_failure for that reason. */
+  readonly problems: readonly string[];
+}
+
+/** Reads a small text file the harness wrote with a trailing newline. null when absent. */
+function textFile(p: string): string | null {
+  if (!existsSync(p) || !statSync(p).isFile() || statSync(p).size > 4096) return null;
+  return readFileSync(p, 'utf8').replace(/\n$/, '');
+}
+
+/**
+ * Parses one copied /home/node/out and fails closed. Missing, empty, malformed, duplicate or contradictory artifacts,
+ * an incomplete docker run or a failed copy all yield setup_failure with the reason; they never become a pass or an
+ * exit code 0. Only well-formed steps are returned (so their retained logs can still be kept for audit).
+ */
+export function parseRunArtifacts(outDir: string, mode: string, facts: CompletionFacts): ParsedRun {
+  const problems: string[] = [];
+  const steps: StepResult[] = [];
+  const stepsDir = join(outDir, 'steps');
+  const allowed = MODE_STEPS[mode] ?? [];
+  const field = (file: string, re: RegExp, label: string): string | null => {
+    const t = textFile(join(stepsDir, file));
+    if (t === null || t === '') problems.push(`${label} is missing or empty`);
+    else if (!re.test(t)) problems.push(`${label} is malformed`);
+    else return t;
+    return null;
+  };
+
+  const orderPath = join(stepsDir, 'ORDER');
+  let names: string[] = [];
+  if (existsSync(orderPath)) {
+    const raw = readFileSync(orderPath, 'utf8');
+    if (raw === '' || !raw.endsWith('\n')) problems.push('the step list is empty or incomplete');
+    else names = raw.slice(0, -1).split('\n');
+  }
+  const seen = new Set<string>();
+  for (const name of names) {
+    if (!RE.step.test(name) || !allowed.includes(name)) {
+      problems.push(`unexpected step "${name.slice(0, 40)}"`);
+      continue;
+    }
+    if (seen.has(name)) {
+      problems.push(`step "${name}" is listed more than once`);
+      continue;
+    }
+    seen.add(name);
+    const exit = field(`${name}.exit`, RE.exit, `exit code of "${name}"`);
+    const seconds = field(`${name}.seconds`, RE.seconds, `duration of "${name}"`);
+    const bytes = field(`${name}.bytes`, RE.bytes, `log size of "${name}"`);
+    const digest = field(`${name}.log.sha256`, RE.hex64, `log digest of "${name}"`);
+    const logPath = join(stepsDir, `${name}.log`);
+    if (!existsSync(logPath)) problems.push(`log of "${name}" is missing`);
+    if (exit === null || seconds === null || bytes === null || digest === null || !existsSync(logPath)) continue;
+    const code = Number(exit);
+    if (code > 255) {
+      problems.push(`exit code of "${name}" is out of range`);
+      continue;
+    }
+    const log = readFileSync(logPath);
+    const original = Number(bytes);
+    if (sha256(log) !== digest) {
+      problems.push(`log of "${name}" does not match its recorded digest`);
+      continue;
+    }
+    if (log.length !== Math.min(original, LOG_CAP_BYTES)) {
+      problems.push(`log of "${name}" has ${log.length} bytes, expected ${Math.min(original, LOG_CAP_BYTES)}`);
+      continue;
+    }
+    const first = log.subarray(0, Math.min(log.length, 2048)).toString('utf8').split('\n')[0]!;
+    steps.push({ name, exitCode: code, seconds: Number(seconds), command: first.startsWith('+ ') ? first.slice(2) : null, log, logSha256: digest, originalLogBytes: original, logTruncated: original > LOG_CAP_BYTES });
+  }
+
+  const environment = textFile(join(outDir, 'environment.txt')) ?? '';
+  const fail = (reason: string): ParsedRun => ({ status: 'setup_failure', reason, failedStep: null, steps, environment, problems });
+  if (facts.timedOut) return fail('The controller wall-time limit was reached.');
+  if (facts.containerExit === 137) return fail('The container was killed (exit 137), probably by a resource limit.');
+  if (facts.containerExit === null) return fail('docker run did not start or did not report an exit code.');
+  if (facts.containerExit !== 0) return fail(`docker run exited with code ${facts.containerExit} before the harness recorded a result.`);
+  if (!facts.copied) return fail('The run outputs could not be copied from the container.');
+
+  const statusText = textFile(join(outDir, 'status'));
+  const reason = textFile(join(outDir, 'reason'));
+  const status = statusText !== null && RE.status.test(statusText) && (MODE_STATUS[mode] ?? []).includes(statusText as RunStatus) ? (statusText as RunStatus) : null;
+  if (status === null) problems.push(statusText === null || statusText === '' ? 'the run status is missing' : 'the run status is not one this mode can report');
+  if (reason === null || reason.trim() === '' || reason.includes('\n')) problems.push('the run reason is missing or malformed');
+  if (problems.length > 0 || status === null || reason === null) return fail(`The run artifacts were rejected: ${problems.slice(0, 4).join('; ')}.`);
+
+  // Consistency between the status, the reason and the recorded steps.
+  const last = steps.at(-1);
+  const firstFailure = steps.findIndex((s) => s.exitCode !== 0);
+  if (firstFailure !== -1 && firstFailure !== steps.length - 1) problems.push(`a step ran after "${steps[firstFailure]!.name}" failed`);
+  const order = steps.map((s) => allowed.indexOf(s.name));
+  if (!order.every((n, i) => i === 0 || n > order[i - 1]!)) problems.push('the steps are not in the harness order');
+  const checks = steps.map((s) => s.name).filter((n) => CHECKS.includes(n));
+  if (mode === 'verify') {
+    if (!checks.every((n, i) => n === CHECKS[i])) problems.push('a required check is missing before a later one');
+    if (facts.expectPatch && steps.length > 0 && steps[0]!.name !== 'patch') problems.push('the patched run has no patch step');
+    if (!facts.expectPatch && seen.has('patch')) problems.push('an unpatched run applied a patch');
+  }
+  if (status === 'passed' && (checks.length !== CHECKS.length || firstFailure !== -1)) problems.push('a passed run needs exactly one exit code 0 for each required check');
+  if (status === 'check_failed') {
+    if (!CHECKS.includes(reason)) problems.push(`the failed check "${reason.slice(0, 40)}" is not a required check`);
+    else if (last === undefined || last.name !== reason) problems.push(`no recorded result for the failed check "${reason}"`);
+    else if (last.exitCode === 0) problems.push(`the failed check "${reason}" recorded exit code 0`);
+  }
+  if (status === 'test_integrity_violation' && !(steps.length === 1 && steps[0]!.name === 'patch' && steps[0]!.exitCode === 0)) problems.push('a test-integrity result must follow exactly one successful patch step');
+  if (status === 'completed' && (steps.length !== allowed.length || firstFailure !== -1)) problems.push('a completed acquisition needs its step with exit code 0');
+  if (status === 'infra_network' && (last === undefined || last.exitCode === 0)) problems.push('a network failure needs a failed step');
+  if (problems.length > 0) return fail(`The run artifacts are inconsistent: ${problems.slice(0, 4).join('; ')}.`);
+
+  // An offline install that needed a package missing from the cache is a provisioning problem, not a project failure.
+  if (status === 'check_failed' && reason === 'install' && /ENOTCACHED|only-if-cached|ENOTFOUND|EAI_AGAIN/.test(last!.log.toString('utf8'))) {
+    return { status: 'setup_failure', reason: 'The offline install needed a package that was not in the provisioned cache.', failedStep: null, steps, environment, problems };
+  }
+  return { status, reason, failedStep: status === 'check_failed' ? reason : null, steps, environment, problems };
 }
 
 function docker(args: string[], allowFail = false, timeout = 60_000): { ok: boolean; out: string } {
@@ -78,8 +239,6 @@ export function dockerStatus(): { available: boolean; detail: string } {
   if (!img.ok) return { available: false, detail: `The pinned runner image is not present locally (${RUNNER_IMAGE.split('@')[0]}). Pull it with: docker pull ${RUNNER_IMAGE}` };
   return { available: true, detail: `Docker ${info.out}, image ${img.out.slice(0, 19)}` };
 }
-
-const read = (p: string): string => (existsSync(p) ? readFileSync(p, 'utf8').trim() : '');
 
 /** Runs one disposable container and copies its /home/node/out. The container and volume are always removed. */
 export async function runContainer(workDir: string, mode: string, phase: RunSpec['phase'], mounts: RunSpec['mounts'], env: Record<string, string>): Promise<ContainerRun> {
@@ -107,30 +266,16 @@ export async function runContainer(workDir: string, mode: string, phase: RunSpec
     });
   });
   const finishedAt = new Date().toISOString();
-  docker(['cp', `${containerName(spec)}:/home/node/out`, raw], true, 120_000);
+  const copied = docker(['cp', `${containerName(spec)}:/home/node/out`, raw], true, 120_000).ok;
+  const inspected = docker(['inspect', '--format', '{{.Image}}', containerName(spec)], true, 20_000);
+  const imageId = inspected.ok && /^sha256:[0-9a-f]{64}$/.test(inspected.out) ? inspected.out : null;
   docker(['rm', '-f', containerName(spec)], true);
   docker(['volume', 'rm', '-f', volumeName(spec)], true);
   const outDir = join(raw, 'out');
-  const order = read(join(outDir, 'steps', 'ORDER')).split('\n').filter(Boolean);
-  const steps = order.map((name) => ({
-    name,
-    exitCode: Number(read(join(outDir, 'steps', `${name}.exit`))),
-    seconds: Number(read(join(outDir, 'steps', `${name}.seconds`))),
-    logSha256: read(join(outDir, 'steps', `${name}.sha256`)),
-    log: read(join(outDir, 'steps', `${name}.log`)),
-  }));
-  let status = (read(join(outDir, 'status')) || 'setup_failure') as RunStatus;
-  let reason = read(join(outDir, 'reason')) || 'The harness recorded no result.';
-  if (timedOut) [status, reason] = ['setup_failure', 'The controller wall-time limit was reached.'];
-  else if (containerExit === 137) [status, reason] = ['setup_failure', 'The container was killed (exit 137), probably by a resource limit.'];
-  const failedStep = status === 'check_failed' ? reason : null;
-  // An offline install that needed a package missing from the cache is a provisioning problem, not a project failure.
-  if (failedStep === 'install' && /ENOTCACHED|only-if-cached|ENOTFOUND|EAI_AGAIN/.test(steps.find((s) => s.name === 'install')?.log ?? '')) {
-    [status, reason] = ['setup_failure', 'The offline install needed a package that was not in the provisioned cache.'];
-  }
+  const parsed = parseRunArtifacts(outDir, mode, { containerExit, timedOut, copied, expectPatch: env['EXPECT_PATCH_DIGEST'] !== undefined });
   return {
-    runId, phase, mode, status, reason, failedStep: status === 'check_failed' ? failedStep : null, steps, startedAt, finishedAt,
-    containerExit, timedOut, environment: read(join(outDir, 'environment.txt')), outDir,
+    runId, phase, mode, status: parsed.status, reason: parsed.reason, failedStep: parsed.failedStep, steps: parsed.steps, startedAt, finishedAt,
+    containerExit, timedOut, imageId, environment: parsed.environment, outDir,
     argv: ['docker', ...args.map((a) => a.split(REPO_ROOT).join('<repo>').split(workDir).join('<work>'))],
   };
 }

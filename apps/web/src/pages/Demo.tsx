@@ -145,7 +145,7 @@ export function Demo({ poll = 1000 }: { poll?: number }) {
       {verification !== null && verification.before !== null && (
         <section aria-labelledby="before-title">
           <h2 id="before-title">Before: unmodified fixture</h2>
-          <RunPanel run={verification.before} />
+          <RunPanel verificationId={verification.id} run={verification.before} />
           {verification.observedFailure !== null && verification.observedFailure.status !== 'REJECTED' && (
             <ol className="findings"><FindingCard finding={verification.observedFailure} index={100} cite={cite} /></ol>
           )}
@@ -171,7 +171,7 @@ export function Demo({ poll = 1000 }: { poll?: number }) {
       {verification !== null && verification.after !== null && (
         <section aria-labelledby="after-title">
           <h2 id="after-title">After: patched copy, same checks</h2>
-          <RunPanel run={verification.after} />
+          <RunPanel verificationId={verification.id} run={verification.after} />
           {verification.after.testsUnchanged === true && <p className="hint">Test files unchanged by the patch (checked in the container).</p>}
           <ThemeArtifact run={verification.after} />
         </section>
@@ -195,7 +195,7 @@ export function Demo({ poll = 1000 }: { poll?: number }) {
   );
 }
 
-function RunPanel({ run }: { run: RunView }) {
+function RunPanel({ verificationId, run }: { verificationId: string; run: RunView }) {
   return (
     <div className="panel">
       <p className="row wrap">
@@ -207,14 +207,21 @@ function RunPanel({ run }: { run: RunView }) {
       </p>
       <div className="table-wrap">
         <table>
-          <thead><tr><th scope="col">Check</th><th scope="col">Exit code</th><th scope="col">Seconds</th><th scope="col">Log SHA-256</th></tr></thead>
+          <thead><tr><th scope="col">Check</th><th scope="col">Exit code</th><th scope="col">Seconds</th><th scope="col">Retained log (SHA-256 of the kept bytes)</th></tr></thead>
           <tbody>
             {run.steps.map((s) => (
               <tr key={s.name}>
                 <th scope="row">{s.name}</th>
                 <td className={s.exitCode === 0 ? 'state-complete' : 'state-failed'}>{s.exitCode}</td>
                 <td>{s.seconds.toFixed(2)}</td>
-                <td className="mono">{s.logSha256.slice(0, 16)}…</td>
+                <td>
+                  <a className="mono" href={`/api/demo/verifications/${verificationId}/logs/${run.runId}/${s.name}`} aria-label={`${s.log.sha256.slice(0, 16)}… retained log of ${s.name}`} title={s.log.sha256}>
+                    {s.log.sha256.slice(0, 16)}…
+                  </a>{' '}
+                  <span className="hint">
+                    {s.log.truncated ? `CAPPED: first ${s.log.bytes} of ${s.log.originalBytes} bytes kept` : `${s.log.bytes} bytes, complete`}
+                  </span>
+                </td>
               </tr>
             ))}
           </tbody>
@@ -222,7 +229,7 @@ function RunPanel({ run }: { run: RunView }) {
       </div>
       {run.failedCheck !== null && (
         <details open>
-          <summary>Log of the failed check (last lines)</summary>
+          <summary>Log of the failed check (last lines, display only; the linked retained log is the evidence)</summary>
           <pre className="excerpt">{run.steps.find((s) => s.name === run.failedCheck)?.logTail ?? ''}</pre>
         </details>
       )}

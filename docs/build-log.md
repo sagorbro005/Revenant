@@ -148,3 +148,24 @@ The work was imported unchanged into git as commit `835baa7`.
   - A single-flight API test raced the fake runner, so the test now holds it.
   - A heredoc meant for a script file was consumed by a stray `python -` command, and that run timed out. I identified the leftover process by its start time and command line, ended it, and rewrote the negative control as `scripts/verify-demo-negative.ts`.
 - Not done: the acceptance pass, MCP, deployment. Nothing was pushed or published, and no money was spent.
+
+### 11. Verification-integrity fixes to deliverable C, November 23, 2026
+
+- Tool: Kiro IDE agent. Model as reported by the session: Claude Opus 5.5.
+- Human did: commissioned an independent review of `e423bbe`. It reproduced 347 passing tests, type checking, the build, 20/20 browser checks and one real Docker verification ending restored. It then reported three problems:
+  - `verdictFor` returned restored for an empty baseline, for a baseline whose "failed" build recorded exit code 0, and for duplicate after-run results.
+  - `runContainer` turned an empty `.exit` file into exit code 0 through `Number('')`, and did not check whether `docker cp` succeeded.
+  - Receipts hashed full logs that the app had deleted, keeping only tails.
+- Agent did (reproduced):
+  - Reproduced all three verdict cases (each returned `restored`) and `Number('') === 0` before changing anything.
+  - Added `summaryProblems()` and `compareIdentity()` to the shared domain policy. `verdictFor` now fails closed, and its explanation names only identities the controller compared.
+  - Replaced the inline parsing with `parseRunArtifacts()`, which validates every artifact, the docker run result and the copy step.
+  - Changed the harness to hash the retained (capped) bytes and to record the original size. The app now stores the retained bytes and serves them at a new endpoint that re-hashes them on every read. Labelled capped logs in the UI and the receipt (version 2). Old format 1 records are no longer served.
+  - Added 30 tests, 17 of them parser tests that write real artifact files to disk. Ran 7 mutation checks; each made tests fail.
+  - Ran all checks on Node 22.23.2 and 24.22.3.
+  - Relaunched the stopped Docker Desktop as the user, with no extra privileges. Ran 1 real restored verification and 1 real negative control with the changed harness, and audited the stored digests of the restored run.
+- Mistakes found and fixed:
+  - One parser test wrote an empty ORDER file, which the harness never does, so it was rejected for a different reason than intended. The test now omits the file.
+  - The first mutation script read only the TAP summary format and printed "?" for every case. It was re-run with an explicit TAP reporter and gave real failure counts.
+  - A Node 24 test loop grepped for the Node 22 summary format and printed nothing. It was re-run with the right pattern.
+- Not done: the acceptance pass. Nothing was pushed or published, and no money was spent.

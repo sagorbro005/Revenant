@@ -379,22 +379,28 @@ describe('Source view', () => {
 
 describe('Controlled repair demo page (mocked API; SYNTHETIC data)', () => {
   const H = (c: string) => c.repeat(64);
+  const step = (name: string, exitCode: number, seconds: number, c: string, logTail = '', truncated = false) => ({
+    name, exitCode, seconds, command: `npm ${name}`,
+    log: { sha256: H(c), bytes: truncated ? 262144 : 120, originalBytes: truncated ? 400000 : 120, truncated, capBytes: 262144, path: `logs/ver_x/run_x/${name}.log` },
+    logTail,
+  });
   const run = (label: 'before' | 'after', ok: boolean) => ({
     runId: 'run_' + (label === 'before' ? '1' : '2').repeat(24), label, status: ok ? 'passed' : 'check_failed', reason: ok ? 'all required checks passed' : 'build',
     failedCheck: ok ? null : 'build', startedAt: '2026-11-23T08:10:00.000Z', finishedAt: '2026-11-23T08:10:03.000Z',
     steps: ok
-      ? [{ name: 'patch', exitCode: 0, seconds: 0.03, logSha256: H('a'), logTail: '' }, { name: 'install', exitCode: 0, seconds: 1.1, logSha256: H('b'), logTail: '' }, { name: 'build', exitCode: 0, seconds: 0.8, logSha256: H('c'), logTail: '' }, { name: 'test', exitCode: 0, seconds: 1, logSha256: H('d'), logTail: '' }, { name: 'oracle', exitCode: 0, seconds: 0.1, logSha256: H('e'), logTail: '' }]
-      : [{ name: 'install', exitCode: 0, seconds: 2, logSha256: H('b'), logTail: '' }, { name: 'build', exitCode: 1, seconds: 1.2, logSha256: H('f'), logTail: 'TypeError: util.isString is not a function\n    at buildTheme (/home/node/app/scripts/build-theme.js:9:13)' }],
-    environment: { node: 'v24.22.3', net: 'lo ', uid: '1000' }, inputTreeDigest: H('1'), patchSha256: ok ? H('9') : 'none', testsUnchanged: ok ? true : null,
+      ? [step('patch', 0, 0.03, 'a'), step('install', 0, 1.1, 'b', '', true), step('build', 0, 0.8, 'c'), step('test', 0, 1, 'd'), step('oracle', 0, 0.1, 'e')]
+      : [step('install', 0, 2, 'b'), step('build', 1, 1.2, 'f', 'TypeError: util.isString is not a function\n    at buildTheme (/home/node/app/scripts/build-theme.js:9:13)')],
+    environment: { node: 'v24.22.3', net: 'lo ', uid: '1000' }, imageId: 'sha256:' + H('7'), fixtureDigest: H('8'), cacheInputDigest: H('4'),
+    inputTreeDigest: H('1'), patchSha256: ok ? H('9') : 'none', testsUnchanged: ok ? true : null,
     oracle: ok ? { ok: true, distinct: true, themes: { ember: { missing: [], normalized: '.swatch{background-color:#c2410c;color:#fff7ed;padding:24px}' }, moss: { missing: [], normalized: '.swatch{background-color:#4d7c0f;color:#f7fee7;padding:24px}' } } } : null,
     css: ok ? { ember: '.swatch {\n  background-color: #c2410c;\n}\n', moss: '.swatch {\n  background-color: #4d7c0f;\n}\n' } : {},
   });
   const cit = (kind: string, path: string, line: number, end = line) => ({ evidenceId: 'ev_' + kind.slice(0, 3) + 'x'.repeat(10), recordId: 'rec_' + '7'.repeat(24), repositoryId: 'synthetic:revival-sass-demo', snapshotSha: 'f'.repeat(40), sourceKind: kind, path, startLine: line, endLine: end, contentDigest: H('3'), excerpt: path === 'scripts/build-theme.js' ? '  if (!util.isString(name)) {' : 'x', url: null });
   const observed = { status: 'STATED', kind: 'observed_failure', origin: 'measured_run', text: 'Measured run run_111: the "build" step exited with code 1. Its log reports TypeError: util.isString is not a function, with the first stack frame at scripts/build-theme.js line 9. This is what the run reported, not a diagnosis of its cause.', citations: [cit('run_log', 'runs/run_1/build.log', 14, 15), cit('source_file', 'scripts/build-theme.js', 9)] };
   const verification = (state: 'running' | 'done', over: Record<string, unknown> = {}) => ({
-    id: 'ver_' + '5'.repeat(24), synthetic: true, state, phase: state === 'running' ? 'before' : 'done', startedAt: '2026-11-23T08:09:59.000Z', finishedAt: state === 'done' ? '2026-11-23T08:10:07.000Z' : null,
+    format: 2, id: 'ver_' + '5'.repeat(24), synthetic: true, state, phase: state === 'running' ? 'before' : 'done', startedAt: '2026-11-23T08:09:59.000Z', finishedAt: state === 'done' ? '2026-11-23T08:10:07.000Z' : null,
     error: null, cache: { digest: H('4'), reused: true, runId: null }, before: state === 'done' ? run('before', false) : null, after: state === 'done' ? run('after', true) : null,
-    observedFailure: state === 'done' ? observed : null, verdict: state === 'done' ? { verdict: 'restored', explanation: 'The unmodified run failed the "build" check, and the patched run passed install, build, test, oracle on the same image, inputs and commands.' } : null,
+    observedFailure: state === 'done' ? observed : null, verdict: state === 'done' ? { verdict: 'restored', explanation: 'The unmodified run failed the "build" check with exit code 1, and the patched run recorded exit code 0 once for each of install, build, test, oracle. The controller compared image ID, fixture digest of both runs and found them equal.' } : null,
     receipt: state === 'done' ? { kind: 'revenant-verification-receipt', synthetic: true } : null, receiptSha256: state === 'done' ? H('6') : null, ...over,
   });
   const info = (over: Record<string, unknown> = {}) => ({
@@ -450,6 +456,17 @@ describe('Controlled repair demo page (mocked API; SYNTHETIC data)', () => {
     expect(screen.getByRole('link', { name: 'Download the verification receipt' }).getAttribute('href')).toBe('/api/demo/verifications/ver_' + '5'.repeat(24) + '/receipt');
     expect(screen.getByText(/says nothing about any real repository/)).toBeTruthy();
   }, 10000);
+
+  it('links each step to its retained log bytes, labels capped logs, and marks the tail as display only', async () => {
+    mockDemo({ info: info({ latest: verification('done') }) });
+    at('/demo');
+    const link = await screen.findByRole('link', { name: `${H('f').slice(0, 16)}… retained log of build` });
+    expect(link.getAttribute('href')).toBe(`/api/demo/verifications/ver_${'5'.repeat(24)}/logs/run_${'1'.repeat(24)}/build`);
+    expect(link.getAttribute('title')).toBe(H('f'));
+    expect(screen.getByText('CAPPED: first 262144 of 400000 bytes kept')).toBeTruthy();
+    expect(screen.getAllByText('120 bytes, complete').length).toBeGreaterThan(0);
+    expect(screen.getByText(/display only; the linked retained log is the evidence/)).toBeTruthy();
+  });
 
   it('the theme selector changes the visible CSS and swatch, using only oracle-confirmed colours', async () => {
     mockDemo({ info: info({ latest: verification('done') }) });
