@@ -217,3 +217,16 @@ The work was imported unchanged into git as commit `835baa7`.
   - **Real calls.** Ran 8 real stdio MCP calls (`scripts/mcp-demo.ts`) against `npm start` with the workspace database. Results are in `.kiro/specs/mcp-server/tasks.md`.
 - **Blocked:** the agent's write of `.kiro/settings/mcp.json` was denied by a Kiro permission rule. The entry is in `apps/mcp/kiro-mcp.json` for the owner to install. So **no call from Kiro itself has been made yet.** The recorded calls came from an MCP SDK client process started with the same command and args.
 - Not done: the Kiro call (pending the config), drift and last-known-good analysis, hosting. Nothing was pushed or published, and no money was spent.
+
+### 15. verify_repair reconciles run records with the receipt, November 23, 2026
+
+- Tool: Kiro IDE agent. Model as reported by the session: Claude Opus 5.5.
+- Human did: commissioned a review of `b1df148`. It confirmed 404 tests, type checking, the build and discovery of all seven tools. It reported that changing only `verification.after.imageId` (receipt and logs unchanged) still gave restored, 4/4.
+- Agent did (reproduced):
+  - Reproduced it as a test before fixing (status `validated`).
+  - Added `runIdentityOf` to the shared domain policy; the API uses it too.
+  - Made `recheck` reconcile the records with the hashed receipt, check reported commands against the log headers, and recompute the identity comparison. The verdict is now re-derived from the recomputed comparison.
+  - Added 9 regressions. Ran 6 mutation checks; all were caught.
+  - Ran all checks on Node 22.23.2 and 24.22.3.
+  - Reproduced the review's edit on a scratch copy of the real verification, served by a second local API on port 4182. It now gives `integrity_failed`.
+- Observed: the background API (`npm start`) exited between turns without logging an error, and was restarted.

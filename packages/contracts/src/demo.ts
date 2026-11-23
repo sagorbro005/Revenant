@@ -48,6 +48,26 @@ export const ExecutionProfileSchema = z.object({
   commands: z.record(z.string(), z.string()),
 });
 
+const RetainedLogSchema = z.object({ sha256: Hex64, bytes: z.number().int().nonnegative(), originalBytes: z.number().int().nonnegative(), truncated: z.boolean(), capBytes: z.number().int().positive(), path: z.string() });
+
+/** One run as the receipt records it (demo.ts runReceipt). */
+export const RunReceiptSchema = z.object({
+  runId: z.string().regex(/^run_[0-9a-f]{24}$/),
+  status: z.string(),
+  failedCheck: z.string().nullable(),
+  startedAt: z.string(),
+  finishedAt: z.string(),
+  imageId: z.string().nullable(),
+  node: z.string().nullable(),
+  network: z.string().nullable(),
+  fixtureDigest: z.string().nullable(),
+  cacheInputDigest: z.string().nullable(),
+  inputTreeDigest: z.string().nullable(),
+  patchSha256: z.string().nullable(),
+  testsUnchanged: z.boolean().nullable(),
+  steps: z.array(z.object({ name: z.string(), command: z.string().nullable(), exitCode: z.number().int(), seconds: z.number(), log: RetainedLogSchema })),
+});
+
 /** The parts of a version 3 receipt that clients re-check. Other fields are kept as they are. */
 export const ReceiptV3Schema = z
   .object({
@@ -55,8 +75,14 @@ export const ReceiptV3Schema = z
     version: z.literal(3),
     synthetic: z.literal(true),
     verificationId: z.string().regex(/^ver_[0-9a-f]{24}$/),
+    fixtureTreeDigest: Hex64,
+    npmCacheDigest: Hex64,
+    patchSha256: Hex64,
     executionProfile: ExecutionProfileSchema,
     identityComparison: IdentityComparisonSchema,
+    before: RunReceiptSchema,
+    after: RunReceiptSchema,
+    verdict: z.object({ verdict: z.string(), explanation: z.string() }),
   })
   .passthrough();
 

@@ -19,6 +19,8 @@ export type Behaviour = {
   afterCacheDigest?: 'missing' | 'malformed';
   /** A step of the patched run whose log has no "+ command" header. */
   afterNoCommand?: string;
+  /** A step of the patched run whose reported command is the expected one while its log header says "true". */
+  afterCommandMismatch?: string;
   /** The profile image (pinned image ID); null = it could not be resolved. */
   expectedImage?: string | null;
 };
@@ -40,9 +42,11 @@ export function fakeRunner(b: Behaviour, calls: string[], hold: { promise: Promi
       imageId: after && b.afterImage !== undefined ? b.afterImage : IMAGE, environment: 'node=v24.22.3\nnet=lo \nuid=1000', outDir: out, argv: [],
     };
     const step = (name: string, exitCode: number, text = after && b.afterNoCommand === name ? `${name} output without a header\n` : `+ ${COMMANDS[name] ?? name}\n`) => {
-      const log = Buffer.from(text, 'utf8');
+      const mismatch = after && b.afterCommandMismatch === name;
+      const log = Buffer.from(mismatch ? '+ true\n' : text, 'utf8');
       const capped = name === 'install' && b.capInstall === true;
-      return { name, exitCode, seconds: 0.1, command: text.startsWith('+ ') ? text.split('\n')[0]!.slice(2) : null, log, logSha256: sha256(log), originalLogBytes: capped ? log.length + 5000 : log.length, logTruncated: capped };
+      const command = text.startsWith('+ ') ? text.split('\n')[0]!.slice(2) : null;
+      return { name, exitCode, seconds: 0.1, command, log, logSha256: sha256(log), originalLogBytes: capped ? log.length + 5000 : log.length, logTruncated: capped };
     };
     if (mode === 'cache') {
       if (b.cache === 'fail') return { ...base, status: 'infra_network', reason: 'npm ci (cache fill) failed', failedStep: null, steps: [step('fill-cache', 1)] };

@@ -47,6 +47,7 @@ export {
   IdentityComparisonSchema,
   ReceiptResponseSchema,
   ReceiptV3Schema,
+  RunReceiptSchema,
   RunViewSchema,
   VerdictSchema,
   VerificationSchema,

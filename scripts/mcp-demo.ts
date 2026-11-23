@@ -14,7 +14,8 @@ const out = outArg === -1 ? null : resolve(process.argv[outArg + 1]!);
 const transport = new StdioClientTransport({
   command: config.command === 'node' ? process.execPath : config.command,
   args: config.args,
-  env: { ...(process.env as Record<string, string>), ...config.env },
+  // REVENANT_API_URL from the caller's environment overrides the config's value (for checks against another local API).
+  env: { ...(process.env as Record<string, string>), ...config.env, ...(process.env['REVENANT_API_URL'] ? { REVENANT_API_URL: process.env['REVENANT_API_URL'] } : {}) },
   cwd: ROOT,
   stderr: 'pipe',
 });

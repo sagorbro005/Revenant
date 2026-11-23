@@ -1,5 +1,6 @@
 // REVENANT MCP tools. Each tool serializes validated API output; claim and verdict logic stays in @revenant/domain.
 import { createHash } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { McpServer } from '@modelcontextprotocol/server';
 import {
   COLLECTION_ID,
@@ -16,7 +17,7 @@ import {
   githubBlobUrl,
 } from '@revenant/contracts';
 import type { CollectionViewData, FindingsResponse, Verification } from '@revenant/contracts';
-import { summarizeRun, verdictFor } from '@revenant/domain';
+import { compareIdentity, identityProblems, runIdentityOf, summarizeRun, verdictFor } from '@revenant/domain';
 import { z } from 'zod';
 import { ApiFailure } from './api.ts';
 import type { RevenantApi } from './api.ts';
@@ -305,6 +306,38 @@ export function createRevenantServer(api: RevenantApi): McpServer {
   return server;
 }
 
+/** Every field where the verification's run records disagree with the receipt, named like "after.imageId". */
+function reconcile(v: Verification, receipt: z.infer<typeof ReceiptV3Schema>): string[] {
+  const out: string[] = [];
+  if (!isDeepStrictEqual(v.verdict, receipt.verdict)) out.push('verdict');
+  if (receipt.executionProfile.fixtureDigest !== receipt.fixtureTreeDigest) out.push('executionProfile.fixtureDigest (receipt fixtureTreeDigest)');
+  if (receipt.executionProfile.cacheDigest !== receipt.npmCacheDigest) out.push('executionProfile.cacheDigest (receipt npmCacheDigest)');
+  if (v.cache !== null && v.cache.digest !== receipt.npmCacheDigest) out.push('cache.digest');
+  for (const label of ['before', 'after'] as const) {
+    const run = v[label];
+    const rec = receipt[label];
+    if (run === null) {
+      out.push(`${label} (no run record)`);
+      continue;
+    }
+    const fields = ['runId', 'status', 'failedCheck', 'startedAt', 'finishedAt', 'imageId', 'fixtureDigest', 'cacheInputDigest', 'inputTreeDigest', 'patchSha256', 'testsUnchanged'] as const;
+    for (const f of fields) if (run[f] !== rec[f]) out.push(`${label}.${f}`);
+    if ((run.environment['node'] ?? null) !== rec.node) out.push(`${label}.node`);
+    if ((run.environment['net'] ?? null) !== rec.network) out.push(`${label}.network`);
+    if (run.steps.length !== rec.steps.length) out.push(`${label}.steps (count)`);
+    run.steps.forEach((s, i) => {
+      const r = rec.steps[i];
+      if (r === undefined || r.name !== s.name) {
+        out.push(`${label}.steps[${i}].name`);
+        return;
+      }
+      for (const f of ['command', 'exitCode', 'seconds'] as const) if (s[f] !== r[f]) out.push(`${label}.steps[${s.name}].${f}`);
+      if (!isDeepStrictEqual(s.log, r.log)) out.push(`${label}.steps[${s.name}].log`);
+    });
+  }
+  return out;
+}
+
 /** Client-side checks of a finished verification. The verdict is re-derived with the shared domain policy. */
 async function recheck(api: RevenantApi, v: Verification): Promise<[string, unknown]> {
   const checks: Array<{ check: string; ok: boolean; detail: string }> = [];
@@ -321,9 +354,15 @@ async function recheck(api: RevenantApi, v: Verification): Promise<[string, unkn
     checks.push({ check: 'receipt_contract', ok: receipt !== null, detail: receipt !== null ? 'version 3 receipt for this verification' : 'not a version 3 receipt for this verification' });
   }
 
+  // The verification's run records must be exactly what the hashed receipt recorded for those runs.
+  const mismatches = receipt === null ? ['no valid receipt to compare with'] : reconcile(v, receipt);
+  checks.push({ check: 'records_match_receipt', ok: mismatches.length === 0, detail: mismatches.length === 0 ? 'before and after records equal the receipt' : `differs from the receipt: ${mismatches.slice(0, 8).join(', ')}` });
+
   let logsOk = 0;
   let logsTotal = 0;
+  let headersOk = 0;
   const logProblems: string[] = [];
+  const headerProblems: string[] = [];
   for (const run of [v.before, v.after]) {
     if (run === null) continue;
     for (const s of run.steps) {
@@ -332,17 +371,35 @@ async function recheck(api: RevenantApi, v: Verification): Promise<[string, unkn
         const { bytes } = await api.get(`/api/demo/verifications/${v.id}/logs/${run.runId}/${encodeURIComponent(s.name)}`);
         if (sha256(bytes) === s.log.sha256 && bytes.length === s.log.bytes) logsOk += 1;
         else logProblems.push(`${run.label}/${s.name}: bytes do not match the advertised digest or size`);
+        // The harness writes "+ <command>" as the first log line. The reported command must be that line.
+        const first = bytes.subarray(0, Math.min(bytes.length, 4096)).toString('utf8').split('\n')[0]!;
+        const header = first.startsWith('+ ') ? first.slice(2) : null;
+        if (header !== null && header === s.command) headersOk += 1;
+        else headerProblems.push(`${run.label}/${s.name}: header ${header === null ? 'missing' : JSON.stringify(header)} does not match reported command ${JSON.stringify(s.command)}`);
       } catch (e) {
         logProblems.push(`${run.label}/${s.name}: ${e instanceof ApiFailure ? e.code : 'error'}`);
+        headerProblems.push(`${run.label}/${s.name}: log not available`);
       }
     }
   }
   checks.push({ check: 'retained_logs', ok: logsTotal > 0 && logsOk === logsTotal, detail: `${logsOk}/${logsTotal} retained logs match their SHA-256 and size${logProblems.length ? `; ${logProblems.join('; ')}` : ''}` });
+  checks.push({ check: 'log_command_headers', ok: logsTotal > 0 && headersOk === logsTotal, detail: `${headersOk}/${logsTotal} reported commands equal their retained log headers${headerProblems.length ? `; ${headerProblems.join('; ')}` : ''}` });
+
+  // Recompute the identity comparison from the runs as returned and the receipt's execution profile.
+  const recomputed = receipt !== null && v.before !== null && v.after !== null ? compareIdentity(runIdentityOf(v.before), runIdentityOf(v.after), receipt.executionProfile) : null;
+  const problems = recomputed === null || v.before === null || v.after === null ? [] : identityProblems(summarizeRun(v.before), summarizeRun(v.after), recomputed);
+  checks.push({
+    check: 'identity_recomputed',
+    ok: recomputed !== null && receipt !== null && isDeepStrictEqual(recomputed, receipt.identityComparison),
+    detail: recomputed === null
+      ? 'not recomputable: a receipt and both runs are needed'
+      : `${problems.length === 0 ? `confirmed: ${recomputed.equal.join(', ')}` : problems.join('; ')}${receipt !== null && !isDeepStrictEqual(recomputed, receipt.identityComparison) ? '; differs from the receipt\'s comparison' : ''}`,
+  });
 
   if (v.before === null || v.verdict === null) {
     checks.push({ check: 'verdict_rederived', ok: v.verdict?.verdict === 'setup_failure', detail: 'No measured unmodified run; only a setup failure is consistent with that.' });
   } else {
-    const again = verdictFor(summarizeRun(v.before), v.after === null ? null : summarizeRun(v.after), receipt?.identityComparison ?? null);
+    const again = verdictFor(summarizeRun(v.before), v.after === null ? null : summarizeRun(v.after), recomputed);
     checks.push({
       check: 'verdict_rederived',
       ok: again.verdict === v.verdict.verdict && again.explanation === v.verdict.explanation,
@@ -375,7 +432,8 @@ async function recheck(api: RevenantApi, v: Verification): Promise<[string, unkn
       observedFailure: v.observedFailure,
       after: run(v.after),
       executionProfile: receipt?.executionProfile ?? null,
-      identityComparison: receipt?.identityComparison ?? null,
+      /** Recomputed by this server from the returned runs and the receipt's profile (not copied from the receipt). */
+      identityComparison: recomputed,
       receiptSha256: v.receiptSha256,
       receiptUrl: `${api.origin}/api/demo/verifications/${v.id}/receipt`,
       error: v.error,

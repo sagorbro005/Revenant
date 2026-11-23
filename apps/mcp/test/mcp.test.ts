@@ -192,11 +192,17 @@ describe('REVENANT MCP server: verify_repair (SYNTHETIC demo, scripted fake runn
     assert.equal(r.data.verificationId, id);
     assert.equal(r.data.verdict.verdict, 'restored');
     assert.equal(r.data.synthetic, true);
-    assert.deepEqual(r.data.validation.map((c: { check: string; ok: boolean }) => [c.check, c.ok]), [['receipt_sha256', true], ['receipt_contract', true], ['retained_logs', true], ['verdict_rederived', true]]);
-    assert.match(r.data.validation[2].detail, /^6\/6 retained logs/);
+    assert.deepEqual(r.data.validation.map((c: { check: string; ok: boolean }) => [c.check, c.ok]), [
+      ['receipt_sha256', true], ['receipt_contract', true], ['records_match_receipt', true], ['retained_logs', true],
+      ['log_command_headers', true], ['identity_recomputed', true], ['verdict_rederived', true],
+    ]);
+    const byName = Object.fromEntries(r.data.validation.map((c: { check: string; detail: string }) => [c.check, c.detail]));
+    assert.match(byName.retained_logs, /^6\/6 retained logs/);
+    assert.match(byName.log_command_headers, /^6\/6 reported commands equal their retained log headers$/);
+    assert.match(byName.identity_recomputed, /^confirmed: image ID, fixture digest, npm cache digest, install command, build command$/);
     assert.deepEqual(r.data.identityComparison.missing, []);
     assert.equal(r.data.observedFailure.status, 'STATED');
-    assert.match(r.summary, /SYNTHETIC fixture.*verdict restored.*4\/4 passed/);
+    assert.match(r.summary, /SYNTHETIC fixture.*verdict restored.*7\/7 passed/);
     assert.ok(calls.every((c) => c.startsWith('GET ')), 'verify_repair only reads');
     const byId = await call('verify_repair', { verificationId: id });
     assert.equal(byId.data.status, 'validated');
@@ -246,6 +252,74 @@ describe('REVENANT MCP server: verify_repair (SYNTHETIC demo, scripted fake runn
     assert.equal(r.data.status, 'integrity_failed');
     assert.equal(r.data.validation.find((c: { check: string }) => c.check === 'receipt_sha256').ok, false);
     assert.equal(r.data.validation.find((c: { check: string }) => c.check === 'retained_logs').ok, true, 'only the receipt was changed');
+  });
+
+  // Reproduced by the review at b1df148: editing only after.imageId (receipt and logs unchanged) still gave 4/4 passed.
+  describe('verification records edited after the run, with the receipt and logs unchanged', () => {
+    const OTHER_IMAGE = 'sha256:' + '8'.repeat(64);
+    const edits: Array<[string, (v: Record<string, any>) => void, RegExp]> = [
+      ['after.imageId', (v) => { v.after.imageId = OTHER_IMAGE; }, /after\.imageId/],
+      ['before.imageId', (v) => { v.before.imageId = OTHER_IMAGE; }, /before\.imageId/],
+      ['before.fixtureDigest', (v) => { v.before.fixtureDigest = 'a'.repeat(64); }, /before\.fixtureDigest/],
+      ['after.cacheInputDigest', (v) => { v.after.cacheInputDigest = 'b'.repeat(64); }, /after\.cacheInputDigest/],
+      ['after build command', (v) => { v.after.steps.find((s: { name: string }) => s.name === 'build').command = 'true'; }, /after\.steps\[build\]\.command/],
+      ['after.runId', (v) => { v.after.runId = 'run_' + 'c'.repeat(24); }, /after\.runId/],
+      ['before build exit code', (v) => { v.before.steps.find((s: { name: string }) => s.name === 'build').exitCode = 2; }, /before\.steps\[build\]\.exitCode/],
+    ];
+    for (const [label, edit, where] of edits) {
+      it(`${label}: integrity_failed, not restored`, async () => {
+        const dataDir = tempDir('revenant-mcp-demo-');
+        const first = await world({ dataDir });
+        const { id } = first.demo.start();
+        await first.demo.idle();
+        const file = join(dataDir, 'verifications', `${id}.json`);
+        const stored = JSON.parse(readFileSync(file, 'utf8'));
+        const receiptBefore = JSON.stringify(stored.receipt);
+        edit(stored);
+        assert.equal(JSON.stringify(stored.receipt), receiptBefore, 'the receipt is unchanged');
+        writeFileSync(file, JSON.stringify(stored));
+        const second = await world({ dataDir });
+        const r = await second.call('verify_repair', { verificationId: id });
+        assert.equal(r.isError, false, r.text);
+        assert.equal(r.data.status, 'integrity_failed', JSON.stringify(r.data.validation));
+        const rec = r.data.validation.find((c: { check: string }) => c.check === 'records_match_receipt');
+        assert.equal(rec.ok, false);
+        assert.match(rec.detail, where);
+        assert.match(r.summary, /only claimed, not validated/);
+      });
+    }
+
+    it('a different image ID on the patched run changes the recomputed comparison and verdict', async () => {
+      const dataDir = tempDir('revenant-mcp-demo-');
+      const first = await world({ dataDir });
+      const { id } = first.demo.start();
+      await first.demo.idle();
+      const file = join(dataDir, 'verifications', `${id}.json`);
+      const stored = JSON.parse(readFileSync(file, 'utf8'));
+      stored.after.imageId = OTHER_IMAGE;
+      writeFileSync(file, JSON.stringify(stored));
+      const r = await (await world({ dataDir })).call('verify_repair', { verificationId: id });
+      const byName = Object.fromEntries(r.data.validation.map((c: { check: string; ok: boolean; detail: string }) => [c.check, c]));
+      assert.equal(byName.identity_recomputed.ok, false);
+      assert.match(byName.identity_recomputed.detail, /different between the runs: image ID/);
+      assert.equal(byName.verdict_rederived.ok, false);
+      assert.match(byName.verdict_rederived.detail, /shared policy gives "setup_failure", stored verdict says "restored"/);
+      assert.equal(r.data.identityComparison.differing[0], 'image ID', 'the reported comparison is the recomputed one');
+    });
+
+    it('a reported command that differs from its retained log header fails, even when records and receipt agree', async () => {
+      // The scripted runner reports "npm run build" for the patched build step while that log's header says "true".
+      const ws = await world({ demo: { before: 'fail_build', after: 'pass', afterCommandMismatch: 'build' } });
+      const { id } = ws.demo.start();
+      await ws.demo.idle();
+      assert.equal(ws.demo.get(id)!.verdict!.verdict, 'restored', 'the API saw only the reported command');
+      const v = await ws.call('verify_repair', { verificationId: id });
+      assert.equal(v.data.status, 'integrity_failed');
+      const h = v.data.validation.find((c: { check: string }) => c.check === 'log_command_headers');
+      assert.equal(h.ok, false);
+      assert.match(h.detail, /after\/build: header "true" does not match reported command "npm run build"/);
+      assert.equal(v.data.validation.find((c: { check: string }) => c.check === 'records_match_receipt').ok, true);
+    });
   });
 
   it('answers not_available for an imported project instead of verifying anything', async () => {

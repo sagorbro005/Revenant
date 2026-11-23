@@ -35,6 +35,21 @@ Status: **implemented and tested locally, November 23, 2026. Kiro connection pen
 - [x] 8. Real stdio calls (`node scripts/mcp-demo.ts`) against the running API with the workspace database. The server was started with the same command and args as the Kiro entry. Results are below.
 - [ ] 9. **Calls from Kiro itself.** Pending task 7's owner step. Kiro's docs say config changes apply between turns.
 
+## Fix after review of `b1df148`: run records reconciled with the receipt
+
+The review changed only `verification.after.imageId` in a restored version 3 record, leaving the receipt and logs unchanged. `verify_repair` still reported restored, 4/4. I reproduced it as a test (status `validated`) before fixing.
+
+- [x] 10. `recheck` now:
+  - reconciles every before and after record with the hashed receipt: run ID, status, failed check, times, image ID, digests, patch, tests flag, node, network, and each step's name, command, exit code, seconds and retained-log record. It also checks the verdict, and that the profile digests equal the receipt's fixture and cache digests;
+  - checks each reported command against its retained log's `+ command` header;
+  - recomputes `compareIdentity` from the returned runs (via the shared `runIdentityOf`) and the receipt's execution profile, and requires the result to equal the receipt's comparison;
+  - re-derives the verdict from that recomputed comparison.
+
+  Any mismatch gives `integrity_failed`. The result reports the recomputed comparison, not the receipt's copy.
+- [x] 11. Regressions (9). Each one edits the record while leaving the receipt and logs unchanged: after and before image ID, before fixture digest, after cache digest, after build command, after run ID, before build exit code. One test shows that a changed image ID flips the recomputed comparison and the verdict. One covers a reported command that differs from its log header, where the records and receipt agree with each other.
+  - Mutation checks: 6 of 6 caught.
+  - On real data: a scratch copy of `ver_c5712f8db2ec05ef2bf800c0` with only `after.imageId` changed now gives `integrity_failed`. These checks fail: records_match_receipt (`after.imageId`), identity_recomputed, and verdict_rederived (the policy gives `setup_failure`). The unmodified record still gives 7/7.
+
 ## Real stdio results (November 23, 2026, Node 22.23.2, API at 127.0.0.1:4180)
 
 - `list_projects`: 5 stored projects. The demo is named separately as SYNTHETIC.
@@ -45,17 +60,13 @@ Status: **implemented and tested locally, November 23, 2026. Kiro connection pen
 - `get_recovery_plan`: 3 steps. 1 proposed (confirm the reason for the dependency); 2 not available (reproduce in an isolated runner; collect CI history).
 - `check_project_drift`: `unavailable`. `get_last_known_good_state`: `unknown`.
 - `verify_repair` with that project: `not_available`.
-- `verify_repair` (latest): `ver_c5712f8db2ec05ef2bf800c0`, SYNTHETIC fixture, verdict restored, 4/4 client-side checks:
-  - the receipt SHA-256 recomputes;
-  - the receipt is version 3;
-  - all 7 retained logs match;
-  - the shared policy gives "restored".
+- `verify_repair` (latest): `ver_c5712f8db2ec05ef2bf800c0`, SYNTHETIC fixture, verdict restored. First run: 4/4 client-side checks. After task 10: 7/7. The receipt SHA-256 recomputes; the receipt is version 3; the records equal the receipt; 7/7 logs match; 7/7 command headers match; the identity comparison is recomputed and confirmed; the shared policy gives "restored".
 
 ## Automated checks
 
 | Check | Node 22.23.2 | Node 24.22.3 |
 |---|---|---|
-| contracts / domain / api / mcp / web | 55 / 132 / 163 / 18 / 36 = 404 | same 404 |
+| contracts / domain / api / mcp / web (after task 10) | 55 / 132 / 163 / 27 / 36 = 413 | same 413 |
 | typecheck | 0 | not run |
 | web build, smoke (Edge) | builds, 20/20 | not run |
 

@@ -104,6 +104,19 @@ export interface IdentityComparison {
   readonly notReached: readonly string[];
 }
 
+/**
+ * The identity a recorded run carries: the image ID Docker reported, the digests computed in the container, and one
+ * command entry per executed step. Used by the API when it decides and by clients when they re-check.
+ */
+export function runIdentityOf(r: {
+  readonly imageId: string | null;
+  readonly fixtureDigest: string | null;
+  readonly cacheInputDigest: string | null;
+  readonly steps: ReadonlyArray<{ readonly name: string; readonly command: string | null }>;
+}): RunIdentity {
+  return { image: r.imageId, fixtureDigest: r.fixtureDigest, cacheDigest: r.cacheInputDigest, commands: Object.fromEntries(r.steps.map((s) => [s.name, s.command])) };
+}
+
 const IMAGE_ID = /^sha256:[0-9a-f]{64}$/;
 const DIGEST = /^[0-9a-f]{64}$/;
 const ESSENTIAL = ['image ID', 'fixture digest', 'npm cache digest'] as const;

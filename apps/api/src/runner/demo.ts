@@ -1,6 +1,6 @@
 // Controlled repair demo for the SYNTHETIC fixture revival-sass-demo.
 // Every result comes from a real container run. Claims come only from the evidence gate.
-import { analyzeCollection, compareIdentity, computeContentDigest, observeFailure, runLogRecord, summarizeRun, verdictFor } from '@revenant/domain';
+import { analyzeCollection, compareIdentity, computeContentDigest, observeFailure, runIdentityOf, runLogRecord, summarizeRun, verdictFor } from '@revenant/domain';
 import type { Analysis, ClaimResult, ExecutionProfile, IdentityComparison, RunIdentity, RunSummary, SourceRecord, Verdict } from '@revenant/domain';
 import { randomBytes } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -401,15 +401,8 @@ export class DemoService {
 
 const summary = (r: RunView): RunSummary => summarizeRun(r);
 
-/** Only values the controller or harness recorded for this run; the comparison lists anything missing as not compared. */
-function identity(r: RunView): RunIdentity {
-  return {
-    image: r.imageId,
-    fixtureDigest: r.fixtureDigest,
-    cacheDigest: r.cacheInputDigest,
-    commands: Object.fromEntries(r.steps.map((s) => [s.name, s.command])),
-  };
-}
+/** Only values the controller or harness recorded for this run (shared mapping in the domain package). */
+const identity = (r: RunView): RunIdentity => runIdentityOf(r);
 
 function runReceipt(r: RunView) {
   return {
