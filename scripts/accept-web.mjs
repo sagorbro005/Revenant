@@ -272,7 +272,13 @@ try {
 
   // Citation flow: on the live collection if it has findings, otherwise on a stored recorded capture (labelled).
   const all = await evaluate(`fetch('/api/collections').then((r) => r.json()).then((j) => j.collections)`);
-  const live = results.facts.import?.findings.length > 0 ? results.facts.import.collectionId : null;
+  let live = (results.facts.import?.findings.length ?? 0) > 0 ? results.facts.import.collectionId : null;
+  for (const c of all) {
+    if (live !== null) break;
+    if (c.dataOrigin !== 'live_github' || c.status !== 'completed') continue;
+    const n = await evaluate(`fetch('/api/collections/${c.id}/findings').then((r) => r.json()).then((f) => f.findings.length)`);
+    if (n > 0) live = c.id;
+  }
   const citeId = live ?? all.find((c) => c.dataOrigin === 'recorded_github' && c.status === 'completed')?.id ?? null;
   results.facts.citationCollection = citeId === null ? null : { id: citeId, origin: live !== null ? 'live_github' : 'recorded_github' };
   if (citeId === null) {
@@ -300,23 +306,28 @@ try {
   await go('/demo');
   await settle();
   if (!SKIP_DEMO) {
+    const previous = await evaluate(`fetch('/api/demo').then((r) => r.json()).then((i) => (i.current ?? i.latest)?.id ?? null)`);
     const run = await tabTo('demo', (a) => a.tag === 'button' && a.name === 'Run verification', 600);
     check('demo: Run verification reachable by Tab', run !== null, describe(run));
     const t0 = Date.now();
     await press('Enter');
+    // Wait for THIS verification: its ID must differ from the one shown before the click, and it must be done.
+    const newId = await waitFor(`fetch('/api/demo').then((r) => r.json()).then((i) => { const v = i.current ?? i.latest; return v && v.id !== ${JSON.stringify(previous)} ? v.id : null; })`, 30_000, 'new verification started');
     const phases = new Set();
     let verdict = null;
     while (Date.now() - t0 < 20 * 60_000) {
       const s = await evaluate(`({ status: document.querySelector('#run-title')?.parentElement.querySelector('[role=status]')?.textContent ?? '', verdict: document.querySelector('#verdict-title')?.textContent ?? null })`).catch(() => ({ status: '', verdict: null }));
       if (s.status) phases.add(s.status.replace(/ver_[0-9a-f]+.*/, 'ver_…'));
-      if (s.verdict !== null) { verdict = s.verdict; break; }
+      if (s.verdict !== null && s.status.includes(newId)) { verdict = s.verdict; break; }
       await sleep(1000);
     }
     results.facts.demoPhases = [...phases];
-    check('demo: verification finishes with RESTORED', verdict === 'Verdict: RESTORED', `${verdict} after ${Math.round((Date.now() - t0) / 1000)} s; phases seen: ${[...phases].join(' | ')}`);
-    const v = await evaluate(`fetch('/api/demo').then((r) => r.json()).then((i) => i.latest)`);
+    check('demo: the new verification finishes with RESTORED', verdict === 'Verdict: RESTORED', `${newId}: ${verdict} after ${Math.round((Date.now() - t0) / 1000)} s; phases seen: ${[...phases].join(' | ')}`);
+    await sleep(500);
+    const v = await evaluate(`fetch('/api/demo/verifications/${newId}').then((r) => r.json())`);
     results.facts.demo = { id: v.id, verdict: v.verdict, cache: v.cache, before: v.before?.runId, after: v.after?.runId, observedFailure: v.observedFailure?.status };
-    check('demo: npm cache was acquired fresh (empty data directory)', v.cache?.reused === false && v.cache?.runId !== null, JSON.stringify(v.cache));
+    if (process.argv.includes('--expect-fresh-cache')) check('demo: npm cache was acquired fresh (empty data directory)', v.cache?.reused === false && v.cache?.runId !== null, JSON.stringify(v.cache));
+    else console.log(`INFO  demo cache: ${JSON.stringify(v.cache)}`);
     const logs = await evaluate(`(async () => {
       const out = [];
       for (const a of document.querySelectorAll('a[href*="/logs/"]')) {

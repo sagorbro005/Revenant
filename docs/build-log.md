@@ -169,3 +169,22 @@ The work was imported unchanged into git as commit `835baa7`.
   - The first mutation script read only the TAP summary format and printed "?" for every case. It was re-run with an explicit TAP reporter and gave real failure counts.
   - A Node 24 test loop grepped for the Node 22 summary format and printed nothing. It was re-run with the right pattern.
 - Not done: the acceptance pass. Nothing was pushed or published, and no money was spent.
+
+### 12. Acceptance pass over deliverables A to C, November 23, 2026
+
+- Tool: Kiro IDE agent. Model as reported by the session: Claude Opus 5.5.
+- Human did: asked for the clean-checkout, empty-cache, live-browser-import and accessibility checks after the integrity fixes.
+- Agent did (reproduced):
+  - **Clean clone.** Cloned the local repository at `08a5998` into `%TEMP%/rev-accept`, ran `npm ci --ignore-scripts`, and got 377/377 tests, typecheck 0 and a web build. Started the clone's server with no `data/`.
+  - **Driver.** Wrote `scripts/accept-web.mjs`. It drives headless Edge over the DevTools protocol with keyboard events only, and uses no new dependencies.
+  - **Live imports.** Submitted two live imports of `sass/node-sass-middleware` through the form (12 read-only GitHub requests in total). Ran two real demo verifications, the first from an empty cache.
+  - **Fix.** Found and fixed one 360 px overflow: the run-log citation on `/demo` now wraps (`27cdc80`).
+  - **Re-run.** Pulled `27cdc80` into the clone, rebuilt it, and re-ran the checks: 32/32.
+- Findings:
+  - The first live import ran out of the unauthenticated quota after 6 requests and stored 0 files. The UI reported this honestly: Partial `[rate_limited]`, every file listed as omitted, and "no findings". After the reset, the second import stored 6 files and published the same findings as the recorded capture.
+  - The source view has one Tab stop per line. At 360 px, a focused link in a horizontally scrolled table can be partly clipped. Both are recorded in STATUS as limitations and were not changed.
+- Mistakes found and fixed:
+  - The first `audit` treated the skip link as the first Tab stop after navigation. The app focuses the page heading instead, so the check now starts from the top of the document.
+  - One run checked a verification that had finished before the click, which caused 3 false failures. The script now waits for the new verification ID.
+  - A probe under mobile emulation reported a 980 px layout. The acceptance script's own measurements (360 px) were used instead.
+- Not done: MCP, deployment, submission. Nothing was pushed or published, and no money was spent. The scratch clone and screenshots are kept in `%TEMP%`, and nothing was deleted.

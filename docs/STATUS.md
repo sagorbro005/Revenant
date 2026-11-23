@@ -1,12 +1,12 @@
 # REVENANT status
 
-Last updated: November 23, 2026, after the verification-integrity fixes to deliverable C. Update this file at the end of every deliverable.
+Last updated: November 23, 2026, after the verification-integrity fixes and the acceptance pass over A to C. Update this file at the end of every deliverable.
 
 ## Resume in a fresh chat
 
 1. Read `.kiro/steering/*.md` (loaded automatically in Kiro), then this file, then `docs/roadmap.md` (section "Current plan").
 2. Done: milestone 1 (ingestion), milestone 1.5 (feasibility, final no-go for `sass/node-sass-middleware`), deliverable A (browser interface) with its review fixes, and deliverable B (findings and recovery steps; `.kiro/specs/findings/`).
-3. **Deliverable C is done:** the controlled repair demo on the labelled synthetic fixture `revival-sass-demo` (`.kiro/specs/controlled-repair/`). Next: the acceptance pass over A to C, then the remaining roadmap items (MCP, history analysis, deployment, submission preparation).
+3. **Deliverable C is done:** the controlled repair demo on the labelled synthetic fixture `revival-sass-demo` (`.kiro/specs/controlled-repair/`). Its verification-integrity review fixes and the acceptance pass over A to C are done (sections below). Next: an owner decision between the remaining roadmap items (MCP, history analysis, deployment, submission preparation).
 4. Blueprint: `REVENANT-Kiroween-2026-Plan.md`. Departures from it: `docs/roadmap.md`.
 
 ## Current status
@@ -38,7 +38,7 @@ npm run start                                                 # builds the UI, s
 | A file under **Stored source files** | Stored bytes with line numbers, "Verified" integrity, digests and a GitHub link at the pinned commit. Click a line number, shift-click another; the URL keeps the range. | Real stored bytes |
 | **Controlled repair demo** | Synthetic label, fixture files, gate findings, **Run verification** (about 10 to 20 seconds once the cache exists), before failure with its log and gate observation, patch preview with digest, after pass, theme selector with swatch, verdict, receipt download | Real container runs on a labelled SYNTHETIC fixture. Needs Docker Desktop running and the pinned image present. |
 
-Other commands: `npm test`, `npm run typecheck`, `node scripts/smoke-web.mjs` (real browser, needs Edge or Chrome and a built UI), `npm run revenant -- list | show <id> | import <url> | rate-limit`.
+Other commands: `npm test`, `npm run typecheck`, `node scripts/smoke-web.mjs` (real browser, needs Edge or Chrome and a built UI), `node scripts/accept-web.mjs [--skip-import] [--skip-demo]` (keyboard-only acceptance against a running server; without the skip flags it does a live import and real container runs), `npm run revenant -- list | show <id> | import <url> | rate-limit`.
 
 If another process is already importing the same repository, `import` waits up to 120 seconds without changing anything, then exits with code 3 and the owner's process ID.
 
@@ -71,8 +71,9 @@ Never run: the CI workflow on GitHub.
 - Authors are `null`. Decision records cannot support a maintainer rationale, and authorship is never inferred from the last commit that touched a file.
 - Collections are bounded (30 files, 100 KiB each) and marked `suitable_for_repair = 0`. They are never repair inputs.
 - Recovery treats an owner on another host as alive until it misses heartbeats for 60 seconds. On the same host, a dead process ID is recovered at once. If a process ID is reused by an unrelated process, recovery waits for the heartbeat timeout instead (the safe direction).
-- The import form has been tested against a mocked API and the importer separately. No live import has been submitted through the browser form.
-- A 360 px viewport is not verified. Headless Edge clamps its window to about 500 px, and the 500 px render is correct.
+- The source view has one Tab stop per line-number button (360 stops for `middleware.js`). Keyboard users can skip it with the skip link, but there is no shortcut past a long file.
+- At 360 px the step tables on `/demo` scroll horizontally inside their container. A focused log link at the right edge can be partly clipped (about 19 px) until the table is scrolled.
+- Accessibility was checked by script only: headings, accessible names, computed text contrast, Tab order and focus indicators. No screen reader was used, and no third-party audit tool was run.
 - The CI workflow `.github/workflows/ci.yml` has never run on GitHub. Its action versions are unverified.
 - The Devpost rules page returned HTTP 403 to the fetch tool on November 22. It must be read before submission.
 - Earlier Kiro CLI and Codex work is known from workspace records only (see `docs/build-log.md`).
@@ -98,6 +99,7 @@ The token is sent only to `api.github.com`. Tests show it is not written to the 
   | Docker image `node@sha256:9d2667…` (Node 24.22.3) | 1.65 GB | **required** by the deliverable C runner; keep |
   | `experiments/node-sass-middleware/work/` | 142 MB | evidence is committed in `runs/` |
   | `%TEMP%/revenant-probe` | 204 MB | scratch Node 24 zip and installs |
+  | `%TEMP%/rev-accept` and `%TEMP%/rev-accept-shots*` | 165 MB and 11 MB | acceptance-pass clone (with its own `data/`) and screenshots |
   | Other `%TEMP%` scratch files and screenshots | under 1 MB | |
 
 - **Kiro credits**: the blueprint gives December 2, 2026, 2:00 a.m. Dhaka time as the request deadline. Not checked on Devpost.
@@ -115,14 +117,28 @@ The token is sent only to `api.github.com`. Tests show it is not written to the 
 | Nov 23 | Deliverable B at `0108b53`: 268 tests and 17/17 smoke checks. A second review found two probes that produced unsupported findings and a mislabeled count. These are fixed in the gate in the commit after it. | `.kiro/specs/findings/tasks.md` |
 | Nov 23 | Gate review fixes at `8c2fa09`: 318 tests. | `docs/build-log.md` session 9 |
 | Nov 23 | Deliverable C at `e423bbe`: 347 tests, 20/20 smoke checks, 5 of 5 real demo verifications restored, 1 real negative control still_failing. A third review found that `verdictFor` and the artifact parser accepted inconsistent evidence (`Number('')` became exit code 0), and that receipts hashed log bytes that were deleted. Fixed in the commit after it. | `.kiro/specs/controlled-repair/tasks.md` |
-| Nov 23 | Verification-integrity fixes: 377 tests, 1 real restored run, 1 real negative control. | same, tasks 8 to 12 |
+| Nov 23 | Verification-integrity fixes at `08a5998`: 377 tests, 1 real restored run, 1 real negative control. | same, tasks 8 to 12 |
+| Nov 23 | Acceptance pass from a clean clone: 2 live imports through the form (the first was rate-limited and reported as partial), 2 demo runs (one from an empty cache), keyboard and 360 px checks, 32/32. One overflow was fixed in `27cdc80`. | this file, "Acceptance pass" |
+
+## Acceptance pass over A to C (November 23, 2026)
+
+How it was run:
+- **Clean checkout.** `git clone` of the local repository at `08a5998` into `%TEMP%/rev-accept`, then `npm ci --ignore-scripts` (Node 22.23.2, npm 12.0.1). That gave 377/377 tests, typecheck 0 and a web build. The server was started with `npm start` from the clone, with no `data/` directory.
+- **Browser checks.** `node scripts/accept-web.mjs` drives headless Edge over the DevTools protocol, **by keyboard only**. Results are below.
+
+| Check | Result |
+|---|---|
+| Live import through the form (`https://github.com/sass/node-sass-middleware`) | **First attempt, 19:11 UTC:** completed but partial. The unauthenticated quota ran out after 6 requests (`remaining 0`; the quota had already been used earlier in that hour, cause not determined). 0 of 6 files stored, and every file is listed as omitted with its reason. The page said "The gate published no findings" and showed the files coverage as Partial `[rate_limited]`. **Second attempt after the reset, 19:41 UTC:** `col_f0ddb5ed…` completed from live GitHub at `f6c19edc…`, 6 requests, 6 files. It showed STATED `module_import` and NO EVIDENCE `selection_rationale`, the same as the recorded capture. |
+| Citation by keyboard | Tab to `middleware.js line 3`, Enter, then the source view opens with line 3 selected and integrity Verified |
+| Demo from an empty cache | `ver_142c67c0…` restored in 31 s. The cache was acquired fresh (`run_ac9e7f8b…`, digest `ed446c8f…`), and `observed_failure` was STATED. |
+| Demo again, cache reused | `ver_fb370eaf…` restored in 26 s. All 7 retained logs re-hashed in the browser to their advertised SHA-256. The receipt is version 2 and its SHA-256 recomputes. |
+| Keyboard | The skip link is the first Tab stop and is visible on focus. Navigation focuses the page heading. Run verification, the theme radios (arrow keys change the swatch) and the receipt link are all reachable. On every page the Tab cycle returns to its start (no traps), and every focus stop has a visible indicator. |
+| Structure | On home, collection, source and demo: one h1 and no skipped heading levels. No unnamed button, link, input, image or heading in the accessibility tree. |
+| Contrast | No text element under WCAG AA (computed from styles; 33 to 727 elements per page) |
+| 360 px viewport | No horizontal page scroll on home, collection, source or demo after one fix. The run-log citation on `/demo` overflowed by 16 px and now wraps (`27cdc80`). |
+
+Final run: 32/32 checks, 0 focus issues (`--skip-import`, after both live imports). The run before it was 36/39. Its 3 failures came from the script, which read a verification finished before the click; the script now waits for the new verification ID.
 
 ## Next concrete task
 
-**Acceptance pass over deliverables A to C.**
-- Do a clean checkout with `npm ci --ignore-scripts`, then `npm run start`.
-- Import a public repository through the browser form, and open a finding's source lines.
-- Run the controlled demo from a fresh `data/` directory, so the cache is acquired again.
-- Check keyboard navigation and a narrow viewport.
-
-After that: the MCP server (milestone 6 in the roadmap), then deployment and submission preparation. Both need owner approval for any hosting cost or publishing.
+Ask the owner which comes next: the MCP server (milestone 6 in the roadmap), or deployment and submission preparation. Both need owner approval for any hosting cost or publishing. The Devpost rules must be read before submission.
