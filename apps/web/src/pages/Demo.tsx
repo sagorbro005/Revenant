@@ -86,7 +86,7 @@ export function Demo({ poll = 1000 }: { poll?: number }) {
   const running = verification?.state === 'running';
   const cite = (c: { path: string; startLine: number; endLine: number; sourceKind: string }) =>
     c.sourceKind === 'run_log' ? (
-      <span className="mono">{c.path} {lineLabel(c.startLine, c.endLine)} (run log)</span>
+      <span className="mono break">{c.path} {lineLabel(c.startLine, c.endLine)} (run log)</span>
     ) : (
       <button type="button" className="linkish mono" onClick={() => setOpen({ path: c.path, lines: [c.startLine, c.endLine] })}>
         {c.path} {lineLabel(c.startLine, c.endLine)}
