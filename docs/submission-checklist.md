@@ -1,0 +1,55 @@
+# Submission checklist (Kiroween 2026)
+
+Status as of November 23, 2026. Sources: the blueprint's submission table (`REVENANT-Kiroween-2026-Plan.md` section 1) and the current repository state. **The official rules have not been read**: https://kiroween.devpost.com/rules returned HTTP 403 to the fetch tool. Every item below must be re-checked against them. Nothing here claims eligibility or compliance.
+
+Dates are Dhaka time, from the blueprint and not re-checked on Devpost:
+- Kiro credit request deadline: **December 2, 2:00 a.m.**
+- Internal submission target: **December 4, 8:00 p.m.**
+- Submissions close: **December 5, 4:00 a.m.**
+
+## Owner decisions and actions
+
+| # | Item | State |
+|---|---|---|
+| O1 | Paste or otherwise provide the official rules text, so each item can be checked | open |
+| O2 | Eligibility. The local history starts at `835baa7` (November 22, 2026), after the window opened on October 30. Earlier Kiro CLI and Codex work is known only from workspace records (`docs/build-log.md` session 1). Confirm that no REVENANT work predates the window, or resolve it with the organizers in writing. | open |
+| O3 | Request Kiro credits before December 2, 2:00 a.m., if wanted | open |
+| O4 | Choose a license. MIT is suggested if the owner owns all the code. There is **no LICENSE file yet**. | open |
+| O5 | Approve creating the public GitHub repository and pushing | open |
+| O6 | Approve hosting spend (`docs/deployment-plan.md`, option A, about $56 through January) and the hostname | open |
+| O7 | Approve a read-only fine-grained GitHub token for the server | open |
+| O8 | Record and publish the demo video on public YouTube | open |
+| O9 | Submit on Devpost, and confirm the entry shows as submitted | open |
+
+## Deliverables
+
+| # | Requirement (blueprint) | State |
+|---|---|---|
+| D1 | Working HTTPS app with a one-click fixture | Works locally (`npm start`). **Not deployed.** Needs the hardening in `docs/deployment-plan.md` first. |
+| D2 | Public open-source repository with all source and setup instructions; `.kiro/` included in an anonymous clone | Local only. `.kiro/` is tracked (specs, steering, agent, prompt). `.kiro/settings/` is not tracked and holds machine-specific paths. To do: LICENSE (O4); scan for secrets (`GITHUB_TOKEN` patterns); confirm `data/` stays ignored; check the attribution of the recorded capture in `fixtures/node-sass-middleware`. |
+| D3 | Category Resurrection, with a description of the obsolete workflow, maintainer problem, execution scope and verified recovery | Not written. It must say plainly that the verified repair is a **synthetic fixture**, and that the real candidate `sass/node-sass-middleware` passed unmodified on Node 24 (`docs/demo-feasibility.md`). |
+| D4 | Demo video, about 2:45, public YouTube | Not made. Storyboard below. |
+| D5 | How Kiro was used (specs, steering, hooks, MCP, property-based tests), with real decisions and regressions | Material exists in `docs/build-log.md` and `.kiro/specs/`. Not yet true: **no Kiro hooks exist** and **no property-based tests exist**, so neither may be claimed until they do. MCP: no call from Kiro has been recorded yet (`.kiro/specs/mcp-server/tasks.md`, task 9). |
+| D6 | Judges' instructions: URL, what to click, what is synthetic, limits | Not written. Use the README and the STATUS "How to try it" table. |
+| D7 | Frozen release tag and judging deployment | Not done |
+| D8 | Devpost draft saved early | Not done |
+
+## Gaps against the blueprint's judging notes (optional, owner's choice)
+
+- "A hook running its test": no hook exists. A Kiro hook that runs `npm test --prefix packages/domain` after edits to `packages/domain` can be added locally, at no cost.
+- "Kiro calling the actual MCP server": pending the owner's config step, then a recorded call from Kiro.
+- Property-based tests (`fast-check`): none. They are only worth adding if there is time, for example over the gate's span checks.
+
+## Video storyboard (about 2:45; nothing recorded)
+
+1. 0:00. The problem: abandoned repositories, and why "it builds" claims need evidence.
+2. 0:20. Live import of a real repository. Collection page: pinned SHA, coverage, "Not known".
+3. 0:45. Findings: STATED import (click the source line), NO EVIDENCE for the rationale. Note what the gate refused to publish.
+4. 1:15. Controlled demo, labelled SYNTHETIC: Run verification. The before-run fails (`util.isString is not a function`), with the gate's observed failure citing the log and line 9.
+5. 1:45. The patch and its digest. The after-run passes on the same Node 24.22.3 image. Theme swatch. The verdict and the receipt, with the confirmed identities listed.
+6. 2:10. Kiro: a real MCP call (`get_revival_report`, then `verify_repair` showing its checks).
+7. 2:35. Limits: what is synthetic, what is not built.
+
+## Final-day order
+
+Rules check (O1), then the tag (D7), then the deployment acceptance run (D1), then the description and judges' notes (D3, D6), then the video (D4), then submit (O9) before December 4, 8:00 p.m. Dhaka time.

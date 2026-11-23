@@ -1,13 +1,17 @@
 # REVENANT status
 
-Last updated: November 23, 2026, after the verification-integrity fixes and the acceptance pass over A to C. Update this file at the end of every deliverable.
+Last updated: November 23, 2026, after the `verify_repair` reconciliation fix, the deployment plan and the submission checklist. Update this file at the end of every deliverable.
 
 ## Resume in a fresh chat
 
 1. Read `.kiro/steering/*.md` (loaded automatically in Kiro), then this file, then `docs/roadmap.md` (section "Current plan").
-2. Done: milestone 1 (ingestion), milestone 1.5 (feasibility, final no-go for `sass/node-sass-middleware`), deliverable A (browser interface) with its review fixes, and deliverable B (findings and recovery steps; `.kiro/specs/findings/`).
-3. **Deliverable C is done:** the controlled repair demo on the labelled synthetic fixture `revival-sass-demo` (`.kiro/specs/controlled-repair/`). Its verification-integrity review fixes and the acceptance pass over A to C are done (sections below). Next: an owner decision between the remaining roadmap items (MCP, history analysis, deployment, submission preparation).
-4. Blueprint: `REVENANT-Kiroween-2026-Plan.md`. Departures from it: `docs/roadmap.md`.
+2. Done:
+   - milestone 1 (ingestion) and milestone 1.5 (feasibility; final no-go for `sass/node-sass-middleware`);
+   - deliverable A (browser interface), B (findings and recovery steps) and C (controlled repair demo on the labelled synthetic fixture), with their review fixes;
+   - the acceptance pass over A to C.
+3. **Milestone 6, the MCP server, is built and tested locally** (`apps/mcp`, `.kiro/specs/mcp-server/`), including the `verify_repair` reconciliation fix. **No call from Kiro itself has been made yet.** The owner must add the Kiro MCP entry (Kiro blocks the agent from writing `.kiro/settings/`), then the agent records real Kiro calls. Calls from an external MCP client process do not count as a Kiro connection.
+4. Deployment and submission are **planned, not started**: `docs/deployment-plan.md` and `docs/submission-checklist.md`. Nothing has been published, deployed or paid for.
+5. Blueprint: `REVENANT-Kiroween-2026-Plan.md`. Departures from it: `docs/roadmap.md`.
 
 ## Current status
 
@@ -19,8 +23,9 @@ Last updated: November 23, 2026, after the verification-integrity fixes and the 
 | Findings and recovery steps | Work. Findings are published only by the evidence gate (STATED, INFERRED, NO EVIDENCE). Each citation opens its exact lines. Rejected candidates are listed separately. Steps are proposed and never executed. |
 | Controlled repair demo | Works. **Run verification** runs real offline containers on the pinned Node 24.22.3 image: the unmodified fixture fails its build (`util.isString is not a function`), the gate publishes the measured failure, the reviewed patch is applied to a clean copy, the same checks pass, and a receipt is produced. Labelled SYNTHETIC throughout. Run artifacts and check results are validated fail-closed. Each step's retained log bytes are kept and served at their advertised digest (capped logs are labelled). |
 | Isolated runner | Wired into the app for the demo fixture only (`apps/api/src/runner/`). It is a local controller on Docker Desktop, not a separate hosted worker. |
-| MCP server (`apps/mcp`) | Works locally over stdio against the running API. It has 7 read-only tools: report, evidence search, recovery plan, project list, and `verify_repair` (retrieves and re-checks; never runs anything). Drift and last-known-good answer `unavailable` / `unknown`. Real stdio calls were recorded. **Calls from Kiro itself are pending:** the Kiro config must be installed by the owner (see Next concrete task). |
-| CI/issue/PR history, drift, last known good, deployment, submission | Not started. Still on the roadmap. |
+| MCP server (`apps/mcp`) | Works locally over stdio against the running API. It has 7 read-only tools: report, evidence search, recovery plan, project list, and `verify_repair`. `verify_repair` retrieves a verification and re-checks it: receipt hash; records reconciled with the receipt; log digests and command headers; identity recomputed; verdict re-derived. It never runs anything. Drift and last-known-good answer `unavailable` / `unknown`. Calls from an external stdio MCP client were recorded. **No call from Kiro itself yet** (see Next concrete task). |
+| Deployment | Planned only (`docs/deployment-plan.md`). It needs hardening first: rate limits, a configurable public host, a server GitHub token, disk bounds, and rootless Docker checks. |
+| CI/issue/PR history, drift, last known good | Not started. The MCP tools report them as unavailable/unknown. |
 
 ## How to try it
 
@@ -147,8 +152,8 @@ Final run: 32/32 checks, 0 focus issues (`--skip-import`, after both live import
 ## Next concrete task
 
 **Connect the MCP server to Kiro and record a real Kiro call** (`.kiro/specs/mcp-server/tasks.md`, task 9).
-1. The owner copies `apps/mcp/kiro-mcp.json` to `.kiro/settings/mcp.json`, or adds the same entry in Kiro's MCP settings. A Kiro permission rule blocked the agent from writing that file.
+1. Print the entry with absolute paths: run `node scripts/kiro-mcp-config.mjs`. `--check` also starts the server from another directory and lists its tools. The owner pastes the output into `.kiro/settings/mcp.json` (workspace) or adds it in Kiro's MCP settings. A Kiro permission rule blocks the agent from writing Kiro's settings, and the agent must not work around it.
 2. Run `npm start`, then check the Kiro panel's MCP servers tab. Logs are in the Output tab under "Kiro - MCP Logs".
-3. In Kiro chat, call `get_revival_report`, `search_project_evidence`, `get_recovery_plan` and `verify_repair`, and record the results in `docs/build-log.md`.
+3. In Kiro chat, the agent calls `get_revival_report`, `search_project_evidence`, `get_recovery_plan` and `verify_repair` as Kiro tools, and records the actual results in `docs/build-log.md`.
 
-After that: deployment and submission preparation, which need owner approval for any hosting cost or publishing. The Devpost rules must be read before submission.
+After that, follow `docs/submission-checklist.md`. Owner decisions come first: the rules text, eligibility, the license, and approvals for the public repository, hosting and token. Then the deployment hardening in `docs/deployment-plan.md`, which is local work at no cost.

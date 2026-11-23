@@ -230,3 +230,14 @@ The work was imported unchanged into git as commit `835baa7`.
   - Ran all checks on Node 22.23.2 and 24.22.3.
   - Reproduced the review's edit on a scratch copy of the real verification, served by a second local API on port 4182. It now gives `integrity_failed`.
 - Observed: the background API (`npm start`) exited between turns without logging an error, and was restarted.
+
+### 16. Kiro MCP configuration, deployment plan and submission checklist, November 23, 2026
+
+- Tool: Kiro IDE agent. Model as reported by the session: Claude Opus 5.5.
+- Human did: asked for an absolute-path Kiro MCP configuration, without bypassing Kiro's permission restriction; asked for STATUS to be corrected, and for a deployment plan and submission checklist, with no publishing or costs.
+- Agent did:
+  - **Kiro config.** Tried once to write `.kiro/settings/mcp.json` with the file tool. It was denied by Kiro's permission rule ("kiro-scope"), as before. No other route was tried.
+  - **Config script.** Wrote `scripts/kiro-mcp-config.mjs`, which prints the entry with the absolute paths of `node.exe` and `apps/mcp/src/main.ts`. With `--check`, it started the server from `%TEMP%` and listed 7 tools. That check used an MCP SDK client process, not Kiro.
+  - **Prices and image.** Read the Lightsail price page: 2 GB for $12 a month, 4 GB for $24 a month. Checked that the runner image index includes `linux/amd64`.
+  - **Docs.** Wrote `docs/deployment-plan.md` and `docs/submission-checklist.md`, and updated the top of STATUS.
+- Not done: no call from Kiro itself yet; it waits for the owner's config step. Nothing was provisioned, published or paid for.
