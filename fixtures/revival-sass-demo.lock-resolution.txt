@@ -1,0 +1,6 @@
+npm=11.19.1
+node=v24.22.3
+registry=https://registry.npmjs.org/
+resolved_at_utc=2026-11-23T08:00:44Z
+lockfile_sha256=e73f1d82a144066beccf344c1a0c74e49a40964abe2460ffd3e5b75c98a32d1c
+run_id=run_03d5010a121b298c31acbfd5

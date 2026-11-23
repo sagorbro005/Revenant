@@ -377,14 +377,127 @@ describe('Source view', () => {
   });
 });
 
-describe('Controlled repair demo page', () => {
-  it('is labelled synthetic, says it is not a discovered failure, and is not yet available', async () => {
+describe('Controlled repair demo page (mocked API; SYNTHETIC data)', () => {
+  const H = (c: string) => c.repeat(64);
+  const run = (label: 'before' | 'after', ok: boolean) => ({
+    runId: 'run_' + (label === 'before' ? '1' : '2').repeat(24), label, status: ok ? 'passed' : 'check_failed', reason: ok ? 'all required checks passed' : 'build',
+    failedCheck: ok ? null : 'build', startedAt: '2026-11-23T08:10:00.000Z', finishedAt: '2026-11-23T08:10:03.000Z',
+    steps: ok
+      ? [{ name: 'patch', exitCode: 0, seconds: 0.03, logSha256: H('a'), logTail: '' }, { name: 'install', exitCode: 0, seconds: 1.1, logSha256: H('b'), logTail: '' }, { name: 'build', exitCode: 0, seconds: 0.8, logSha256: H('c'), logTail: '' }, { name: 'test', exitCode: 0, seconds: 1, logSha256: H('d'), logTail: '' }, { name: 'oracle', exitCode: 0, seconds: 0.1, logSha256: H('e'), logTail: '' }]
+      : [{ name: 'install', exitCode: 0, seconds: 2, logSha256: H('b'), logTail: '' }, { name: 'build', exitCode: 1, seconds: 1.2, logSha256: H('f'), logTail: 'TypeError: util.isString is not a function\n    at buildTheme (/home/node/app/scripts/build-theme.js:9:13)' }],
+    environment: { node: 'v24.22.3', net: 'lo ', uid: '1000' }, inputTreeDigest: H('1'), patchSha256: ok ? H('9') : 'none', testsUnchanged: ok ? true : null,
+    oracle: ok ? { ok: true, distinct: true, themes: { ember: { missing: [], normalized: '.swatch{background-color:#c2410c;color:#fff7ed;padding:24px}' }, moss: { missing: [], normalized: '.swatch{background-color:#4d7c0f;color:#f7fee7;padding:24px}' } } } : null,
+    css: ok ? { ember: '.swatch {\n  background-color: #c2410c;\n}\n', moss: '.swatch {\n  background-color: #4d7c0f;\n}\n' } : {},
+  });
+  const cit = (kind: string, path: string, line: number, end = line) => ({ evidenceId: 'ev_' + kind.slice(0, 3) + 'x'.repeat(10), recordId: 'rec_' + '7'.repeat(24), repositoryId: 'synthetic:revival-sass-demo', snapshotSha: 'f'.repeat(40), sourceKind: kind, path, startLine: line, endLine: end, contentDigest: H('3'), excerpt: path === 'scripts/build-theme.js' ? '  if (!util.isString(name)) {' : 'x', url: null });
+  const observed = { status: 'STATED', kind: 'observed_failure', origin: 'measured_run', text: 'Measured run run_111: the "build" step exited with code 1. Its log reports TypeError: util.isString is not a function, with the first stack frame at scripts/build-theme.js line 9. This is what the run reported, not a diagnosis of its cause.', citations: [cit('run_log', 'runs/run_1/build.log', 14, 15), cit('source_file', 'scripts/build-theme.js', 9)] };
+  const verification = (state: 'running' | 'done', over: Record<string, unknown> = {}) => ({
+    id: 'ver_' + '5'.repeat(24), synthetic: true, state, phase: state === 'running' ? 'before' : 'done', startedAt: '2026-11-23T08:09:59.000Z', finishedAt: state === 'done' ? '2026-11-23T08:10:07.000Z' : null,
+    error: null, cache: { digest: H('4'), reused: true, runId: null }, before: state === 'done' ? run('before', false) : null, after: state === 'done' ? run('after', true) : null,
+    observedFailure: state === 'done' ? observed : null, verdict: state === 'done' ? { verdict: 'restored', explanation: 'The unmodified run failed the "build" check, and the patched run passed install, build, test, oracle on the same image, inputs and commands.' } : null,
+    receipt: state === 'done' ? { kind: 'revenant-verification-receipt', synthetic: true } : null, receiptSha256: state === 'done' ? H('6') : null, ...over,
+  });
+  const info = (over: Record<string, unknown> = {}) => ({
+    label: 'SYNTHETIC FIXTURE: revival-sass-demo was written for this demo and is broken on purpose. It is not a real-world project, and REVENANT did not discover this failure.',
+    synthetic: true,
+    fixture: { name: 'revival-sass-demo', treeDigest: H('8'), snapshotSha: '8'.repeat(40), files: [{ path: 'scripts/build-theme.js', kind: 'source_file', recordId: 'rec_' + '7'.repeat(24), sizeBytes: 900, contentDigest: H('3') }, { path: 'README.md', kind: 'documentation', recordId: 'rec_' + '6'.repeat(24), sizeBytes: 300, contentDigest: H('2') }] },
+    image: 'node:24.22.3-bookworm@sha256:' + H('9'),
+    patch: { text: 'diff --git a/scripts/build-theme.js b/scripts/build-theme.js\n-  if (!util.isString(name)) {\n+  if (typeof name !== \'string\') {\n', sha256: H('9') },
+    docker: { available: true, detail: 'Docker 29.9.2' },
+    findings: { analyzerVersion: 'analysis/1', subjects: ['sass'], notes: [], suppressed: [], unlistedRejectionCount: 0, skippedCandidateCount: 0, steps: [],
+      findings: [{ status: 'INFERRED', kind: 'runtime_mismatch', relation: 'documented_runtime_differs', text: 'Inference: the documentation declares Node 20 (README.md line 7) and the CI configuration declares Node 24.', uncertainty: { establishes: 'e', doesNotEstablish: 'It does not establish that any build failed.', weakenedBy: ['w'] }, citations: [cit('documentation', 'README.md', 7), cit('ci_config', '.github/workflows/ci.yml', 11)] }] },
+    current: null, latest: null, ...over,
+  });
+
+  function mockDemo(opts: { info?: ReturnType<typeof info>; pollsUntilDone?: number; failInfo?: boolean } = {}) {
+    let polls = 0;
+    const state = { posted: 0 };
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      calls.push({ url, method: init?.method ?? 'GET' });
+      const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
+      if (url === '/api/demo') return opts.failInfo ? json(500, { error: { code: 'internal_error', message: 'Internal error.' } }) : json(200, opts.info ?? info());
+      if (url === '/api/demo/verifications' && init?.method === 'POST') { state.posted += 1; return json(202, { verificationId: 'ver_' + '5'.repeat(24), shared: false }); }
+      if (url.startsWith('/api/demo/verifications/')) { polls += 1; return json(200, polls > (opts.pollsUntilDone ?? 1) ? verification('done') : verification('running')); }
+      if (url.startsWith('/api/demo/files?path=')) return json(200, { path: 'scripts/build-theme.js', content: Array.from({ length: 12 }, (_, i) => (i === 8 ? '  if (!util.isString(name)) {' : 'line ' + (i + 1))).join('\n') + '\n', contentDigest: H('3'), synthetic: true });
+      return json(404, { error: { code: 'not_found', message: 'No such route.' } });
+    });
+    return state;
+  }
+
+  it('shows the synthetic label, the gate findings and the patch with its digest before anything runs', async () => {
+    mockDemo();
     at('/demo');
-    expect(await screen.findByRole('heading', { level: 1, name: 'Controlled repair demo' })).toBeTruthy();
+    expect(await screen.findByText(/did not discover this failure/)).toBeTruthy();
     expect(screen.getByText('SYNTHETIC FIXTURE')).toBeTruthy();
-    expect(screen.getByText(/not/, { selector: 'strong' })).toBeTruthy();
-    expect(screen.getByRole('heading', { name: 'Status: not yet available' })).toBeTruthy();
-    expect(calls).toHaveLength(0);
+    expect(screen.getByText('INFERRED')).toBeTruthy();
+    expect(screen.getByLabelText('Patch').textContent).toMatch(/\+  if \(typeof name !== 'string'\) \{/);
+    expect(screen.getByText(H('9'))).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: /Verdict/ })).toBeNull();
+    expect(calls.filter((c) => c.method === 'POST')).toHaveLength(0);
+  });
+
+  it('Run verification shows progress, the real before failure with its gate observation, the after pass, the verdict and a receipt link', async () => {
+    const state = mockDemo({ pollsUntilDone: 2 });
+    at('/demo');
+    fireEvent.click(await screen.findByRole('button', { name: 'Run verification' }));
+    expect(await screen.findByText(/Running the required checks on the unmodified fixture/)).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Verdict: RESTORED' }, { timeout: 4000 })).toBeTruthy();
+    expect(state.posted).toBe(1);
+    expect(screen.getByText('FAILED: build')).toBeTruthy();
+    expect(screen.getByText(/the "build" step exited with code 1/)).toBeTruthy();
+    expect(screen.getByText('ALL CHECKS PASSED')).toBeTruthy();
+    expect(screen.getByText(/Test files unchanged by the patch/)).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Download the verification receipt' }).getAttribute('href')).toBe('/api/demo/verifications/ver_' + '5'.repeat(24) + '/receipt');
+    expect(screen.getByText(/says nothing about any real repository/)).toBeTruthy();
+  }, 10000);
+
+  it('the theme selector changes the visible CSS and swatch, using only oracle-confirmed colours', async () => {
+    mockDemo({ info: info({ latest: verification('done') }) });
+    at('/demo');
+    expect(await screen.findByRole('img', { name: 'Swatch for ember: #c2410c' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('radio', { name: 'moss' }));
+    expect(await screen.findByRole('img', { name: 'Swatch for moss: #4d7c0f' })).toBeTruthy();
+    expect(screen.getByLabelText('moss.css').textContent).toMatch(/#4d7c0f/);
+  });
+
+  it('does not show a swatch when the CSS check did not confirm the theme', async () => {
+    const v = verification('done');
+    const after = { ...v.after!, oracle: { ok: false, themes: { ember: { missing: ['x'], normalized: '.swatch{background-color:#c2410c}' }, moss: { missing: [], normalized: '' } } } };
+    mockDemo({ info: info({ latest: { ...v, after } }) });
+    at('/demo');
+    expect(await screen.findByText(/did not confirm this theme/)).toBeTruthy();
+    expect(screen.queryByRole('img')).toBeNull();
+  });
+
+  it('a citation opens the fixture file at the cited line', async () => {
+    mockDemo({ info: info({ latest: verification('done') }) });
+    at('/demo');
+    const buttons = await screen.findAllByRole('button', { name: 'scripts/build-theme.js line 9' });
+    fireEvent.click(buttons[0]!);
+    const region = await screen.findByRole('region', { name: 'Fixture file scripts/build-theme.js' });
+    expect(await within(region).findByText(/if \(!util\.isString\(name\)\) \{/)).toBeTruthy();
+    expect(document.querySelector('#D9')?.className).toBe('selected');
+  });
+
+  it('a non-restored verdict is labelled as such', async () => {
+    mockDemo({ info: info({ latest: verification('done', { verdict: { verdict: 'not_reproduced', explanation: 'The unmodified fixture passed every required check.' } }) }) });
+    at('/demo');
+    expect(await screen.findByRole('heading', { name: 'Verdict: NOT REPRODUCED' })).toBeTruthy();
+    expect(screen.queryByText(/RESTORED/)).toBeNull();
+  });
+
+  it('without Docker the run button is disabled and the reason is shown', async () => {
+    mockDemo({ info: info({ docker: { available: false, detail: 'The Docker engine is not reachable. Start Docker Desktop and try again.' } }) });
+    at('/demo');
+    expect(await screen.findByText(/Runner unavailable: The Docker engine is not reachable/)).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Run verification' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('a failed demo request shows an error with retry', async () => {
+    mockDemo({ failInfo: true });
+    at('/demo');
+    expect(await screen.findByText(/The demo could not be loaded \(internal_error\)/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
   });
 });
 

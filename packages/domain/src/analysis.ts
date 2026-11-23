@@ -10,7 +10,8 @@ export const ANALYZER_VERSION = 'analysis/1';
 
 export interface AnalysisInput {
   readonly repositoryId: string;
-  readonly repositoryFullName: string;
+  /** null for a subject without a public GitHub copy; citations then carry no URL. */
+  readonly repositoryFullName: string | null;
   readonly snapshotSha: string;
   /** Gate-eligible stored records of one collection (source_file, decision_record, documentation, ci_config). */
   readonly records: readonly SourceRecord[];

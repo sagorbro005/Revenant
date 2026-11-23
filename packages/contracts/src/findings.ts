@@ -2,8 +2,8 @@
 import { z } from 'zod';
 
 const Sha = z.string().regex(/^[0-9a-f]{40}$/);
-const SourceKind = z.enum(['source_file', 'decision_record', 'documentation', 'ci_config']);
-const ClaimKind = z.enum(['module_import', 'selection_rationale', 'runtime_mismatch']);
+const SourceKind = z.enum(['source_file', 'decision_record', 'documentation', 'ci_config', 'run_log']);
+const ClaimKind = z.enum(['module_import', 'selection_rationale', 'runtime_mismatch', 'observed_failure']);
 
 export const CitationSchema = z.object({
   evidenceId: z.string().regex(/^ev_[a-z0-9_]{1,64}$/),
@@ -16,11 +16,11 @@ export const CitationSchema = z.object({
   endLine: z.number().int().positive(),
   contentDigest: z.string().regex(/^[0-9a-f]{64}$/),
   excerpt: z.string(),
-  url: z.string().url(),
+  url: z.string().url().nullable(),
 });
 
 export const FindingSchema = z.discriminatedUnion('status', [
-  z.object({ status: z.literal('STATED'), kind: ClaimKind, origin: z.enum(['repository_record', 'maintainer_statement']), text: z.string(), citations: z.array(CitationSchema).min(1) }),
+  z.object({ status: z.literal('STATED'), kind: ClaimKind, origin: z.enum(['repository_record', 'maintainer_statement', 'measured_run']), text: z.string(), citations: z.array(CitationSchema).min(1) }),
   z.object({
     status: z.literal('INFERRED'),
     kind: ClaimKind,

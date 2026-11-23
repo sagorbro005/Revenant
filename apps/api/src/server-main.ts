@@ -5,6 +5,8 @@ import { openDatabase } from './db/open.ts';
 import { FetchTransport } from './github/transport.ts';
 import { createApp } from './http/server.ts';
 import { ImportService } from './ingest/service.ts';
+import { DemoService } from './runner/demo.ts';
+import { dirname, join, resolve } from 'node:path';
 
 const env = loadEnv();
 const db = openDatabase(env.dbPath);
@@ -19,7 +21,9 @@ if (recovery.interrupted.length > 0 || recovery.active.length > 0) {
   process.stderr.write(`${JSON.stringify({ event: 'recovery', interrupted: recovery.interrupted.length, leftRunning: recovery.active.length })}\n`);
 }
 
-const app = createApp({ db, service, logStream: { write: (line) => process.stderr.write(line) } });
+// Runner state lives next to the database (git-ignored). Verifications run real containers only when requested.
+const demo = new DemoService({ dataDir: join(dirname(resolve(env.dbPath)), 'runner') });
+const app = createApp({ db, service, demo, logStream: { write: (line) => process.stderr.write(line) } });
 await app.listen({ host: '127.0.0.1', port: env.port });
 process.stderr.write(`REVENANT API listening on http://127.0.0.1:${env.port} (token ${env.githubToken === undefined ? 'not set: 60 requests per hour' : 'set'})\n`);
 

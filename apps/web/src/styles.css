@@ -96,3 +96,21 @@ thead th { color: var(--muted); font-size: 0.8rem; text-transform: uppercase; le
 .avail-na { color: var(--muted); }
 details summary { cursor: pointer; font-weight: 600; }
 @media (max-width: 480px) { .limits { grid-template-columns: 1fr; } }
+
+/* Controlled repair demo */
+.synthetic-note { border-color: var(--warn); color: var(--text); }
+.linkish { background: none; border: 0; padding: 0; color: var(--accent); text-decoration: underline; cursor: pointer; font-weight: 400; }
+.file-list { columns: 2 16rem; padding-left: 1.1rem; }
+.diff { padding: 0.75rem; background: #0d0d0d; border: 1px solid var(--line); border-radius: 6px; overflow-x: auto; font: 0.85rem/1.5 ui-monospace, Consolas, monospace; white-space: pre; }
+.diff .add { color: var(--ok); }
+.diff .del { color: var(--bad); }
+.run-pass { color: var(--ok); }
+.run-fail { color: var(--bad); }
+.verdict { border-width: 2px; }
+.verdict-restored { border-color: var(--ok); }
+.verdict-still_failing, .verdict-setup_failure, .verdict-integrity_violation { border-color: var(--bad); }
+.verdict-not_reproduced { border-color: var(--warn); }
+fieldset { border: 1px solid var(--line); border-radius: 6px; padding: 0.5rem 0.75rem; }
+.radio { display: inline-flex; gap: 0.35rem; align-items: center; font-weight: 400; margin: 0 1rem 0 0; }
+.swatch-preview { margin: 0.75rem 0; padding: 2rem 1rem; border-radius: 8px; border: 1px solid var(--line); }
+.swatch-preview span { background: rgba(0, 0, 0, 0.55); color: #fff; padding: 0.2rem 0.5rem; border-radius: 4px; font: 0.9rem ui-monospace, Consolas, monospace; }

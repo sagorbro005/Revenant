@@ -130,3 +130,21 @@ The work was imported unchanged into git as commit `835baa7`.
   - The first ES-module pattern matched the identifier `imports` in the real `middleware.js` (line 181) and rejected its valid import. Found with a probe against the recorded capture, then fixed with a word boundary.
   - One new test cited a prose line that really was outside a comment; the test was corrected.
 - Not done: deliverable C.
+
+### 10. Deliverable C: controlled repair demo, November 23, 2026
+
+- Tool: Kiro IDE agent. Model as reported by the session: Claude Opus 5.5.
+- Human did: approved continuing to deliverable C with the synthetic fixture, with no broad redesign.
+- Agent did (reproduced):
+  - **Break confirmed first.** Checked the planned break in both pinned images before writing the fixture: `util.isString` is a function on Node 20.20.2 and undefined on 24.22.3.
+  - **Fixture and patch.** Wrote the labelled synthetic fixture. Resolved its lockfile in an acquisition container with scripts disabled. Generated the minimal patch with `git diff`.
+  - **Runner and gate.** Built the runner controller, harness and oracle. Added `observed_failure` and `verdictFor` to the shared gate.
+  - **Demo.** Built the demo service, API and UI. Added 3 isolation, 11 domain, 8 API and 8 UI tests, plus 4 smoke checks.
+  - **Real runs.** Ran 5 real verifications (5 restored), one of them through the HTTP server and rendered in headless Edge, and 1 real negative control (still_failing).
+  - **Full suite.** Ran it on Node 22.23.2 and 24.22.3.
+- Docker Desktop had stopped between sessions. I relaunched it as the user, with no extra privileges.
+- Mistakes found and fixed:
+  - `docker image inspect` does not accept tag@digest references; the check now uses repository@digest.
+  - A single-flight API test raced the fake runner, so the test now holds it.
+  - A heredoc meant for a script file was consumed by a stray `python -` command, and that run timed out. I identified the leftover process by its start time and command line, ended it, and rewrote the negative control as `scripts/verify-demo-negative.ts`.
+- Not done: the acceptance pass, MCP, deployment. Nothing was pushed or published, and no money was spent.

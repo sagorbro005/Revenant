@@ -1,0 +1,68 @@
+// Response schemas for the controlled repair demo (SYNTHETIC fixture).
+import { z } from 'zod';
+import { FindingSchema, FindingsResponseSchema } from './findings.ts';
+
+const Hex64 = z.string().regex(/^[0-9a-f]{64}$/);
+
+export const RunViewSchema = z.object({
+  runId: z.string().regex(/^run_[0-9a-f]{24}$/),
+  label: z.enum(['before', 'after']),
+  status: z.enum(['passed', 'check_failed', 'setup_failure', 'test_integrity_violation', 'infra_network', 'completed']),
+  reason: z.string(),
+  failedCheck: z.string().nullable(),
+  startedAt: z.string(),
+  finishedAt: z.string(),
+  steps: z.array(z.object({ name: z.string(), exitCode: z.number().int(), seconds: z.number(), logSha256: z.string(), logTail: z.string() })),
+  environment: z.record(z.string(), z.string()),
+  inputTreeDigest: z.string().nullable(),
+  patchSha256: z.string().nullable(),
+  testsUnchanged: z.boolean().nullable(),
+  oracle: z.unknown(),
+  css: z.record(z.string(), z.string()),
+});
+
+export const VerdictSchema = z.object({
+  verdict: z.enum(['restored', 'not_reproduced', 'still_failing', 'setup_failure', 'integrity_violation']),
+  explanation: z.string(),
+});
+
+export const VerificationSchema = z.object({
+  id: z.string().regex(/^ver_[0-9a-f]{24}$/),
+  synthetic: z.literal(true),
+  state: z.enum(['running', 'done']),
+  phase: z.enum(['provisioning', 'before', 'after', 'done']),
+  startedAt: z.string(),
+  finishedAt: z.string().nullable(),
+  error: z.string().nullable(),
+  cache: z.object({ digest: Hex64, reused: z.boolean(), runId: z.string().nullable() }).nullable(),
+  before: RunViewSchema.nullable(),
+  after: RunViewSchema.nullable(),
+  observedFailure: z.union([FindingSchema, z.object({ status: z.literal('REJECTED'), kind: z.string().nullable(), errors: z.array(z.object({ code: z.string(), detail: z.string() }).passthrough()) })]).nullable(),
+  verdict: VerdictSchema.nullable(),
+  receipt: z.record(z.string(), z.unknown()).nullable(),
+  receiptSha256: Hex64.nullable(),
+});
+
+export const DemoInfoSchema = z.object({
+  label: z.string(),
+  synthetic: z.literal(true),
+  fixture: z.object({
+    name: z.literal('revival-sass-demo'),
+    treeDigest: Hex64,
+    snapshotSha: z.string().regex(/^[0-9a-f]{40}$/),
+    files: z.array(z.object({ path: z.string(), kind: z.string(), recordId: z.string(), sizeBytes: z.number().int(), contentDigest: Hex64 })),
+  }),
+  image: z.string(),
+  patch: z.object({ text: z.string(), sha256: Hex64 }),
+  docker: z.object({ available: z.boolean(), detail: z.string() }),
+  findings: FindingsResponseSchema.omit({ collectionId: true, snapshotSha: true, coverage: true }),
+  current: VerificationSchema.nullable(),
+  latest: VerificationSchema.nullable(),
+});
+
+export const DemoFileSchema = z.object({ path: z.string(), content: z.string(), contentDigest: Hex64, synthetic: z.literal(true) });
+export const VerificationStartedSchema = z.object({ verificationId: z.string(), shared: z.boolean() });
+
+export type DemoInfo = z.infer<typeof DemoInfoSchema>;
+export type Verification = z.infer<typeof VerificationSchema>;
+export type RunView = z.infer<typeof RunViewSchema>;

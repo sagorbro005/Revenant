@@ -1,0 +1,327 @@
+// Controlled repair demo for the SYNTHETIC fixture revival-sass-demo.
+// Every result comes from a real container run. Claims come only from the evidence gate.
+import { analyzeCollection, computeContentDigest, observeFailure, runLogRecord, verdictFor } from '@revenant/domain';
+import type { Analysis, ClaimResult, RunSummary, SourceRecord, Verdict } from '@revenant/domain';
+import { randomBytes } from 'node:crypto';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { FIXTURE_DIR, HARNESS_DIR, PATCH_FILE, RUNNER_IMAGE, dockerStatus, runContainer, sha256, treeDigest } from './runner.ts';
+import type { ContainerRun } from './runner.ts';
+
+export const DEMO_REPOSITORY_ID = 'synthetic:revival-sass-demo';
+export const DEMO_LABEL = 'SYNTHETIC FIXTURE: revival-sass-demo was written for this demo and is broken on purpose. It is not a real-world project, and REVENANT did not discover this failure.';
+const APP_ROOT = '/home/node/app';
+
+export interface FixtureFile {
+  readonly path: string;
+  readonly kind: 'source_file' | 'documentation' | 'ci_config' | 'manifest' | 'lockfile' | 'license' | 'other';
+  readonly recordId: string;
+  readonly sizeBytes: number;
+  readonly contentDigest: string;
+}
+
+export interface RunView {
+  readonly runId: string;
+  readonly label: 'before' | 'after';
+  readonly status: ContainerRun['status'];
+  readonly reason: string;
+  readonly failedCheck: string | null;
+  readonly startedAt: string;
+  readonly finishedAt: string;
+  readonly steps: ReadonlyArray<{ name: string; exitCode: number; seconds: number; logSha256: string; logTail: string }>;
+  readonly environment: Readonly<Record<string, string>>;
+  readonly inputTreeDigest: string | null;
+  readonly patchSha256: string | null;
+  readonly testsUnchanged: boolean | null;
+  readonly oracle: unknown;
+  readonly css: Readonly<Record<string, string>>;
+}
+
+export interface Verification {
+  readonly id: string;
+  readonly synthetic: true;
+  state: 'running' | 'done';
+  phase: 'provisioning' | 'before' | 'after' | 'done';
+  readonly startedAt: string;
+  finishedAt: string | null;
+  error: string | null;
+  cache: { digest: string; reused: boolean; runId: string | null } | null;
+  before: RunView | null;
+  after: RunView | null;
+  observedFailure: ClaimResult | null;
+  verdict: Verdict | null;
+  receipt: Record<string, unknown> | null;
+  receiptSha256: string | null;
+}
+
+type Runner = typeof runContainer;
+
+export interface DemoServiceOptions {
+  readonly dataDir: string;
+  /** Replaceable in tests. Must run real containers in production. */
+  readonly runner?: Runner;
+  readonly docker?: () => { available: boolean; detail: string };
+  readonly fixtureDir?: string;
+  readonly patchFile?: string;
+}
+
+const KIND = (path: string): FixtureFile['kind'] => {
+  if (path === 'package.json') return 'manifest';
+  if (path === 'package-lock.json') return 'lockfile';
+  if (path === 'LICENSE') return 'license';
+  if (/^README(\.md)?$/i.test(path)) return 'documentation';
+  if (/^\.github\/workflows\/[^/]+\.ya?ml$/.test(path)) return 'ci_config';
+  if (/\.(?:c?js|mjs|ts)$/.test(path)) return 'source_file';
+  return 'other';
+};
+
+function listFiles(dir: string): string[] {
+  const out: string[] = [];
+  const walk = (d: string): void => {
+    for (const name of readdirSync(d).sort()) {
+      const full = join(d, name);
+      if (statSync(full).isDirectory()) {
+        if (!(d === dir && (name === 'node_modules' || name === 'dist'))) walk(full);
+      } else out.push(relative(dir, full).split('\\').join('/'));
+    }
+  };
+  walk(dir);
+  return out;
+}
+
+const parseEnv = (text: string): Record<string, string> =>
+  Object.fromEntries(text.split('\n').filter((l) => l.includes('=')).map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]));
+const readIf = (p: string): string | null => (existsSync(p) ? readFileSync(p, 'utf8').trim() : null);
+const tail = (s: string, lines = 40): string => s.split('\n').slice(-lines).join('\n');
+
+export class DemoService {
+  readonly #o: DemoServiceOptions;
+  readonly #fixture: string;
+  readonly #patch: string;
+  readonly #runner: Runner;
+  #current: Verification | null = null;
+  #latest: Verification | null = null;
+
+  constructor(options: DemoServiceOptions) {
+    this.#o = options;
+    this.#fixture = options.fixtureDir ?? FIXTURE_DIR;
+    this.#patch = options.patchFile ?? PATCH_FILE;
+    this.#runner = options.runner ?? runContainer;
+    mkdirSync(join(options.dataDir, 'verifications'), { recursive: true });
+    const stored = readdirSync(join(options.dataDir, 'verifications')).filter((f) => f.endsWith('.json')).sort();
+    for (const f of stored) {
+      try {
+        const v = JSON.parse(readFileSync(join(options.dataDir, 'verifications', f), 'utf8')) as Verification;
+        if (v.state === 'done' && (this.#latest === null || v.startedAt > this.#latest.startedAt)) this.#latest = v;
+      } catch {
+        // ignore unreadable files
+      }
+    }
+  }
+
+  /** Fixture snapshot identity: the tree digest, shortened to the 40 hex characters the gate expects for a snapshot. */
+  snapshot(): { treeDigest: string; snapshotSha: string } {
+    const d = treeDigest(this.#fixture);
+    return { treeDigest: d, snapshotSha: d.slice(0, 40) };
+  }
+
+  records(snapshotSha: string): { gate: SourceRecord[]; manifest: string | null; files: FixtureFile[] } {
+    const gate: SourceRecord[] = [];
+    const files: FixtureFile[] = [];
+    let manifest: string | null = null;
+    for (const path of listFiles(this.#fixture)) {
+      const content = readFileSync(join(this.#fixture, path), 'utf8');
+      const kind = KIND(path);
+      const recordId = `rec_${sha256(`${DEMO_REPOSITORY_ID}\n${snapshotSha}\n${path}`).slice(0, 24)}`;
+      const contentDigest = computeContentDigest(content);
+      files.push({ path, kind, recordId, sizeBytes: Buffer.byteLength(content), contentDigest });
+      if (kind === 'manifest') manifest = content;
+      if (kind === 'source_file' || kind === 'documentation' || kind === 'ci_config') {
+        gate.push({ id: recordId, repositoryId: DEMO_REPOSITORY_ID, snapshotSha, kind, path, author: null, content, contentDigest });
+      }
+    }
+    return { gate, manifest, files };
+  }
+
+  file(path: string): { path: string; content: string; contentDigest: string } | null {
+    const allowed = listFiles(this.#fixture);
+    if (!allowed.includes(path)) return null;
+    const content = readFileSync(join(this.#fixture, path), 'utf8');
+    return { path, content, contentDigest: computeContentDigest(content) };
+  }
+
+  info() {
+    const { treeDigest: digest, snapshotSha } = this.snapshot();
+    const { gate, manifest, files } = this.records(snapshotSha);
+    const analysis: Analysis = analyzeCollection({
+      repositoryId: DEMO_REPOSITORY_ID,
+      repositoryFullName: null,
+      snapshotSha,
+      records: gate,
+      manifestText: manifest,
+      coverage: { partial: false, description: 'Every file of the synthetic fixture was read.' },
+      notCollected: [],
+    });
+    const patch = readFileSync(this.#patch, 'utf8');
+    return {
+      label: DEMO_LABEL,
+      synthetic: true as const,
+      fixture: { name: 'revival-sass-demo', treeDigest: digest, snapshotSha, files },
+      image: RUNNER_IMAGE,
+      patch: { text: patch, sha256: sha256(readFileSync(this.#patch)) },
+      docker: (this.#o.docker ?? dockerStatus)(),
+      findings: analysis,
+      current: this.#current,
+      latest: this.#latest,
+    };
+  }
+
+  get(id: string): Verification | null {
+    if (this.#current?.id === id) return this.#current;
+    if (this.#latest?.id === id) return this.#latest;
+    const p = join(this.#o.dataDir, 'verifications', `${id}.json`);
+    return existsSync(p) ? (JSON.parse(readFileSync(p, 'utf8')) as Verification) : null;
+  }
+
+  /** Starts a verification, or returns the one already running (single-flight). */
+  start(): { id: string; shared: boolean; unavailable?: string } {
+    if (this.#current !== null && this.#current.state === 'running') return { id: this.#current.id, shared: true };
+    const docker = (this.#o.docker ?? dockerStatus)();
+    if (!docker.available) return { id: '', shared: false, unavailable: docker.detail };
+    const v: Verification = {
+      id: `ver_${randomBytes(12).toString('hex')}`, synthetic: true, state: 'running', phase: 'provisioning', startedAt: new Date().toISOString(), finishedAt: null,
+      error: null, cache: null, before: null, after: null, observedFailure: null, verdict: null, receipt: null, receiptSha256: null,
+    };
+    this.#current = v;
+    void this.#run(v).catch((e: unknown) => {
+      v.error = e instanceof Error ? e.message.slice(0, 300) : 'Unexpected error';
+      v.verdict = { verdict: 'setup_failure', explanation: `The verification could not run: ${v.error}` };
+    }).finally(() => {
+      v.state = 'done';
+      v.phase = 'done';
+      v.finishedAt = new Date().toISOString();
+      this.#persist(v);
+      this.#latest = v;
+    });
+    return { id: v.id, shared: false };
+  }
+
+  /** Waits for the current verification (tests and scripts). */
+  async idle(): Promise<void> {
+    while (this.#current !== null && this.#current.state === 'running') await new Promise((r) => setTimeout(r, 50));
+  }
+
+  #persist(v: Verification): void {
+    writeFileSync(join(this.#o.dataDir, 'verifications', `${v.id}.json`), JSON.stringify(v, null, 2) + '\n');
+  }
+
+  async #cache(work: string): Promise<{ dir: string; digest: string; reused: boolean; runId: string | null }> {
+    const lock = sha256(readFileSync(join(this.#fixture, 'package-lock.json')));
+    const dir = join(this.#o.dataDir, 'cache', lock.slice(0, 24));
+    const digestFile = join(dir, 'digest.txt');
+    if (existsSync(digestFile) && existsSync(join(dir, 'npm-cache'))) {
+      const recorded = readFileSync(digestFile, 'utf8').trim();
+      if (treeDigest(join(dir, 'npm-cache')) === recorded) return { dir: join(dir, 'npm-cache'), digest: recorded, reused: true, runId: null };
+    }
+    rmSync(dir, { recursive: true, force: true });
+    const run = await this.#runner(work, 'cache', 'acquire', [{ host: HARNESS_DIR, container: '/harness' }, { host: this.#fixture, container: '/fixture' }], {});
+    if (run.status !== 'completed') throw new Error(`Dependency acquisition did not complete (${run.status}: ${run.reason}).`);
+    const recorded = readIf(join(run.outDir, 'cache.digest'));
+    mkdirSync(dir, { recursive: true });
+    cpSync(join(run.outDir, 'npm-cache'), join(dir, 'npm-cache'), { recursive: true });
+    const digest = treeDigest(join(dir, 'npm-cache'));
+    if (recorded !== digest) throw new Error('The npm cache digest computed on the host does not match the one recorded in the container.');
+    writeFileSync(digestFile, digest + '\n');
+    return { dir: join(dir, 'npm-cache'), digest, reused: false, runId: run.runId };
+  }
+
+  async #verifyRun(work: string, label: 'before' | 'after', cacheDir: string, cacheDigest: string, fixtureDigest: string, patchSha: string): Promise<{ view: RunView; logs: Record<string, string> }> {
+    const inputs = join(work, `inputs-${label}`);
+    mkdirSync(inputs, { recursive: true });
+    cpSync(cacheDir, join(inputs, 'npm-cache'), { recursive: true });
+    const env: Record<string, string> = { EXPECT_FIXTURE_DIGEST: fixtureDigest, EXPECT_CACHE_DIGEST: cacheDigest };
+    if (label === 'after') {
+      cpSync(this.#patch, join(inputs, 'repair.patch'));
+      env['EXPECT_PATCH_DIGEST'] = patchSha;
+    }
+    const run = await this.#runner(work, 'verify', 'execute', [
+      { host: HARNESS_DIR, container: '/harness' },
+      { host: this.#fixture, container: '/fixture' },
+      { host: inputs, container: '/inputs' },
+    ], env);
+    const css: Record<string, string> = {};
+    const cssDir = join(run.outDir, 'css');
+    if (existsSync(cssDir)) for (const f of readdirSync(cssDir)) if (/^[a-z]+\.css$/.test(f)) css[f.slice(0, -4)] = readFileSync(join(cssDir, f), 'utf8');
+    const oracleText = readIf(join(run.outDir, 'oracle.json'));
+    rmSync(inputs, { recursive: true, force: true });
+    const view: RunView = {
+      runId: run.runId, label, status: run.status, reason: run.reason, failedCheck: run.failedStep, startedAt: run.startedAt, finishedAt: run.finishedAt,
+      steps: run.steps.map((s) => ({ name: s.name, exitCode: s.exitCode, seconds: s.seconds, logSha256: s.logSha256, logTail: tail(s.log) })),
+      environment: parseEnv(run.environment),
+      inputTreeDigest: readIf(join(run.outDir, 'input-tree.digest')),
+      patchSha256: readIf(join(run.outDir, 'patch.sha256')),
+      testsUnchanged: label === 'after' ? readIf(join(run.outDir, 'tests-integrity.txt')) === 'unchanged' : null,
+      oracle: oracleText === null ? null : JSON.parse(oracleText),
+      css,
+    };
+    return { view, logs: Object.fromEntries(run.steps.map((s) => [s.name, s.log])) };
+  }
+
+  async #run(v: Verification): Promise<void> {
+    const work = join(this.#o.dataDir, 'work', v.id);
+    mkdirSync(work, { recursive: true });
+    const { treeDigest: fixtureDigest, snapshotSha } = this.snapshot();
+    const patchSha = sha256(readFileSync(this.#patch));
+    const cache = await this.#cache(work);
+    v.cache = { digest: cache.digest, reused: cache.reused, runId: cache.runId };
+
+    v.phase = 'before';
+    const before = await this.#verifyRun(work, 'before', cache.dir, cache.digest, fixtureDigest, patchSha);
+    v.before = before.view;
+    if (v.before.status === 'check_failed' && v.before.failedCheck !== null) {
+      const step = v.before.steps.find((s) => s.name === v.before!.failedCheck)!;
+      const fullLog = before.logs[step.name] ?? '';
+      const log = runLogRecord({ runId: v.before.runId, step: step.name, exitCode: step.exitCode, appRoot: APP_ROOT, log: fullLog, repositoryId: DEMO_REPOSITORY_ID, snapshotSha });
+      const scope = { repositoryId: DEMO_REPOSITORY_ID, repositoryFullName: null, snapshotSha, subjectModule: 'sass', coverage: { partial: false, description: 'Every file of the synthetic fixture and the failing step log.' } };
+      v.observedFailure = observeFailure(scope, this.records(snapshotSha).gate, log);
+    }
+
+    v.phase = 'after';
+    v.after = (await this.#verifyRun(work, 'after', cache.dir, cache.digest, fixtureDigest, patchSha)).view;
+    v.verdict = verdictFor(summary(v.before), summary(v.after));
+    const body = {
+      kind: 'revenant-verification-receipt',
+      version: 1,
+      synthetic: true,
+      subject: 'revival-sass-demo (SYNTHETIC FIXTURE, broken on purpose; not a discovered real-world failure)',
+      verificationId: v.id,
+      image: RUNNER_IMAGE,
+      fixtureTreeDigest: fixtureDigest,
+      lockfileSha256: sha256(readFileSync(join(this.#fixture, 'package-lock.json'))),
+      npmCacheDigest: cache.digest,
+      patchSha256: patchSha,
+      requiredChecks: ['npm ci --offline', 'npm run build', 'npm test', 'REVENANT CSS oracle'],
+      isolation: 'network none; uid 1000; read-only root; all capabilities dropped; no-new-privileges; 2 CPUs; 2 GiB; 512 processes; read-only bind mounts only',
+      before: runReceipt(v.before),
+      after: runReceipt(v.after),
+      verdict: v.verdict,
+      createdAt: new Date().toISOString(),
+    };
+    v.receipt = body;
+    v.receiptSha256 = sha256(JSON.stringify(body));
+    rmSync(work, { recursive: true, force: true });
+  }
+}
+
+function summary(r: RunView): RunSummary {
+  const outcome = r.status === 'passed' ? 'passed' : r.status === 'check_failed' ? 'check_failed' : r.status === 'test_integrity_violation' ? 'test_integrity_violation' : 'setup_failure';
+  return { outcome, failedCheck: r.failedCheck, checks: r.steps.filter((s) => ['install', 'build', 'test', 'oracle'].includes(s.name)).map((s) => ({ name: s.name, exitCode: s.exitCode })) };
+}
+
+function runReceipt(r: RunView) {
+  return {
+    runId: r.runId, status: r.status, failedCheck: r.failedCheck, startedAt: r.startedAt, finishedAt: r.finishedAt,
+    node: r.environment['node'] ?? null, network: r.environment['net'] ?? null, inputTreeDigest: r.inputTreeDigest, patchSha256: r.patchSha256,
+    testsUnchanged: r.testsUnchanged, steps: r.steps.map((s) => ({ name: s.name, exitCode: s.exitCode, seconds: s.seconds, logSha256: s.logSha256 })),
+  };
+}

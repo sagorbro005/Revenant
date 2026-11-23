@@ -1,0 +1,14 @@
+// SYNTHETIC FIXTURE theme input. Shared rules for every theme.
+$accent: #000000 !default;
+$ink: #ffffff !default;
+$name: "Theme" !default;
+
+.swatch {
+  background-color: $accent;
+  color: $ink;
+  padding: 24px;
+}
+
+.label::after {
+  content: $name;
+}

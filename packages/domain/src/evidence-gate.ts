@@ -5,10 +5,11 @@
 
 import { createHash } from 'node:crypto';
 
-export const CLAIM_KINDS = ['module_import', 'selection_rationale', 'runtime_mismatch'] as const;
+export const CLAIM_KINDS = ['module_import', 'selection_rationale', 'runtime_mismatch', 'observed_failure'] as const;
 export type ClaimKind = (typeof CLAIM_KINDS)[number];
 
-export type SourceKind = 'source_file' | 'decision_record' | 'documentation' | 'ci_config';
+/** `run_log` is a log written by REVENANT's trusted runner controller for one step of a measured run. */
+export type SourceKind = 'source_file' | 'decision_record' | 'documentation' | 'ci_config' | 'run_log';
 
 /** A source record stored by ingestion. `contentDigest` is the SHA-256 hex of the UTF-8 content at ingestion time. */
 export interface SourceRecord {
@@ -38,7 +39,8 @@ export interface Coverage {
 /** The trusted question context: which repository, revision and subject the report is about. */
 export interface ReportScope {
   readonly repositoryId: string;
-  readonly repositoryFullName: string;
+  /** owner/name on GitHub, or null for a subject with no public GitHub copy (citations then carry no URL). */
+  readonly repositoryFullName: string | null;
   readonly snapshotSha: string;
   readonly subjectModule: string;
   readonly coverage: Coverage;
@@ -85,13 +87,14 @@ export interface Citation {
   readonly endLine: number;
   readonly contentDigest: string;
   readonly excerpt: string;
-  readonly url: string;
+  /** GitHub permalink, or null when the record has no public GitHub copy (run logs, local fixtures). */
+  readonly url: string | null;
 }
 
 export interface StatedClaim {
   readonly status: 'STATED';
   readonly kind: ClaimKind;
-  readonly origin: 'repository_record' | 'maintainer_statement';
+  readonly origin: 'repository_record' | 'maintainer_statement' | 'measured_run';
   readonly text: string;
   readonly citations: readonly Citation[];
 }
@@ -182,6 +185,8 @@ export function createClaimReport(
       return finish(claimSelectionRationale(ctx, items));
     case 'runtime_mismatch':
       return finish(inferRuntimeMismatch(ctx, items));
+    case 'observed_failure':
+      return finish(claimObservedFailure(ctx, items));
   }
 }
 
@@ -404,16 +409,65 @@ function inferRuntimeMismatch(ctx: Context, items: EvidenceItem[]): ClaimResult 
   };
 }
 
+function claimObservedFailure(ctx: Context, items: EvidenceItem[]): ClaimResult {
+  const countError = checkCount(items, 2, 2);
+  if (countError) return rejected('observed_failure', [countError]);
+  const errors: GateError[] = [];
+  let log: CheckedEvidence | undefined;
+  let frame: CheckedEvidence | undefined;
+  for (const item of items) {
+    const checked = checkEvidence(ctx, item, ['failure_log', 'failure_frame']);
+    if (!checked.ok) errors.push(checked.error);
+    else if (checked.expectation === 'failure_log') log = checked;
+    else frame = checked;
+  }
+  if (errors.length > 0) return rejected('observed_failure', errors);
+  if (!log || !frame) {
+    return rejected('observed_failure', [gateError('incomplete_coverage', 'This claim needs one run-log span and one source line.')]);
+  }
+  const header = readRunLogHeader(splitLines(ctx.records.get(log.citation.recordId)!.content))!;
+  const [errorLine, frameLine] = log.citation.excerpt.split('\n') as [string, string];
+  const err = ERROR_LINE.exec(errorLine)!;
+  const at = FRAME_LINE.exec(frameLine)!;
+  const framePath = at[1]!;
+  const frameLineNo = Number(at[2]);
+  const f = frame.citation;
+  if (header.exitCode === 0) {
+    return rejected('observed_failure', [gateError('relation_not_satisfied', `The ${header.step} step exited 0, so the run did not fail.`, log.citation.evidenceId)]);
+  }
+  if (framePath !== `${header.appRoot}/${f.path}` || frameLineNo !== f.startLine) {
+    return rejected('observed_failure', [
+      gateError('meaning_mismatch', `The stack frame points to ${framePath} line ${frameLineNo}, not ${f.path} line ${f.startLine}.`, f.evidenceId),
+    ]);
+  }
+  const notFunction = /^([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*) is not a function$/.exec(err[3]!);
+  if (notFunction !== null && !f.excerpt.includes(`${notFunction[1]}(`)) {
+    return rejected('observed_failure', [gateError('meaning_mismatch', `The cited source line does not call ${notFunction[1]}.`, f.evidenceId)]);
+  }
+  return {
+    status: 'STATED',
+    kind: 'observed_failure',
+    origin: 'measured_run',
+    text:
+      `Measured run ${header.runId}: the "${header.step}" step exited with code ${header.exitCode}. ` +
+      `Its log reports ${errorLine.trim()}, with the first stack frame at ${f.path} line ${f.startLine}. ` +
+      'This is what the run reported, not a diagnosis of its cause.',
+    citations: [log.citation, f],
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Evidence validation
 
-type Expectation = 'import' | 'decision' | 'docs_runtime' | 'ci_runtime';
+type Expectation = 'import' | 'decision' | 'docs_runtime' | 'ci_runtime' | 'failure_log' | 'failure_frame';
 
 const SOURCE_KIND_FOR: Record<Expectation, SourceKind> = {
   import: 'source_file',
   decision: 'decision_record',
   docs_runtime: 'documentation',
   ci_runtime: 'ci_config',
+  failure_log: 'run_log',
+  failure_frame: 'source_file',
 };
 
 interface CheckedEvidence {
@@ -486,6 +540,21 @@ function checkEvidence(ctx: Context, item: EvidenceItem, allowed: readonly Expec
       value = decision.subject;
       break;
     }
+    case 'failure_log': {
+      const header = readRunLogHeader(lines);
+      if (header === null) return fail('meaning_mismatch', 'The record is not a run log written by the REVENANT runner.');
+      if (s <= header.lineCount) return fail('span_mismatch', 'The cited span is in the run log header, not the log output.');
+      if (e !== s + 1 || !ERROR_LINE.test(span[0]!) || !FRAME_LINE.test(span[1]!)) {
+        return fail('meaning_mismatch', 'The cited span must be an error line followed by its first stack frame.');
+      }
+      value = header.runId;
+      break;
+    }
+    case 'failure_frame': {
+      if (s !== e) return fail('span_mismatch', 'A stack frame points at one source line.');
+      value = record.path;
+      break;
+    }
     case 'docs_runtime':
     case 'ci_runtime': {
       const version = s === e ? (expectation === 'docs_runtime' ? readDocumentedRuntime(span[0]!) : readCiRuntime(span[0]!)) : null;
@@ -521,7 +590,7 @@ function checkEvidence(ctx: Context, item: EvidenceItem, allowed: readonly Expec
       endLine: e,
       contentDigest: record.contentDigest,
       excerpt: span.join('\n'),
-      url: blobUrl(scope.repositoryFullName, record.snapshotSha, record.path, s, e),
+      url: scope.repositoryFullName === null || record.kind === 'run_log' ? null : blobUrl(scope.repositoryFullName, record.snapshotSha, record.path, s, e),
     },
   };
 }
@@ -613,6 +682,43 @@ function endOfString(line: string, start: number): number {
     else if (line[j] === quote) return j;
   }
   return -1;
+}
+
+/** First line of a thrown error as Node prints it, e.g. "TypeError: util.isString is not a function". */
+const ERROR_LINE = /^([A-Z][A-Za-z]*Error)( \[[A-Z0-9_]+\])?: (.{1,300})$/;
+/** A V8 stack frame with an absolute POSIX path: "    at fn (/abs/path.js:9:13)" or "    at /abs/path.js:9:13". */
+const FRAME_LINE = /^\s+at (?:[^()]+ \()?(\/[^():]+):(\d+):(\d+)\)?$/;
+
+export interface RunLogHeader {
+  readonly runId: string;
+  readonly step: string;
+  readonly exitCode: number;
+  readonly appRoot: string;
+  readonly lineCount: number;
+}
+
+/**
+ * Reads the header the runner controller writes at the top of a run log:
+ * "# revenant-run: run_<hex>", "# step: <name>", "# exit: <code>", "# app-root: </abs/dir>". All four are required.
+ */
+export function readRunLogHeader(lines: readonly string[]): RunLogHeader | null {
+  const fields = new Map<string, string>();
+  let n = 0;
+  while (n < lines.length && /^# [a-z-]+: /.test(lines[n]!)) {
+    const m = /^# ([a-z-]+): (.*)$/.exec(lines[n]!)!;
+    if (fields.has(m[1]!)) return null;
+    fields.set(m[1]!, m[2]!);
+    n += 1;
+  }
+  const runId = fields.get('revenant-run');
+  const step = fields.get('step');
+  const exit = fields.get('exit');
+  const appRoot = fields.get('app-root');
+  if (runId === undefined || !/^run_[0-9a-f]{24}$/.test(runId)) return null;
+  if (step === undefined || !/^[a-z][a-z-]{0,30}$/.test(step)) return null;
+  if (exit === undefined || !/^\d{1,3}$/.test(exit)) return null;
+  if (appRoot === undefined || !/^\/[A-Za-z0-9._/-]+$/.test(appRoot) || appRoot.endsWith('/') || appRoot.includes('..')) return null;
+  return { runId, step, exitCode: Number(exit), appRoot, lineCount: n };
 }
 
 function readCiRuntime(line: string): string | null {
@@ -885,7 +991,7 @@ function assertTrustedInputs(scope: ReportScope, store: TrustedEvidenceStore): v
   if (typeof scope.repositoryId !== 'string' || scope.repositoryId === '') {
     throw new TypeError('scope.repositoryId must be a non-empty string.');
   }
-  if (!FULL_NAME.test(scope.repositoryFullName)) throw new TypeError('scope.repositoryFullName must be "owner/name".');
+  if (scope.repositoryFullName !== null && !FULL_NAME.test(scope.repositoryFullName)) throw new TypeError('scope.repositoryFullName must be "owner/name" or null.');
   if (!FULL_SHA.test(scope.snapshotSha)) throw new TypeError('scope.snapshotSha must be a full 40-character SHA.');
   if (typeof scope.subjectModule !== 'string' || scope.subjectModule === '') {
     throw new TypeError('scope.subjectModule must be a non-empty string.');

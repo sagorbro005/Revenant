@@ -1,0 +1,26 @@
+diff --git a/README.md b/README.md
+index 192570c..1b6b1d4 100644
+--- a/README.md
++++ b/README.md
+@@ -4,7 +4,7 @@
+ 
+ A small theme compiler. Each theme in `themes/` compiles to `dist/<name>.css` with Dart Sass.
+ 
+-Requires Node.js 20.
++Requires Node.js 24.
+ 
+ ## Use
+ 
+diff --git a/scripts/build-theme.js b/scripts/build-theme.js
+index d1f5fe3..7157e63 100644
+--- a/scripts/build-theme.js
++++ b/scripts/build-theme.js
+@@ -6,7 +6,7 @@ const util = require('util');
+ const sass = require('sass');
+ 
+ function buildTheme(name, outDir) {
+-  if (!util.isString(name)) {
++  if (typeof name !== 'string') {
+     throw new TypeError('theme name must be a string');
+   }
+   const input = path.join(__dirname, '..', 'themes', name + '.scss');

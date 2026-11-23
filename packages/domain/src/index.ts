@@ -1,5 +1,8 @@
 export { CLAIM_KINDS, computeContentDigest, createClaimReport } from './evidence-gate.ts';
 export { ANALYZER_VERSION, analyzeCollection, deriveRecoverySteps, evidenceId, readDependencies } from './analysis.ts';
+export { readRunLogHeader } from './evidence-gate.ts';
+export { REQUIRED_CHECKS, observeFailure, runLogRecord, verdictFor } from './verification.ts';
+export type { RunOutcome, RunSummary, Verdict } from './verification.ts';
 export type { Analysis, AnalysisInput, PublishedFinding, RecoveryStep, Suppressed } from './analysis.ts';
 export type {
   Citation,

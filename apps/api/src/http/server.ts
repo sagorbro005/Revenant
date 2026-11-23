@@ -7,6 +7,7 @@ import type { Db } from '../db/open.ts';
 import { collectionContainsRecord, getCollection, getRecord, listCollectionRecords, listCollections } from '../db/store.ts';
 import { DEFAULT_WEB_DIST, registerSpa } from './spa.ts';
 import { collectionFindings } from '../findings.ts';
+import type { DemoService } from '../runner/demo.ts';
 import type { ImportService } from '../ingest/service.ts';
 
 export interface AppOptions {
@@ -16,6 +17,8 @@ export interface AppOptions {
   readonly logStream?: { write(line: string): void };
   /** Directory of the built web UI. null disables the UI. Defaults to apps/web/dist. */
   readonly webDist?: string | null;
+  /** Controlled repair demo. Absent: demo endpoints answer 503. */
+  readonly demo?: DemoService;
 }
 
 const RecordQuerySchema = z.strictObject({ collection: z.string().regex(COLLECTION_ID).optional() });
@@ -153,6 +156,48 @@ export function createApp(options: AppOptions): FastifyInstance {
     if (result.kind === 'not_found') return sendError(reply, 404, 'collection_not_found', 'No such collection.');
     if (result.kind === 'not_completed') return sendError(reply, 409, 'collection_not_completed', 'Findings exist only for completed collections.');
     return result.body;
+  });
+
+  // Controlled repair demo (SYNTHETIC fixture). Every result shown comes from a real container run.
+  const demo = options.demo ?? null;
+  const VerificationParams = z.strictObject({ id: z.string().regex(/^ver_[0-9a-f]{24}$/) });
+  const FileQuery = z.strictObject({ path: z.string().min(1).max(200) });
+  const noDemo = (reply: FastifyReply) => sendError(reply, 503, 'demo_unavailable', 'The controlled repair demo is not configured on this server.');
+
+  app.get('/api/demo', async (_request, reply) => (demo === null ? noDemo(reply) : demo.info()));
+
+  app.get('/api/demo/files', async (request, reply) => {
+    if (demo === null) return noDemo(reply);
+    const q = FileQuery.safeParse(request.query ?? {});
+    if (!q.success) return sendError(reply, 400, 'invalid_query', 'Expected ?path=<fixture file path>.');
+    const file = demo.file(q.data.path);
+    return file === null ? sendError(reply, 404, 'file_not_found', 'No such file in the fixture.') : { ...file, synthetic: true };
+  });
+
+  app.post('/api/demo/verifications', async (_request, reply) => {
+    if (demo === null) return noDemo(reply);
+    const started = demo.start();
+    if (started.unavailable !== undefined) return sendError(reply, 503, 'runner_unavailable', started.unavailable);
+    return reply.status(202).send({ verificationId: started.id, shared: started.shared });
+  });
+
+  app.get('/api/demo/verifications/:id', async (request, reply) => {
+    if (demo === null) return noDemo(reply);
+    const p = VerificationParams.safeParse(request.params);
+    if (!p.success) return sendError(reply, 400, 'invalid_verification_id', 'Verification IDs look like ver_ followed by 24 hex characters.');
+    const v = demo.get(p.data.id);
+    return v === null ? sendError(reply, 404, 'verification_not_found', 'No such verification.') : v;
+  });
+
+  app.get('/api/demo/verifications/:id/receipt', async (request, reply) => {
+    if (demo === null) return noDemo(reply);
+    const p = VerificationParams.safeParse(request.params);
+    if (!p.success) return sendError(reply, 400, 'invalid_verification_id', 'Verification IDs look like ver_ followed by 24 hex characters.');
+    const v = demo.get(p.data.id);
+    if (v === null || v.receipt === null) return sendError(reply, 404, 'receipt_not_found', 'No receipt for this verification yet.');
+    return reply
+      .header('content-disposition', `attachment; filename="revenant-receipt-${v.id}.json"`)
+      .send({ receipt: v.receipt, receiptSha256: v.receiptSha256 });
   });
 
   registerSpa(app, options.webDist === undefined ? DEFAULT_WEB_DIST : options.webDist);

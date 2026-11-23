@@ -3,6 +3,10 @@ import {
   ApiErrorSchema,
   CollectionListSchema,
   CollectionViewSchema,
+  DemoFileSchema,
+  DemoInfoSchema,
+  VerificationSchema,
+  VerificationStartedSchema,
   FindingsResponseSchema,
   ImportStartedSchema,
   RecordListSchema,
@@ -53,6 +57,10 @@ export const api = {
   getCollection: (id: string) => call(`/api/collections/${enc(id)}`, CollectionViewSchema),
   getRecords: (id: string) => call(`/api/collections/${enc(id)}/records`, RecordListSchema),
   getFindings: (id: string) => call(`/api/collections/${enc(id)}/findings`, FindingsResponseSchema),
+  getDemo: () => call('/api/demo', DemoInfoSchema),
+  getDemoFile: (path: string) => call(`/api/demo/files?path=${enc(path)}`, DemoFileSchema),
+  startVerification: () => call('/api/demo/verifications', VerificationStartedSchema, { method: 'POST', body: {} }),
+  getVerification: (id: string) => call(`/api/demo/verifications/${enc(id)}`, VerificationSchema),
   getRecord: (recordId: string, collectionId: string | null) =>
     call(`/api/records/${enc(recordId)}${collectionId === null ? '' : `?collection=${enc(collectionId)}`}`, RecordViewSchema),
   startImport: (url: string) => call('/api/imports', ImportStartedSchema, { method: 'POST', body: { url } }),
@@ -71,6 +79,8 @@ export function explainError(code: string): string {
     content_conflict: 'GitHub returned content that conflicts with what is already stored for this commit. Nothing was changed.',
     interrupted: 'The server stopped before this import finished.',
     collection_not_completed: 'Findings exist only for completed collections.',
+    runner_unavailable: 'The isolated runner is not available. Start Docker Desktop and make sure the pinned image is present.',
+    demo_unavailable: 'The controlled repair demo is not configured on this server.',
   };
   return map[code] ?? 'See the error code for details.';
 }

@@ -99,7 +99,10 @@ try {
 
   render(`/collections/${collectionId}`, 'collection-500.png', '500,1400');
   const demo = render('/demo', 'demo.png');
-  check('demo: synthetic label and not-yet-available status', demo.includes('SYNTHETIC FIXTURE') && demo.includes('Status: not yet available'));
+  check('demo: synthetic label and disclaimer', demo.includes('SYNTHETIC FIXTURE') && demo.includes('did not discover this failure'));
+  check('demo: gate finding for the runtime mismatch', demo.includes('INFERRED') && demo.includes('declares Node 20'));
+  check('demo: patch preview with its digest', demo.includes('Minimal patch (preview)') && /[0-9a-f]{64}/.test(demo));
+  check('demo: run control present', demo.includes('Run verification'));
 } finally {
   server.kill();
   await new Promise((r) => setTimeout(r, 300));

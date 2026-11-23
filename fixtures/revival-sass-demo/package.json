@@ -1,0 +1,15 @@
+{
+  "name": "revival-sass-demo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "SYNTHETIC FIXTURE for the REVENANT controlled repair demo. Broken on purpose.",
+  "license": "MIT",
+  "main": "scripts/build-theme.js",
+  "scripts": {
+    "build": "node scripts/build-theme.js",
+    "test": "node --test test/build.test.js"
+  },
+  "dependencies": {
+    "sass": "1.108.2"
+  }
+}

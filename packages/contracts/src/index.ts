@@ -40,3 +40,5 @@ export type { CollectionSummary, CollectionViewData, ImportStarted, RecordMeta, 
 export { CitationSchema, FindingSchema, FindingsResponseSchema, RecoveryStepSchema, SuppressedSchema } from './findings.ts';
 export type { Finding, FindingsResponse, RecoveryStepView, SuppressedView } from './findings.ts';
 export type { ApiError, ImportRequest } from './api.ts';
+export { DemoFileSchema, DemoInfoSchema, RunViewSchema, VerdictSchema, VerificationSchema, VerificationStartedSchema } from './demo.ts';
+export type { DemoInfo, RunView, Verification } from './demo.ts';

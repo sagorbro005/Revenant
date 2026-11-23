@@ -1,25 +1,12 @@
 // Findings, checked-but-unpublished candidates and recovery steps. Everything shown is the gate's own output.
-import type { Finding, FindingsResponse } from '@revenant/contracts';
+import type { FindingsResponse } from '@revenant/contracts';
+import { FindingCard, KIND_LABEL, lineLabel } from './FindingCards.tsx';
 import { useEffect, useState } from 'react';
 import { ApiError, api } from '../api.ts';
 import { Link } from '../router.tsx';
 
 type State = { readonly kind: 'loading' } | { readonly kind: 'error'; readonly error: ApiError } | { readonly kind: 'ok'; readonly data: FindingsResponse };
 
-const STATUS_HELP: Record<Finding['status'], string> = {
-  STATED: 'What a stored record says, quoted exactly.',
-  INFERRED: 'An interpretation of stated records, with its limits.',
-  'NO EVIDENCE': 'A question the stored records do not answer.',
-};
-const KIND_LABEL: Record<string, string> = {
-  module_import: 'Import',
-  selection_rationale: 'Reason for a dependency',
-  runtime_mismatch: 'Node.js runtime',
-};
-
-function lineLabel(start: number, end: number): string {
-  return start === end ? `line ${start}` : `lines ${start}–${end}`;
-}
 function sourceHref(collectionId: string, recordId: string, start: number, end: number): string {
   return `/records/${recordId}?collection=${collectionId}&lines=${start === end ? start : `${start}-${end}`}`;
 }
@@ -61,40 +48,16 @@ export function Findings({ collectionId }: { collectionId: string }) {
       ) : (
         <ol className="findings">
           {data.findings.map((f, i) => (
-            <li key={i} id={`finding-${i}`} className={`panel finding status-${f.status.replace(' ', '-')}`}>
-              <p className="row wrap">
-                <span className={`badge status-badge status-${f.status.replace(' ', '-')}`}>{f.status}</span>
-                <span className="hint">{KIND_LABEL[f.kind] ?? f.kind} · {STATUS_HELP[f.status]}</span>
-              </p>
-              <p className="claim">{f.text}</p>
-              {f.status === 'STATED' && <p className="hint">Origin: {f.origin === 'repository_record' ? 'repository record' : 'maintainer statement'}</p>}
-              {f.status === 'INFERRED' && (
-                <dl className="limits">
-                  <dt>Establishes</dt><dd>{f.uncertainty.establishes}</dd>
-                  <dt>Does not establish</dt><dd>{f.uncertainty.doesNotEstablish}</dd>
-                  <dt>Would be weakened by</dt>
-                  <dd><ul>{f.uncertainty.weakenedBy.map((w) => <li key={w}>{w}</li>)}</ul></dd>
-                </dl>
+            <FindingCard
+              key={i}
+              finding={f}
+              index={i}
+              cite={(c) => (
+                <Link to={sourceHref(collectionId, c.recordId, c.startLine, c.endLine)} className="mono">
+                  {c.path} {lineLabel(c.startLine, c.endLine)}
+                </Link>
               )}
-              {f.status === 'NO EVIDENCE' && (
-                <p className="hint">
-                  Searched {f.searched.records.length} stored record(s); only {f.searched.eligibleSourceKinds.join(', ')} records can answer this. Coverage{' '}
-                  {f.searched.coverage.partial ? 'partial' : 'complete'}.
-                </p>
-              )}
-              {f.status !== 'NO EVIDENCE' && (
-                <ul className="citations">
-                  {f.citations.map((c) => (
-                    <li key={c.evidenceId}>
-                      <Link to={sourceHref(collectionId, c.recordId, c.startLine, c.endLine)} className="mono">
-                        {c.path} {lineLabel(c.startLine, c.endLine)}
-                      </Link>
-                      <pre className="excerpt">{c.excerpt}</pre>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </li>
+            />
           ))}
         </ol>
       )}
