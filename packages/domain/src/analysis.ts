@@ -51,8 +51,10 @@ export interface Analysis {
   readonly notes: readonly string[];
   readonly findings: readonly PublishedFinding[];
   readonly suppressed: readonly Suppressed[];
-  /** Candidate requests the gate rejected as not meaning what was asked (counted, not listed). */
-  readonly otherRejectedCount: number;
+  /** Requests that were sent to the gate and rejected, but are not worth listing (e.g. a README line that only mentions Node.js). */
+  readonly unlistedRejectionCount: number;
+  /** Candidate lines never sent to the gate because they matched no question (e.g. an import of an undeclared module). */
+  readonly skippedCandidateCount: number;
   readonly steps: readonly RecoveryStep[];
 }
 
@@ -105,7 +107,8 @@ export function analyzeCollection(input: AnalysisInput): Analysis {
   const notes: string[] = [];
   const findings: PublishedFinding[] = [];
   const suppressed: Suppressed[] = [];
-  let otherRejected = 0;
+  let unlistedRejections = 0;
+  let skipped = 0;
   const issuer = new Issuer();
   const byKind = (k: SourceRecord['kind']) => input.records.filter((r) => r.kind === k);
   const paths = new Map(input.records.map((r) => [r.id, r.path]));
@@ -165,7 +168,8 @@ export function analyzeCollection(input: AnalysisInput): Analysis {
       }
     }
   }
-  otherRejected += importCandidates.filter((c) => !(subjects ?? []).includes(c.module)).length;
+  // Import lines of modules that are not declared dependencies are never sent to the gate.
+  skipped += importCandidates.filter((c) => !(subjects ?? []).includes(c.module)).length;
 
   // Rationale for dependencies that are actually imported.
   for (const subject of [...imported].sort()) {
@@ -193,10 +197,14 @@ export function analyzeCollection(input: AnalysisInput): Analysis {
         suppressed.push({ kind: 'runtime_mismatch', subject: null, evidenceIds: [d.id, c.id], pointers: pointers([d.id, c.id]), errors: r.errors, why: 'Documentation and CI declare the same Node.js major, so there is no mismatch.' });
       } else if (r.errors.some((e) => e.code === 'digest_mismatch')) {
         suppressed.push({ kind: 'runtime_mismatch', subject: null, evidenceIds: [d.id, c.id], pointers: pointers([d.id, c.id]), errors: r.errors, why: 'A cited record failed its integrity check.' });
-      } else otherRejected += 1;
+      } else unlistedRejections += 1;
     }
   }
-  if (docLines.length === 0 || ciLines.length === 0) notes.push('No documentation line and CI line pair mentioning Node.js was available to compare.');
+  if (docLines.length === 0 || ciLines.length === 0) {
+    // Without a partner on the other side, these lines are never sent to the gate.
+    skipped += docLines.length + ciLines.length;
+    notes.push('No documentation line and CI line pair mentioning Node.js was available to compare.');
+  }
 
   // Integrity failures are always surfaced, even where no question used the record.
   for (const r of input.records) {
@@ -211,7 +219,8 @@ export function analyzeCollection(input: AnalysisInput): Analysis {
     notes,
     findings,
     suppressed,
-    otherRejectedCount: otherRejected,
+    unlistedRejectionCount: unlistedRejections,
+    skippedCandidateCount: skipped,
     steps: deriveRecoverySteps(findings, input.notCollected),
   };
 }

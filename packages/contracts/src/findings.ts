@@ -73,7 +73,8 @@ export const FindingsResponseSchema = z.object({
   notes: z.array(z.string()),
   findings: z.array(FindingSchema),
   suppressed: z.array(SuppressedSchema),
-  otherRejectedCount: z.number().int().nonnegative(),
+  unlistedRejectionCount: z.number().int().nonnegative(),
+  skippedCandidateCount: z.number().int().nonnegative(),
   steps: z.array(RecoveryStepSchema),
 });
 

@@ -1,6 +1,6 @@
 # REVENANT status
 
-Last updated: November 23, 2026, after deliverable B (findings and recovery steps). Update this file at the end of every deliverable.
+Last updated: November 23, 2026, after the second review fixes (gate context rules). Update this file at the end of every deliverable.
 
 ## Resume in a fresh chat
 
@@ -13,7 +13,7 @@ Last updated: November 23, 2026, after deliverable B (findings and recovery step
 
 | Component | State |
 |---|---|
-| Evidence gate (`packages/domain`) | Works. One recorded change since the baseline: `REQUIRE_LINE` also accepts `var x = require('m'),` (deliverable B). The 38 original tests are unchanged. |
+| Evidence gate (`packages/domain`) | Works. Changes since the baseline, all recorded in `.kiro/specs/findings/tasks.md`: `REQUIRE_LINE` accepts `var x = require('m'),`; require lines need an established `require` identity; documentation runtime lines must be Markdown prose; CI runtime lines must be a setup-node `node-version` input in a GitHub workflow. All checks fail closed. The 38 original tests are unchanged. |
 | Read-only GitHub ingestion, SQLite, CLI, local API (`apps/api`) | Works against live GitHub (within the rate limit), the recorded capture and synthetic data. Running imports have an owner (process ID, host, heartbeat). Recovery interrupts only abandoned imports. |
 | Browser interface (`apps/web`) | Works: import, collections, collection page with "Not known", source view with line ranges, and a labelled demo entry. The file list shows loading, error and retry states. |
 | Findings and recovery steps | Work. Findings are published only by the evidence gate (STATED, INFERRED, NO EVIDENCE). Each citation opens its exact lines. Rejected candidates are listed separately. Steps are proposed and never executed. |
@@ -42,24 +42,26 @@ Other commands: `npm test`, `npm run typecheck`, `node scripts/smoke-web.mjs` (r
 
 If another process is already importing the same repository, `import` waits up to 120 seconds without changing anything, then exits with code 3 and the owner's process ID.
 
-## Current verification (November 23, 2026, after deliverable B)
+## Current verification (November 23, 2026, after the second review fixes)
 
 | Check | Node 22.23.2 | Node 24.22.3 |
 |---|---|---|
-| `npm test` workspaces | 268 pass: domain 60, contracts 55, api 125, web 28 | same 268 pass |
+| `npm test` workspaces | 318 pass: domain 110, contracts 55, api 125, web 28 | same 318 pass |
 | `npm run typecheck` | 0 diagnostics | not run (one compiler) |
 | `npm run build:web` | builds | not run |
 | `node scripts/smoke-web.mjs` | 17/17 in headless Edge 157 | not run |
 
 Mutation checks:
-- Review fixes: restoring "interrupt every running collection" fails 4 tests; restoring the empty-list fallback fails 4 tests.
-- Deliverable B: publishing a rejected import fails 3 tests; bypassing the gate for runtime pairs fails 1 test.
+- First review fixes: restoring "interrupt every running collection" fails 4 tests; restoring the empty-list fallback fails 4.
+- Deliverable B: publishing a rejected import fails 3 tests; bypassing the gate for runtime pairs fails 1.
+- Second review fixes: disabling the require-identity check fails 22 tests; disabling the documentation-context check fails 8; disabling the workflow-structure check fails 12.
 
 Never run: the CI workflow on GitHub.
 
 ## Known limitations (current)
 
 - Unauthenticated GitHub access allows 60 requests per hour. A fresh small import costs about 12; a cached re-import costs 6.
+- Prose that only illustrates a requirement (for example "Requires Node.js 18" in an upgrade guide) is still read as a declaration. The gate cannot judge intent in ordinary prose.
 - Findings answer three questions only (imports of declared dependencies, the reason for an imported dependency, documented versus CI Node.js runtime). They never say a project is broken; that needs a measured run (deliverable C, fixture only).
 - Authors are `null`. Decision records cannot support a maintainer rationale, and authorship is never inferred from the last commit that touched a file.
 - Collections are bounded (30 files, 100 KiB each) and marked `suitable_for_repair = 0`. They are never repair inputs.
@@ -104,7 +106,8 @@ The token is sent only to `api.github.com`. Tests show it is not written to the 
 | Nov 22 | HTTP live-import smoke test: first attempt `rate_limited` (quota 0, cause not fully accounted for); a single retry at 22:31 completed | same |
 | Nov 22 | Docker Desktop was stopped while the milestone 1.5 spec was written. **Superseded:** it was started at about 23:05 and used for all milestone 1.5 runs. | `docs/build-log.md` sessions 4 and 5 |
 | Nov 22 | Milestone 1.5: unmodified `sass/node-sass-middleware` passed on Node 24.22.3 in two offline containers. No-go, final. | `docs/demo-feasibility.md` |
-| Nov 23 | Deliverable A at `a814970`: 222 tests and 13/13 smoke checks. An independent review reproduced these results and found three issues, fixed in the commit after it. | `.kiro/specs/web-interface/tasks.md` |
+| Nov 23 | Deliverable A at `a814970`: 222 tests and 13/13 smoke checks. An independent review reproduced these results and found three issues, fixed in `c7d6407`. | `.kiro/specs/web-interface/tasks.md` |
+| Nov 23 | Deliverable B at `0108b53`: 268 tests and 17/17 smoke checks. A second review found two probes that produced unsupported findings and a mislabeled count. These are fixed in the gate in the commit after it. | `.kiro/specs/findings/tasks.md` |
 
 ## Next concrete task
 

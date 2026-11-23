@@ -41,7 +41,8 @@ describe('GET /api/collections/:id/findings on the REAL recorded capture of sass
       assert.match(why.searched.coverage.description, /issues not collected/);
       assert.deepEqual(why.searched.eligibleSourceKinds, ['decision_record']);
     }
-    assert.ok(body.notes.some((n) => /No documentation line and CI line pair/.test(n)) || body.otherRejectedCount > 0, 'the CI matrix expression produced no runtime claim');
+    assert.equal(body.findings.some((f) => f.kind === 'runtime_mismatch'), false, 'the CI matrix expression produced no runtime claim');
+    assert.ok(body.skippedCandidateCount + body.unlistedRejectionCount > 0);
     assert.deepEqual(body.steps.map((s) => s.id.replace(/-\d+$/, '')), ['reproduce', 'rationale', 'history']);
     assert.equal(body.steps[0]!.availability, 'not_available');
   });

@@ -465,6 +465,10 @@ function checkEvidence(ctx: Context, item: EvidenceItem, allowed: readonly Expec
           'The gate cannot establish that the cited line is executable top-level code (it may be in a comment, string, template or nested block, or follow syntax this reader does not handle).',
         );
       }
+      if (!IMPORT_LINE.test(span[0]!)) {
+        const problem = requireIdentityProblem(record.path, lines);
+        if (problem !== null) return fail('meaning_mismatch', problem);
+      }
       value = scope.subjectModule;
       break;
     }
@@ -486,6 +490,16 @@ function checkEvidence(ctx: Context, item: EvidenceItem, allowed: readonly Expec
     case 'ci_runtime': {
       const version = s === e ? (expectation === 'docs_runtime' ? readDocumentedRuntime(span[0]!) : readCiRuntime(span[0]!)) : null;
       if (version === null) return fail('meaning_mismatch', 'The cited span does not declare a single Node.js runtime.');
+      if (expectation === 'docs_runtime') {
+        const prose = documentationProseLines(record.path, lines);
+        if (prose === null) return fail('meaning_mismatch', `${record.path} is not Markdown, the only documentation format the gate reads.`);
+        if (!prose[s - 1]) {
+          return fail('meaning_mismatch', 'The cited line is not ordinary documentation prose (it is in a comment, code block, front matter or raw HTML block).');
+        }
+      } else {
+        const problem = setupNodeVersionProblem(record.path, lines, s - 1);
+        if (problem !== null) return fail('meaning_mismatch', problem);
+      }
       value = version;
       break;
     }
@@ -603,6 +617,227 @@ function endOfString(line: string, start: number): number {
 
 function readCiRuntime(line: string): string | null {
   return CI_RUNTIME.exec(line)?.[1] ?? null;
+}
+
+// ---------------------------------------------------------------------------
+// Context validators. Each fails closed: if the gate cannot establish the context, the claim is rejected.
+
+/**
+ * Whether `require` in this file can be taken to be Node's CommonJS loader. Returns a reason when it cannot.
+ * The scan covers the whole raw text, including comments and strings, so code in either is treated as a possible binding.
+ */
+export function requireIdentityProblem(path: string, lines: readonly string[]): string | null {
+  if (/\.(?:mjs|mts)$/i.test(path)) return `${path} is an ES module file, where require is not Node's module loader.`;
+  const bindings: Array<[RegExp, string]> = [
+    [/\b(?:var|let|const|class)\s+require\b/, 'declares a variable named require'],
+    [/\bfunction\s*\*?\s*require\b/, 'declares a function named require'],
+    [/\bimport\b[^;]*\brequire\b[^;]*\bfrom\b/, 'imports a binding named require'],
+    [/\bas\s+require\b/, 'renames a binding to require'],
+    [/(?<![.\w$])require\s*(?:=(?![=>])|\+=|-=|\|\|=|&&=|\?\?=)/, 'reassigns require'],
+    [/\.\s*require\s*=(?!=)/, 'assigns to a property named require'],
+    [/(?<![.\w$])require\s*=>/, 'uses require as a function parameter'],
+    [/[({[,]\s*require\s*[,)}\]=:]/, 'uses require as a parameter, destructured name or value'],
+    [/^\s*(?:import(?![\w$])\s*[\w${*'"(]|export(?![\w$])\s)/, 'uses ES module syntax, so require may be undefined or replaced'],
+    [/\bwith\s*\([^)]*\)\s*\{/, 'contains a with statement, which can change what require refers to'],
+    [/\bcreateRequire\b/, 'creates its own require function'],
+  ];
+  for (const [i, line] of lines.entries()) {
+    for (const [pattern, what] of bindings) {
+      if (pattern.test(line)) return `The gate cannot establish that require is Node's module loader here: line ${i + 1} ${what}.`;
+    }
+  }
+  return null;
+}
+
+/**
+ * For a Markdown record, whether each line is ordinary prose: not front matter, a fenced or indented code block,
+ * an HTML comment, or a raw HTML block such as <pre> or <script>. Returns null for formats the gate does not parse.
+ */
+export function documentationProseLines(path: string, lines: readonly string[]): boolean[] | null {
+  if (!/\.(?:md|markdown)$/i.test(path)) return null;
+  const out: boolean[] = [];
+  let front = lines[0] !== undefined && /^---\s*$/.test(lines[0]);
+  let fence: { char: string; len: number } | null = null;
+  let comment = false;
+  let raw: string | null = null;
+  for (const [i, line] of lines.entries()) {
+    if (front) {
+      out.push(false);
+      if (i > 0 && /^(?:---|\.\.\.)\s*$/.test(line)) front = false;
+      continue;
+    }
+    if (fence !== null) {
+      out.push(false);
+      const close = /^ {0,3}(`{3,}|~{3,})\s*$/.exec(line);
+      if (close !== null && close[1]![0] === fence.char && close[1]!.length >= fence.len) fence = null;
+      continue;
+    }
+    if (comment) {
+      out.push(false);
+      const end = line.lastIndexOf('-->');
+      if (end >= 0 && line.indexOf('<!--', end) === -1) comment = false;
+      continue;
+    }
+    if (raw !== null) {
+      out.push(false);
+      if (new RegExp(`</${raw}\\s*>`, 'i').test(line)) raw = null;
+      continue;
+    }
+    const open = /^ {0,3}(`{3,}|~{3,})/.exec(line);
+    if (open !== null) {
+      fence = { char: open[1]![0]!, len: open[1]!.length };
+      out.push(false);
+      continue;
+    }
+    const start = line.lastIndexOf('<!--');
+    if (start >= 0 || line.includes('-->')) {
+      out.push(false);
+      if (start >= 0 && line.indexOf('-->', start) === -1) comment = true;
+      continue;
+    }
+    const tag = /^ {0,3}<(pre|code|script|style|textarea|template)\b/i.exec(line);
+    if (tag !== null) {
+      out.push(false);
+      if (!new RegExp(`</${tag[1]}\\s*>`, 'i').test(line)) raw = tag[1]!.toLowerCase();
+      continue;
+    }
+    out.push(!/^(?: {4,}|\t)/.test(line));
+  }
+  return out;
+}
+
+interface YamlLine {
+  readonly kind: 'blank' | 'comment' | 'scalar' | 'entry' | 'item' | 'other';
+  /** Indentation of the dash for items, of the key for entries. */
+  readonly indent: number;
+  readonly keyIndent: number;
+  readonly key: string | null;
+  readonly value: string;
+  readonly why?: string;
+}
+
+function yamlValue(raw: string): { value: string; problem: string | null } {
+  const v = raw.trim();
+  if (v === '') return { value: '', problem: null };
+  if (v.startsWith('"') || v.startsWith("'")) {
+    const q = v[0]!;
+    let j = 1;
+    while (j < v.length && v[j] !== q) j += q === '"' && v[j] === '\\' ? 2 : 1;
+    if (j >= v.length) return { value: v, problem: 'a quoted value that continues on another line' };
+    return { value: v.slice(0, j + 1), problem: null };
+  }
+  const cut = v.search(/\s#/);
+  const value = cut === -1 ? v : v.slice(0, cut).trimEnd();
+  if (/^[&*!]/.test(value)) return { value, problem: 'an anchor, alias or tag' };
+  if (/^[[{]/.test(value)) {
+    const opens = (value.match(/[[{]/g) ?? []).length;
+    const closes = (value.match(/[\]}]/g) ?? []).length;
+    if (opens !== closes) return { value, problem: 'a flow collection that continues on another line' };
+  }
+  return { value, problem: null };
+}
+
+/** A narrow, fail-closed reader of GitHub Actions workflow YAML. Unsupported constructs become 'other'. */
+function classifyYaml(lines: readonly string[]): YamlLine[] {
+  const out: YamlLine[] = [];
+  let block: number | null = null;
+  for (const [i, line] of lines.entries()) {
+    const lead = /^[ \t]*/.exec(line)![0];
+    const indent = lead.length;
+    const trimmed = line.trim();
+    if (block !== null) {
+      if (trimmed === '' || indent > block) {
+        out.push({ kind: 'scalar', indent, keyIndent: indent, key: null, value: '' });
+        continue;
+      }
+      block = null;
+    }
+    if (trimmed === '') { out.push({ kind: 'blank', indent, keyIndent: indent, key: null, value: '' }); continue; }
+    if (lead.includes('\t')) { out.push({ kind: 'other', indent, keyIndent: indent, key: null, value: '', why: 'tab indentation' }); continue; }
+    if (trimmed.startsWith('#')) { out.push({ kind: 'comment', indent, keyIndent: indent, key: null, value: '' }); continue; }
+    if (i === 0 && trimmed === '---') { out.push({ kind: 'comment', indent, keyIndent: indent, key: null, value: '' }); continue; }
+    const m = /^( *)(-\s+)?([A-Za-z0-9_][A-Za-z0-9_./-]*|"[^"]*"|'[^']*'):(?:\s+(.*))?$/.exec(line);
+    if (m !== null) {
+      const key = m[3]!.replace(/^["']|["']$/g, '');
+      const dash = m[2]?.length ?? 0;
+      const keyIndent = indent + dash;
+      const { value, problem } = yamlValue(m[4] ?? '');
+      if (key === '<<') { out.push({ kind: 'other', indent, keyIndent, key, value, why: 'a merge key' }); continue; }
+      if (problem !== null) { out.push({ kind: 'other', indent, keyIndent, key, value, why: problem }); continue; }
+      if (/^[|>][-+0-9]*$/.test(value)) block = keyIndent;
+      out.push({ kind: dash > 0 ? 'item' : 'entry', indent, keyIndent, key, value });
+      continue;
+    }
+    const item = /^( *)(-\s+)(.+)$/.exec(line);
+    if (item !== null) {
+      const { value, problem } = yamlValue(item[3]!);
+      if (problem !== null) { out.push({ kind: 'other', indent, keyIndent: indent + item[2]!.length, key: null, value, why: problem }); continue; }
+      if (/^[|>][-+0-9]*$/.test(value)) block = indent;
+      out.push({ kind: 'item', indent, keyIndent: indent + item[2]!.length, key: null, value });
+      continue;
+    }
+    out.push({ kind: 'other', indent, keyIndent: indent, key: null, value: '', why: 'a line that is not a simple key or list item' });
+  }
+  return out;
+}
+
+const SETUP_NODE = /^["']?actions\/setup-node@[A-Za-z0-9._/-]+["']?$/;
+
+/**
+ * Whether the line at `index` (0-based) is `node-version:` directly under the `with:` of an
+ * `actions/setup-node` step, inside jobs.<id>.steps of a GitHub Actions workflow. Returns a reason when not.
+ */
+export function setupNodeVersionProblem(path: string, lines: readonly string[], index: number): string | null {
+  if (!/^\.github\/workflows\/[^/]+\.ya?ml$/.test(path)) return `${path} is not a GitHub Actions workflow file, the only CI format the gate reads.`;
+  const y = classifyYaml(lines);
+  const other = y.findIndex((l) => l.kind === 'other');
+  if (other !== -1) return `The workflow uses YAML the gate does not parse (line ${other + 1}: ${y[other]!.why}).`;
+  const c = y[index];
+  if (c === undefined) return 'The cited line is outside the record.';
+  if (c.kind === 'scalar') return 'The cited line is inside a multi-line string (for example a run: | shell block), not configuration.';
+  if (c.kind !== 'entry' || c.key !== 'node-version') return 'The cited line is not a node-version mapping key.';
+
+  const keyed = (l: YamlLine | undefined): l is YamlLine => l !== undefined && (l.kind === 'entry' || l.kind === 'item');
+  const parent = (from: number, indent: number, allowCompact = false): number => {
+    for (let j = from - 1; j >= 0; j--) {
+      const l = y[j]!;
+      if (l.kind === 'blank' || l.kind === 'comment' || l.kind === 'scalar') continue;
+      if (l.kind === 'item' && l.key === null && l.keyIndent < indent) return -1;
+      if (keyed(l) && l.key !== null && (l.keyIndent < indent || (allowCompact && l.kind === 'entry' && l.keyIndent === indent && l.value === ''))) return j;
+    }
+    return -1;
+  };
+  const p = parent(index, c.keyIndent);
+  const withLine = y[p];
+  if (withLine === undefined || withLine.key !== 'with' || withLine.value !== '') return 'node-version is not directly under a with: mapping.';
+
+  let s = withLine.kind === 'item' ? p : -1;
+  if (s === -1) {
+    for (let j = p - 1; j >= 0; j--) {
+      const l = y[j]!;
+      if (l.kind === 'blank' || l.kind === 'comment' || l.kind === 'scalar') continue;
+      if (l.keyIndent < withLine.keyIndent) break;
+      if (l.kind === 'item' && l.keyIndent === withLine.keyIndent) { s = j; break; }
+    }
+  }
+  const step = y[s];
+  if (step === undefined || step.kind !== 'item') return 'The with: mapping is not part of a workflow step.';
+  let usesSetupNode = false;
+  for (let j = s; j < y.length; j++) {
+    const l = y[j]!;
+    if (l.kind === 'blank' || l.kind === 'comment' || l.kind === 'scalar') continue;
+    if (j > s && (l.keyIndent < step.keyIndent || (l.kind === 'item' && l.indent === step.indent))) break;
+    if (l.keyIndent === step.keyIndent && l.key === 'uses' && SETUP_NODE.test(l.value)) usesSetupNode = true;
+  }
+  if (!usesSetupNode) return 'The step does not use actions/setup-node, so its node-version is not a runtime declaration.';
+
+  const sp = parent(s, step.indent, true);
+  if (y[sp]?.key !== 'steps' || y[sp]!.value !== '') return 'The step is not in a steps: list.';
+  const job = parent(sp, y[sp]!.keyIndent);
+  if (job === -1 || y[job]!.value !== '') return 'The steps: list is not inside a job.';
+  const jobs = parent(job, y[job]!.keyIndent);
+  if (y[jobs]?.key !== 'jobs' || y[jobs]!.keyIndent !== 0 || y[jobs]!.value !== '') return 'The job is not under the top-level jobs: key.';
+  return null;
 }
 
 interface DecisionRecord {

@@ -115,3 +115,18 @@ The work was imported unchanged into git as commit `835baa7`.
   - **Screenshot review.** Removed duplicated coverage text from NO EVIDENCE cards and explained the "other candidates" count.
 - Mistakes found by tests: an API test whose synthetic manifest declared no dependencies (the test was wrong, not the code), and UI test stubs that also intercepted the new findings request.
 - Not done: deliverable C. No live import was submitted through the browser form.
+
+### 9. Second review fixes: evidence gate context rules, November 23, 2026
+
+- Human did: commissioned a second independent review of `0108b53`. It reproduced the passing results, then found two probes that produced unsupported findings (a shadowed `require`; runtime text in an HTML comment and a YAML `run: |` block) and an audit count labeled as gate rejections that included skipped candidates.
+- Agent did (reproduced):
+  - Reproduced both probes before changing anything.
+  - Fixed the shared gate with three fail-closed context checks: `require` identity, Markdown prose context, and GitHub Actions setup-node structure.
+  - Split the audit count into gate rejections and skipped candidates.
+  - Added 50 context tests with positive examples.
+  - Ran mutation checks: disabling each new check fails 22, 8 and 12 tests.
+  - Ran all checks on Node 22.23.2 and 24.22.3.
+- Mistakes found by tests:
+  - The first ES-module pattern matched the identifier `imports` in the real `middleware.js` (line 181) and rejected its valid import. Found with a probe against the recorded capture, then fixed with a word boundary.
+  - One new test cited a prose line that really was outside a comment; the test was corrected.
+- Not done: deliverable C.

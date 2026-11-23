@@ -58,7 +58,8 @@ const findings = {
       searched: { repositoryId: 'github:18288647', snapshotSha: SHA, eligibleSourceKinds: ['decision_record'], records: [{ recordId: REC, sourceKind: 'source_file', path: 'middleware.js', result: 'not_eligible' }], coverage: { partial: true, description: 'Bounded collection.' } } },
   ],
   suppressed: [{ kind: 'module_import', subject: 'node-sass', evidenceIds: [], pointers: [{ recordId: REC, path: 'old.js', startLine: 2, endLine: 2 }], errors: [{ code: 'meaning_mismatch', detail: 'Inside a block comment.' }], why: 'This line mentions the dependency, but the gate could not establish it as a top-level import.' }],
-  otherRejectedCount: 4,
+  unlistedRejectionCount: 4,
+  skippedCandidateCount: 2,
   steps: [
     { order: 1, id: 'reproduce', title: 'Reproduce the current state in an isolated runner', rationale: 'Start from a recorded result.', basis: [{ type: 'coverage', source: 'ci_runs' }], expectedOutcome: 'Exit codes and logs.', verification: 'Same outcome in a fresh container.', availability: 'not_available', availabilityNote: 'Not available for imported repositories in this version (static analysis only).' },
     { order: 2, id: 'runtime-1', title: 'Decide which Node.js major the project targets', rationale: 'They differ.', basis: [{ type: 'finding', index: 1 }], expectedOutcome: 'One major.', verification: 'Checks pass.', availability: 'proposed', availabilityNote: 'A decision for a person.' },
@@ -293,7 +294,7 @@ describe('Findings on the collection page', () => {
   it('lists checked-but-unpublished candidates separately, with the gate code, never as findings', async () => {
     at(`/collections/${COL}`);
     await ready();
-    expect(await within(region()).findByText(/1 listed, 4 other candidates rejected/)).toBeTruthy();
+    expect(await within(region()).findByText(/1 listed, 4 more rejected by the gate, 2 skipped/)).toBeTruthy();
     expect(within(region()).getByText('[meaning_mismatch]')).toBeTruthy();
     expect(within(region()).getAllByRole('listitem').filter((li) => li.classList.contains('finding'))).toHaveLength(3);
   });

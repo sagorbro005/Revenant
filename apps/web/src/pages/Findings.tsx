@@ -104,10 +104,13 @@ export function Findings({ collectionId }: { collectionId: string }) {
       )}
 
       <details className="panel">
-        <summary>Checked but not published ({data.suppressed.length} listed, {data.otherRejectedCount} other candidates rejected)</summary>
+        <summary>
+          Checked but not published ({data.suppressed.length} listed, {data.unlistedRejectionCount} more rejected by the gate, {data.skippedCandidateCount} skipped)
+        </summary>
         <p className="hint">
-          The gate rejected these requests. They are shown so you can see why, and are not findings. The other candidates were lines that mention Node.js or a
-          module but do not match one of the three questions.
+          The gate rejected the listed requests. They are shown so you can see why, and are not findings. “More rejected by the gate” counts other requests the
+          gate turned down, such as README lines that only mention Node.js. “Skipped” counts candidate lines that were never sent to the gate because they matched
+          none of the three questions, such as imports of modules that are not declared dependencies.
         </p>
         {data.suppressed.length === 0 ? (
           <p>None worth listing.</p>

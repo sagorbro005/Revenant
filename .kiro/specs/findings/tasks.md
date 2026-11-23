@@ -53,3 +53,33 @@ For `sass/node-sass-middleware` at `f6c19ed`:
 - There are only three questions. The analyzer does not read `engines`, lockfiles or deprecation status.
 - Imports are recognized only as a top-level line that the gate can classify. Continuation declarators such as `    util = require('util'),` are not recognized.
 - No finding says the project is broken. That needs a measured run (deliverable C, fixture only).
+
+## Review fixes (November 23, 2026, after `0108b53`)
+
+An independent review found two probes that produced unsupported findings, plus a mislabeled audit count. Each fix is in the shared gate (`packages/domain/src/evidence-gate.ts`), so the API and later MCP get the same protection.
+
+- **Shadowed `require`.** A `require` line is published only if the whole file, comments and strings included, never uses the name `require` except as `require(...)` or `require.x` (property access). The gate fails closed (`meaning_mismatch`, naming the offending line) when the file:
+  - declares `require` (`var`/`let`/`const`, function, generator, class);
+  - reassigns it or assigns to a property named `require`;
+  - uses it as a parameter or a destructured name, or passes it as a value;
+  - imports, renames or creates it (`createRequire`);
+  - uses ES module syntax, contains a `with` statement, or is an `.mjs`/`.mts` file.
+
+  ES `import` lines are unaffected, and the real `middleware.js` line 3 is still STATED.
+- **Runtime context.**
+  - **Documentation:** only Markdown files (`.md`, `.markdown`) are read. The cited line must be ordinary prose, not inside front matter, a fenced or indented code block, an HTML comment, or a `<pre>`/`<code>`/`<script>`/`<style>`/`<textarea>`/`<template>` block.
+  - **CI:** only `.github/workflows/*.yml|yaml` files are read. The cited line must be the `node-version:` key directly under the `with:` of a step whose `uses:` is `actions/setup-node@…`, inside `jobs.<id>.steps`. Block scalars (`run: |`, `>-`) are content, not configuration. A workflow with tabs, anchors, aliases, merge keys, multi-line flow collections or multi-line quoted values is rejected as unsupported.
+- **Audit counts.** `otherRejectedCount` is replaced by `unlistedRejectionCount` (sent to the gate and rejected) and `skippedCandidateCount` (never sent, because the candidate matched no question). The UI explains both.
+- **Tests.** `packages/domain/test/context.test.ts` has 50 tests. The reviewer's probes are reproduced through both `createClaimReport` and `analyzeCollection`. There are 20 shadowing variants, 10 non-prose documentation contexts and 12 non-configuration CI contexts, plus positive examples: the real middleware shape, an ES import, prose after a closed comment and fence, a compact steps list, a quoted action, `with:` before `uses:`, and a trailing comment.
+- **Mutation checks.** Disabling the require-identity check fails 22 tests. Disabling the documentation-context check fails 8. Disabling the workflow-structure check fails 12.
+
+| Check (after the fixes) | Node 22.23.2 | Node 24.22.3 |
+|---|---|---|
+| domain | 110/110 | 110/110 |
+| contracts | 55/55 | 55/55 |
+| api | 125/125 | 125/125 |
+| web | 28/28 | 28/28 |
+| typecheck | 0 diagnostics | not run |
+| smoke (Edge 157) | 17/17 | not run |
+
+Known remaining limit: a whole-line affirmative statement in ordinary Markdown prose that only illustrates something (for example "Requires Node.js 18" in a migration guide) is still read as a declaration. The gate cannot judge intent in prose. The INFERRED text says what the line declares, not what the project requires.

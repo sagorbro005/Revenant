@@ -67,8 +67,11 @@ describe('analyzeCollection: fixture-shaped repository', () => {
     }
   });
 
-  it('counts other runtime candidates (e.g. "Works with node and sass.") as rejected, without listing them', () => {
-    assert.ok(a.otherRejectedCount >= 1);
+  it('counts gate rejections and skipped candidates separately, without listing them', () => {
+    // README line 5 ("Works with node and sass.") paired with the CI line is sent to the gate and rejected.
+    assert.equal(a.unlistedRejectionCount, 1);
+    // "path" (line 3, a continuation declarator) is not a declared dependency, so it is never sent to the gate.
+    assert.equal(a.skippedCandidateCount, 1);
     assert.equal(a.suppressed.length, 0);
   });
 
@@ -108,12 +111,12 @@ describe('analyzeCollection: fixture-shaped repository', () => {
 describe('analyzeCollection: what must not become a finding', () => {
   it('a CI matrix expression gives no runtime finding', () => {
     const ci = CI.replace('node-version: 24', 'node-version: ${{ matrix.node }}');
-    const a = analyzeCollection(input([rec('documentation', 'README.md', README), rec('ci_config', 'ci.yml', ci)]));
+    const a = analyzeCollection(input([rec('documentation', 'README.md', README), rec('ci_config', '.github/workflows/ci.yml', ci)]));
     assert.equal(a.findings.filter((f) => f.kind === 'runtime_mismatch').length, 0);
   });
 
   it('matching runtimes are listed as checked but not published', () => {
-    const a = analyzeCollection(input([rec('documentation', 'README.md', README), rec('ci_config', 'ci.yml', CI.replace('24', '20'))]));
+    const a = analyzeCollection(input([rec('documentation', 'README.md', README), rec('ci_config', '.github/workflows/ci.yml', CI.replace('24', '20'))]));
     assert.equal(a.findings.length, 0);
     assert.deepEqual(a.suppressed.map((s) => [s.kind, s.errors.map((e) => e.code)]), [['runtime_mismatch', ['relation_not_satisfied']]]);
   });
