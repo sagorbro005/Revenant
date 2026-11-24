@@ -1,6 +1,6 @@
 # REVENANT status
 
-Last updated: November 23, 2026, after the `verify_repair` reconciliation fix, the deployment plan and the submission checklist. Update this file at the end of every deliverable.
+Last updated: November 24, 2026, after the runner data-directory ownership and bounded-extraction fixes. Update this file at the end of every deliverable.
 
 ## Resume in a fresh chat
 
@@ -12,7 +12,11 @@ Last updated: November 23, 2026, after the `verify_repair` reconciliation fix, t
 3. **Milestone 6, the MCP server, is built and tested locally** (`apps/mcp`, `.kiro/specs/mcp-server/`), including the `verify_repair` reconciliation fix. **No call from Kiro itself has been made yet.** The owner must add the Kiro MCP entry (Kiro blocks the agent from writing `.kiro/settings/`), then the agent records real Kiro calls. Calls from an external MCP client process do not count as a Kiro connection.
 4. **Local deployment preparation is done; nothing is deployed** (`docs/deployment-plan.md`, `deploy/`):
    - rate limits, the public-host setting and storage bounds with cleanup are built;
-   - the runner limit probes pass 21/21 on Docker Desktop;
+   - each runner data directory has one owner: a lock with a heartbeat, and recovery only of demonstrably abandoned work;
+   - run outputs are copied within a streamed extraction budget;
+   - the verification scripts use their own data directories (`--data-dir`);
+   - the runner limit probes pass 21/21 and the storage checks 8/8 on Docker Desktop;
+   - the container `/home/node` volume still has no quota (a separate, documented limitation);
    - the deployment platform (Linux, rootless Docker) is **not verified**, because it is not provisioned.
 
    Still pending, explicitly:
@@ -34,7 +38,7 @@ Last updated: November 23, 2026, after the `verify_repair` reconciliation fix, t
 | Controlled repair demo | Works. **Run verification** runs real offline containers on the pinned Node 24.22.3 image: the unmodified fixture fails its build (`util.isString is not a function`), the gate publishes the measured failure, the reviewed patch is applied to a clean copy, the same checks pass, and a receipt is produced. Labelled SYNTHETIC throughout. Run artifacts and check results are validated fail-closed. Each step's retained log bytes are kept and served at their advertised digest (capped logs are labelled). |
 | Isolated runner | Wired into the app for the demo fixture only (`apps/api/src/runner/`). It is a local controller on Docker Desktop, not a separate hosted worker. |
 | MCP server (`apps/mcp`) | Works locally over stdio against the running API. It has 7 read-only tools: report, evidence search, recovery plan, project list, and `verify_repair`. `verify_repair` retrieves a verification and re-checks it: receipt hash; records reconciled with the receipt; log digests and command headers; identity recomputed; verdict re-derived. It never runs anything. Drift and last-known-good answer `unavailable` / `unknown`. Calls from an external stdio MCP client were recorded. **No call from Kiro itself yet** (see Next concrete task). |
-| Deployment safeguards | Built and tested locally:<br>- per-client and global rate limits on the two POST endpoints;<br>- `REVENANT_PUBLIC_HOST` and loopback proxy trust;<br>- storage bounds for imports, verifications and logs, the npm cache, run outputs and free space;<br>- failed-run cleanup (work directories, and stopped containers and unused volumes at startup);<br>- resource-limit events (OOM kill, process limit) treated as setup failures.<br>Deployment files are in `deploy/`. **Not deployed.** The limit probes have not been run on the deployment platform. |
+| Deployment safeguards | Built and tested locally:<br>- per-client and global rate limits on the two POST endpoints;<br>- `REVENANT_PUBLIC_HOST` and loopback proxy trust;<br>- storage bounds for imports, verifications and logs, and the npm cache;<br>- run outputs copied within a streamed extraction budget, with entry validation;<br>- free disk checked first, as a precondition (not a quota);<br>- one controller per runner data directory (lock and heartbeat);<br>- failed-run cleanup only of a demonstrably abandoned owner's work (work directories, and containers and volumes labelled with this directory and the old owner);<br>- resource-limit events (OOM kill, process limit) treated as setup failures.<br>Deployment files are in `deploy/`. **Not deployed.** The limit probes have not been run on the deployment platform. |
 | CI/issue/PR history, drift, last known good | Not started. The MCP tools report them as unavailable/unknown. |
 
 ## How to try it
@@ -64,6 +68,9 @@ If another process is already importing the same repository, `import` waits up t
 |---|---|---|
 | `npm test` workspaces (after the deployment safeguards) | 432 pass: domain 132, contracts 55, api 182, mcp 27, web 36 | same 432 pass |
 | Runner limit probes (`node scripts/probe-runner-limits.ts`) | 21/21 on Docker Desktop 29.9.2 (WSL2, cgroup v2). Memory: OOM kill at about 1984 MiB. Processes refused at 504. CPU ratio 2.02. `/tmp` 256 MiB. No egress or DNS. Not run on the deployment platform. | n/a |
+| `npm test` workspaces (after ownership and bounded extraction) | 448 pass: domain 132, contracts 55, api 198, mcp 27, web 36 | same 448 pass |
+| Real storage checks (`node scripts/check-runner-storage.ts`) | 8/8 on Docker Desktop:<br>- 96 MiB of output under a 64 MiB budget: refused at 67108864 bytes, peak on disk 67108864, nothing kept;<br>- under a 128 MiB budget: extracted;<br>- a symbolic link is refused;<br>- the sweep removed only the abandoned owner's 2 containers and 2 volumes of this directory, and left the current owner's, another directory's and unlabelled ones. | n/a |
+| Real ownership checks | `verify-demo.ts --data-dir data/runner` refused (exit 3) while the server held the lock, and the 9 stored records were unchanged. Through the server: `ver_1482e449…` restored with the bounded copy. On isolated directories at the same time: `ver_033716ca…` restored (cache acquired) and negative `ver_0f47809a…` still_failing. No work directories, containers or volumes left. | n/a |
 | Real runs with the new harness (limit counters) | `ver_eceeb5ff…` restored; negative `ver_5f8d207c…` still_failing; `ver_9fba9d0f…` restored from an empty cache, so acquisition ran too. No work directories, containers or volumes left. | n/a |
 | Real MCP calls over stdio (`node scripts/mcp-demo.ts`, an SDK client, not Kiro) | 8 calls. The report, search, plan and `verify_repair` (4/4 checks) returned as recorded in `.kiro/specs/mcp-server/tasks.md`. | not run |
 | Real verification after the identity fix | `ver_c5712f8d…` restored, with every essential identity confirmed against the profile; negative control `ver_6845a36c…` still_failing | n/a |
@@ -139,6 +146,7 @@ The token is sent only to `api.github.com`. Tests show it is not written to the 
 | Nov 23 | Deliverable C at `e423bbe`: 347 tests, 20/20 smoke checks, 5 of 5 real demo verifications restored, 1 real negative control still_failing. A third review found that `verdictFor` and the artifact parser accepted inconsistent evidence (`Number('')` became exit code 0), and that receipts hashed log bytes that were deleted. Fixed in the commit after it. | `.kiro/specs/controlled-repair/tasks.md` |
 | Nov 23 | Verification-integrity fixes at `08a5998`: 377 tests, 1 real restored run, 1 real negative control. | same, tasks 8 to 12 |
 | Nov 23 | Review of `c372e6c`: `restored` was possible with no identity evidence. Fixed in the next commit: 386 tests, a real restored run with every essential identity confirmed, and a negative control. | `.kiro/specs/controlled-repair/tasks.md` tasks 13 to 15 |
+| Nov 24 | Review of `cee570a` found two problems: the startup sweep could delete another controller's active work (the scripts shared `data/runner`), and output limits were applied only after an unbounded `docker cp`. Both fixed: per-directory ownership lock, labelled sweep, streamed extraction budget. 448 tests. | `docs/deployment-plan.md` |
 | Nov 23 | Deployment safeguards and bounds: 432 tests; 21/21 limit probes on Docker Desktop. The memory probe showed that an OOM-killed process can leave the container at exit 0; limit events are now setup failures. | `docs/deployment-plan.md` |
 | Nov 23 | MCP server: 7 read-only tools, 18 protocol tests, 10/10 mutations caught, real stdio calls against the workspace API. The Kiro config was not installed: the write was blocked by a permission rule. | `.kiro/specs/mcp-server/tasks.md` |
 | Nov 23 | Acceptance pass from a clean clone: 2 live imports through the form (the first was rate-limited and reported as partial), 2 demo runs (one from an empty cache), keyboard and 360 px checks, 32/32. One overflow was fixed in `27cdc80`. | this file, "Acceptance pass" |

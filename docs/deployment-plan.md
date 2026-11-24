@@ -39,11 +39,12 @@ Status after November 23, 2026 (local work, tested locally; nothing deployed):
 | Imports (collections in SQLite) | 300 collections; database plus WAL at most 1 GiB; at least 1 GiB free | New imports refused: 507 `storage_limit_reached` or `insufficient_storage`. **Nothing is deleted.** | One collection holds at most 30 files of 100 KiB plus 100 commits with messages capped at 8 KiB: about 4 MiB. The 1 GiB database cap is the binding limit. |
 | Verification records and retained logs | Newest 100 records of the current format, each with its logs | The oldest are deleted after each run, with their logs. Records written before log retention (format 1) are never touched by the app. | 7 steps × 256 KiB of log plus the record: about 2 MiB each, about 200 MiB in total |
 | npm cache | One cache, at most 512 MiB | Caches for other lockfiles are removed before a new acquisition. An oversized acquisition is a setup failure and is not kept. | 512 MiB (measured cache: 1.7 MB on disk with the record) |
-| Run outputs copied from a container | 64 MiB for execution, 768 MiB for acquisition; at least 4 GiB free before copying | Not copied, or discarded; the run is a setup failure with the reason | 768 MiB transiently, during one acquisition |
-| Free space to start a verification | at least 4 GiB | 507 `insufficient_storage` | n/a |
-| Failed-run leftovers | Work directory removed after every run, success or failure; leftover work directories removed at startup; stopped `rev-run-*` containers and unused `rev-run-*` volumes removed at startup | Running containers are left alone; Docker refuses to remove a volume in use | Until the next restart: one run's volume |
+| Run outputs extracted from a container | **Extraction budget** per run: 64 MiB for execution, 768 MiB for acquisition. Enforced **during** the copy: `docker cp <container>:/home/node/out -` streams a tar archive, which is counted while it is spooled, and the copy is stopped and killed before the next chunk would cross the budget. The archive is then extracted with strict checks: only directories and regular files under `out/`; no links, devices, `..`, absolute paths or duplicates; checksums verified; a truncated archive or a nonzero `docker cp` exit is rejected. | The run is a setup failure with the reason, and the partial archive and anything extracted are removed | At most the budget for the archive plus the budget for the extracted files: 1.5 GiB during one acquisition, 128 MiB during one execution |
+| Free disk before writing | A precondition, **not a quota**: copying starts only with at least 4 GiB plus twice the extraction budget free. Starting a verification also needs 4 GiB free. | Not copied (setup failure), or 507 `insufficient_storage` | n/a |
+| Data-directory ownership | One controller per runner data directory, through an exclusive lock file with a heartbeat. A second controller (server or script) refuses before any cleanup. The lock is taken over only when the owner is demonstrably gone: its process no longer exists on this host, or no heartbeat for 60 s. | Refused: the server serves the demo read-only, and a script exits 3 | n/a |
+| Failed-run leftovers | Work directory removed after every run, success or failure. Leftovers of a demonstrably abandoned owner are removed only by the controller that then holds the lock: its work directories, plus containers and volumes **labelled with this data directory and the old owner's token**. Another directory's runs, the current owner's own stopped containers (still being copied) and unlabelled containers are never touched. | Abandoned containers are removed even if still running (their owner is gone). Docker refuses to remove a volume in use. | Until the next claim: one abandoned run's volume |
 | Container `/tmp` | 256 MiB tmpfs (verified) | Writes fail | 256 MiB of memory |
-| Container `/home/node` volume | **No quota**: Docker local volumes have none on overlay2/ext4 (a 300 MiB write succeeded) | Bounded only by the 4 GiB free-space check before the run, the output-size bound, and the 10-minute wall time | The fixture is REVENANT's own code; imported code never runs. Recorded as a limitation. |
+| Container `/home/node` volume (**separate limitation**) | **No quota**: Docker local volumes have none on overlay2/ext4 (a 300 MiB write succeeded). The extraction budget limits what is copied **out**, not what a run writes **inside** its volume. | Bounded in practice only by the free disk at the start, and the 10-minute wall time | Up to the free disk of the Docker data root. The fixture is REVENANT's own code; imported code never runs. A size-limited volume (for example an XFS project quota, or a loop-mounted filesystem per run) would close this; not built. |
 | Server log | journald: 200 MB, 30 days (`deploy/journald-revenant.conf`); Caddy access log: 5 × 20 MiB | Rotation | 300 MB |
 
 ### Resource-limit probes on this machine (November 23, 2026)
@@ -75,8 +76,10 @@ The memory probe found a real gap, which is now fixed. Before, a run whose proce
 9. Turn on automatic Lightsail snapshots (daily, keep 7).
 10. Run `node scripts/probe-runner-limits.ts` as user `revenant`. **All probes must pass, or stop here.**
 11. Run acceptance on the host:
-    - `node scripts/verify-demo.ts 3` (3 restored);
-    - `node scripts/verify-demo-negative.ts` (still_failing);
+    - `node scripts/check-runner-storage.ts` (8/8);
+    - `node scripts/verify-demo.ts 3 --data-dir /var/lib/revenant/acceptance/verify` (3 restored);
+    - `node scripts/verify-demo-negative.ts --data-dir /var/lib/revenant/acceptance/negative` (still_failing);
+    - `node scripts/verify-demo.ts 1 --data-dir /var/lib/revenant/runner` while the service runs (must refuse, exit 3);
     - from the owner's machine: `node scripts/smoke-web.mjs` against the build, and `node scripts/accept-web.mjs --base https://<host>`;
     - one live import.
 

@@ -6,7 +6,6 @@ import { FetchTransport } from './github/transport.ts';
 import { createApp } from './http/server.ts';
 import { ImportService } from './ingest/service.ts';
 import { DemoService } from './runner/demo.ts';
-import { sweepRunnerLeftovers } from './runner/runner.ts';
 import { RATE_RULES, RateLimiter, admitImport, admitVerification, freeBytes } from './safeguards.ts';
 import { existsSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -27,9 +26,13 @@ if (recovery.interrupted.length > 0 || recovery.active.length > 0) {
 // Runner state lives next to the database (git-ignored). Verifications run real containers only when requested.
 const dataDir = dirname(resolve(env.dbPath));
 const demo = new DemoService({ dataDir: join(dataDir, 'runner') });
-// Failed-run leftovers from a crashed or killed earlier process: stopped rev-run-* containers and unused volumes.
-const swept = sweepRunnerLeftovers();
-process.stderr.write(`${JSON.stringify({ event: 'runner_sweep', workDirs: demo.sweptWorkDirs, containers: swept.containers, volumes: swept.volumes, docker: swept.docker })}\n`);
+// Claim the runner data directory. Only with its lock held are an abandoned earlier owner's leftovers removed
+// (work directories, and containers and volumes labelled for this directory). If another live controller owns it,
+// nothing is removed and this server serves the demo read-only.
+const claimed = demo.claim();
+process.stderr.write(`${JSON.stringify(claimed.ok
+  ? { event: 'runner_claim', ok: true, recoveredFrom: demo.recoveredFrom, workDirs: demo.sweptWorkDirs, docker: demo.sweptDocker }
+  : { event: 'runner_claim', ok: false, reason: claimed.reason })}\n`);
 
 const dbBytes = (): number => [env.dbPath, `${env.dbPath}-wal`].reduce((n, p) => n + (existsSync(p) ? statSync(p).size : 0), 0);
 const app = createApp({
@@ -52,6 +55,7 @@ process.stderr.write(`REVENANT API listening on http://127.0.0.1:${env.port}${en
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.on(signal, () => {
     void app.close().then(() => {
+      demo.close();
       db.close();
       process.exit(0);
     });

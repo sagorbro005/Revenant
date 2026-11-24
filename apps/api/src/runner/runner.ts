@@ -7,8 +7,21 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { containerName, dockerRunArgs, LIMITS, volumeName } from './docker-args.ts';
 import type { RunSpec } from './docker-args.ts';
-import { DEFAULT_BOUNDS, freeBytes, treeBytes } from '../safeguards.ts';
+import { DEFAULT_BOUNDS, freeBytes } from '../safeguards.ts';
 import type { StorageBounds } from '../safeguards.ts';
+import { copyOutBounded, dockerCpSource } from './extract.ts';
+
+/** Docker labels on every runner container and volume. */
+export const LABEL_DATADIR = 'revenant.datadir';
+export const LABEL_OWNER = 'revenant.owner';
+export interface RunLabels {
+  /** Stable ID of the runner data directory (hash of its absolute path). */
+  readonly dataDirId: string;
+  /** Token of the controller that holds that directory's lock. */
+  readonly owner: string;
+}
+
+export const dataDirIdOf = (dir: string): string => createHash('sha256').update(resolve(dir)).digest('hex').slice(0, 16);
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = resolve(HERE, '../../../..');
@@ -271,18 +284,25 @@ export function pinnedImageId(): string | null {
 }
 
 /**
- * Removes runner leftovers from a crashed or killed controller: STOPPED containers named rev-run-* and unused
- * rev-run-* volumes. Running containers are left alone (another controller may own them), and Docker itself refuses
- * to remove a volume that is in use. Best effort; returns what was removed.
+ * Removes the containers and volumes of ABANDONED controllers of one runner data directory: those labelled with
+ * that directory's ID and an owner token other than the current owner's. Call it only while holding the data
+ * directory's lock, which guarantees that every other owner of that directory is gone. Containers of other data
+ * directories, and unlabelled containers, are never touched. Best effort; returns what was removed.
  */
-export function sweepRunnerLeftovers(): { containers: number; volumes: number; docker: boolean } {
-  const ps = docker(['ps', '-a', '-q', '--filter', 'name=^rev-run-', '--filter', 'status=exited', '--filter', 'status=created', '--filter', 'status=dead'], true, 20_000);
+export function sweepRunnerLeftovers(labels: RunLabels): { containers: number; volumes: number; docker: boolean } {
+  const ps = docker(['ps', '-a', '--filter', `label=${LABEL_DATADIR}=${labels.dataDirId}`, '--format', `{{.ID}}|{{.Label "${LABEL_OWNER}"}}`], true, 20_000);
   if (!ps.ok) return { containers: 0, volumes: 0, docker: false };
   let containers = 0;
-  for (const id of ps.out.split('\n').filter((s) => /^[0-9a-f]{12,64}$/.test(s))) if (docker(['rm', id], true, 20_000).ok) containers += 1;
-  const vols = docker(['volume', 'ls', '-q', '--filter', 'name=rev-run-'], true, 20_000);
+  for (const line of ps.out.split('\n')) {
+    const [id, owner] = line.split('|');
+    if (id !== undefined && /^[0-9a-f]{12,64}$/.test(id) && owner !== labels.owner && docker(['rm', '-f', id], true, 20_000).ok) containers += 1;
+  }
+  const vols = docker(['volume', 'ls', '--filter', `label=${LABEL_DATADIR}=${labels.dataDirId}`, '--format', `{{.Name}}|{{.Label "${LABEL_OWNER}"}}`], true, 20_000);
   let volumes = 0;
-  for (const name of vols.out.split('\n').filter((s) => /^rev-run-[0-9a-f]{24}$/.test(s))) if (docker(['volume', 'rm', name], true, 20_000).ok) volumes += 1;
+  for (const line of vols.out.split('\n')) {
+    const [name, owner] = line.split('|');
+    if (name !== undefined && /^rev-run-[0-9a-f]{24}$/.test(name) && owner !== labels.owner && docker(['volume', 'rm', name], true, 20_000).ok) volumes += 1;
+  }
   return { containers, volumes, docker: true };
 }
 
@@ -302,14 +322,20 @@ export async function runContainer(
   phase: RunSpec['phase'],
   mounts: RunSpec['mounts'],
   env: Record<string, string>,
-  options: { readonly bounds?: StorageBounds; readonly freeBytes?: (dir: string) => number } = {},
+  options: {
+    readonly bounds?: StorageBounds;
+    readonly freeBytes?: (dir: string) => number;
+    /** Ownership labels for the container and its volume, so cleanup only ever touches an abandoned owner's runs. */
+    readonly labels?: RunLabels;
+  } = {},
 ): Promise<ContainerRun> {
   const runId = `run_${randomBytes(12).toString('hex')}`;
-  const spec: RunSpec = { name: runId.replace('_', '-'), phase, image: RUNNER_IMAGE, mounts, env, script: 'demo.sh', scriptArgs: [mode] };
+  const labels: Record<string, string> = options.labels === undefined ? {} : { [LABEL_DATADIR]: options.labels.dataDirId, [LABEL_OWNER]: options.labels.owner };
+  const spec: RunSpec = { name: runId.replace('_', '-'), phase, image: RUNNER_IMAGE, mounts, env, script: 'demo.sh', scriptArgs: [mode], labels };
   const args = dockerRunArgs(spec);
   const raw = join(workDir, runId);
   mkdirSync(raw, { recursive: true });
-  docker(['volume', 'create', volumeName(spec)]);
+  docker(['volume', 'create', ...Object.entries(labels).flatMap(([k, v]) => ['--label', `${k}=${v}`]), volumeName(spec)]);
   const startedAt = new Date().toISOString();
   let timedOut = false;
   const containerExit = await new Promise<number | null>((done) => {
@@ -328,21 +354,19 @@ export async function runContainer(
     });
   });
   const finishedAt = new Date().toISOString();
-  // Storage bounds: do not copy outputs onto a nearly full disk, and reject outputs larger than the phase allows.
+  // Extraction budget: the copy is streamed and stopped as soon as it would pass the phase's budget, so at most the
+  // budget is written for the archive and at most the budget for the extracted files. The free-space check is a
+  // precondition (do not start writing onto a nearly full disk), not a quota.
   const bounds = options.bounds ?? DEFAULT_BOUNDS;
-  const maxOutput = phase === 'acquire' ? bounds.maxAcquireOutputBytes : bounds.maxExecuteOutputBytes;
+  const budget = phase === 'acquire' ? bounds.maxAcquireOutputBytes : bounds.maxExecuteOutputBytes;
   let copyProblem: string | null = null;
   let copied = false;
-  if ((options.freeBytes ?? freeBytes)(raw) < bounds.minFreeBytesForVerification) {
-    copyProblem = 'Less free disk than the verification bound; run outputs were not copied.';
+  if ((options.freeBytes ?? freeBytes)(raw) < bounds.minFreeBytesForVerification + 2 * budget) {
+    copyProblem = 'Less free disk than the verification bound plus the extraction budget; run outputs were not copied.';
   } else {
-    copied = docker(['cp', `${containerName(spec)}:/home/node/out`, raw], true, 120_000).ok;
-    const size = treeBytes(join(raw, 'out'));
-    if (copied && size > maxOutput) {
-      rmSync(join(raw, 'out'), { recursive: true, force: true });
-      copied = false;
-      copyProblem = `The run outputs had ${size} bytes, more than the ${maxOutput}-byte bound for this phase. They were discarded.`;
-    }
+    const r = await copyOutBounded(dockerCpSource(containerName(spec)), raw, budget);
+    copied = r.ok;
+    if (!r.ok) copyProblem = r.problem;
   }
   const inspected = docker(['inspect', '--format', '{{.Image}} {{.State.OOMKilled}}', containerName(spec)], true, 20_000);
   const [inspectedImage, inspectedOom] = inspected.ok ? inspected.out.split(' ') : [];

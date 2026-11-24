@@ -24,7 +24,7 @@ Node.js 22.18 or newer (tested on 22.23.2 and 24.22.3).
 
 ```sh
 npm ci --ignore-scripts
-npm test                    # 432 tests, no network
+npm test                    # 448 tests, no network
 npm run typecheck           # strict TypeScript, 0 diagnostics
 
 # Offline replay of a real recorded capture. Creates ./data/revenant.db (git-ignored).

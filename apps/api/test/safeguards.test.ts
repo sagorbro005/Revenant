@@ -193,8 +193,15 @@ describe('Runner storage: retention, caches and failed-run leftovers', () => {
     mkdirSync(join(dataDir, 'work', `ver_${'b'.repeat(24)}`, 'run_x', 'out'), { recursive: true });
     writeFileSync(join(dataDir, 'work', `ver_${'b'.repeat(24)}`, 'run_x', 'out', 'leftover'), 'x');
     const next = demoWith(dataDir, { before: 'fail_build', after: 'pass' });
+    assert.equal(next.sweptWorkDirs, 0, 'construction removes nothing');
+    assert.equal(existsSync(join(dataDir, 'work', `ver_${'b'.repeat(24)}`)), true);
+    assert.equal(next.claim().ok, false, 'the first service still owns the directory');
+    assert.equal(existsSync(join(dataDir, 'work', `ver_${'b'.repeat(24)}`)), true, 'a refused claim removes nothing');
+    failing.close();
+    assert.equal(next.claim().ok, true);
     assert.equal(next.sweptWorkDirs, 1);
     assert.deepEqual(readdirSync(join(dataDir, 'work')), []);
+    next.close();
   });
 
   it('keeps one npm cache: other lockfile caches are removed, and an oversized acquisition is refused and not kept', async () => {

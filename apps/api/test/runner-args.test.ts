@@ -32,6 +32,15 @@ describe('runner isolation policy', () => {
     assert.deepEqual(valueOf(args, '--network'), ['bridge']);
     assert.ok(valueOf(args, '--env').includes('npm_config_ignore_scripts=true'));
   });
+  it('ownership labels are passed as metadata only, and malformed labels are refused', () => {
+    const args = dockerRunArgs({ ...base, labels: { 'revenant.datadir': '0123456789abcdef', 'revenant.owner': 'a'.repeat(32) } });
+    assert.deepEqual(valueOf(args, '--label'), ['revenant.datadir=0123456789abcdef', `revenant.owner=${'a'.repeat(32)}`]);
+    for (const labels of [{ 'com.docker.x': 'y' }, { 'revenant.owner': 'A B' }, { 'revenant.owner': 'x=y' }]) {
+      assert.throws(() => dockerRunArgs({ ...base, labels }), /invalid label/, JSON.stringify(labels));
+    }
+    assert.throws(() => assertSafe([...args.slice(0, 1), '--label', 'revenant.owner=x=y', ...args.slice(1)], 'execute'), /unexpected label/);
+  });
+
   it('rejects unpinned images, forbidden env, bad arguments and unsafe argv', () => {
     assert.throws(() => dockerRunArgs({ ...base, image: 'node:24' }), /pinned/);
     assert.throws(() => dockerRunArgs({ ...base, env: { GITHUB_TOKEN: 'x' } }), /forbidden/);

@@ -16,7 +16,12 @@ export interface RunSpec {
   readonly env: Readonly<Record<string, string>>;
   readonly script: string;
   readonly scriptArgs: readonly string[];
+  /** Ownership labels (revenant.<name> = [a-z0-9-]). Metadata only; they change nothing inside the container. */
+  readonly labels?: Readonly<Record<string, string>>;
 }
+
+const LABEL_KEY = /^revenant\.[a-z]{1,32}$/;
+const LABEL_VALUE = /^[a-z0-9-]{1,64}$/;
 
 export const LIMITS = Object.freeze({ cpus: '2', memory: '2g', pids: '512', nofile: '4096:4096', tmpfs: '/tmp:rw,exec,nosuid,size=256m' });
 
@@ -41,9 +46,13 @@ export function dockerRunArgs(spec: RunSpec): string[] {
     if (FORBIDDEN_ENV.test(k)) throw new Error(`forbidden env name ${k}`);
     if (typeof v !== 'string' || v.includes('\n')) throw new Error(`invalid env value for ${k}`);
   }
+  for (const [k, v] of Object.entries(spec.labels ?? {})) {
+    if (!LABEL_KEY.test(k) || typeof v !== 'string' || !LABEL_VALUE.test(v)) throw new Error(`invalid label ${k}`);
+  }
   const args = [
     'run',
     '--name', containerName(spec),
+    ...Object.keys(spec.labels ?? {}).sort().flatMap((k) => ['--label', `${k}=${spec.labels![k]}`]),
     '--user', '1000:1000',
     '--read-only',
     '--tmpfs', LIMITS.tmpfs,
@@ -103,6 +112,10 @@ export function assertSafe(args: readonly string[], phase: Phase): void {
       if (!m.endsWith(',readonly')) fail('bind mounts must be read-only');
       if (!/,dst=\/(harness|inputs|fixture),readonly$/.test(m)) fail('unexpected bind mount target');
     } else if (!/^type=volume,src=rev-[a-z0-9-]+,dst=\/home\/node$/.test(m)) fail('unexpected mount');
+  }
+  for (const l of at('--label')) {
+    const [k, v, ...rest] = l.split('=');
+    if (rest.length > 0 || k === undefined || v === undefined || !LABEL_KEY.test(k) || !LABEL_VALUE.test(v)) fail('unexpected label');
   }
   for (const e of at('--env')) {
     if (!e.includes('=')) fail('env without explicit value passes host environment');

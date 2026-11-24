@@ -5,8 +5,10 @@ import type { Analysis, ClaimResult, ExecutionProfile, IdentityComparison, RunId
 import { randomBytes } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { EXPECTED_COMMANDS, FIXTURE_DIR, HARNESS_DIR, LOG_CAP_BYTES, PATCH_FILE, RUNNER_IMAGE, dockerStatus, pinnedImageId, runContainer, sha256, treeDigest } from './runner.ts';
-import type { ContainerRun } from './runner.ts';
+import { EXPECTED_COMMANDS, FIXTURE_DIR, HARNESS_DIR, LOG_CAP_BYTES, PATCH_FILE, RUNNER_IMAGE, dataDirIdOf, dockerStatus, pinnedImageId, runContainer, sha256, sweepRunnerLeftovers, treeDigest } from './runner.ts';
+import type { ContainerRun, RunLabels } from './runner.ts';
+import { DataDirLock } from './ownership.ts';
+import type { LockEnv, LockOwner } from './ownership.ts';
 import { DEFAULT_BOUNDS, treeBytes } from '../safeguards.ts';
 import type { StorageBounds } from '../safeguards.ts';
 
@@ -98,6 +100,10 @@ export interface DemoServiceOptions {
   readonly imageId?: () => string | null;
   /** Storage bounds (retention, cache size). Defaults to DEFAULT_BOUNDS. */
   readonly bounds?: StorageBounds;
+  /** Lock settings (stale time, process checks). Replaceable in tests. */
+  readonly lock?: LockEnv;
+  /** Docker sweep of an abandoned owner's labelled containers and volumes. Defaults to the real one with the real runner. */
+  readonly sweepDocker?: (labels: RunLabels) => { containers: number; volumes: number; docker: boolean };
   readonly fixtureDir?: string;
   readonly patchFile?: string;
 }
@@ -139,10 +145,47 @@ export class DemoService {
   #current: Verification | null = null;
   #latest: Verification | null = null;
   readonly #bounds: StorageBounds;
-  /** Work directories left by runs that ended without cleanup (a crash or kill), removed at construction. */
-  readonly sweptWorkDirs: number;
+  #lock: DataDirLock | null = null;
+  /** Work directories of an abandoned earlier owner, removed when this service claimed the data directory. */
+  sweptWorkDirs = 0;
+  /** Docker leftovers of an abandoned earlier owner removed at claim, or null when no Docker sweep ran. */
+  sweptDocker: { containers: number; volumes: number; docker: boolean } | null = null;
+  /** The earlier owner whose lock was taken over, if any. */
+  recoveredFrom: (LockOwner & { why: string }) | null = null;
   /** Verification records removed by retention since construction. */
   pruned = 0;
+
+  /**
+   * Becomes the only controller of this data directory, or refuses. Only after the lock is held are leftovers
+   * removed: while it is held no other controller can be working here, so any work directory present, and any
+   * container or volume labelled for this directory by another owner, belongs to an owner that is demonstrably gone
+   * (its process no longer exists on this host, or it stopped sending heartbeats).
+   */
+  claim(): { ok: true } | { ok: false; reason: string; owner: LockOwner | null } {
+    if (this.#lock !== null && this.#lock.held()) return { ok: true };
+    const r = DataDirLock.acquire(this.#o.dataDir, this.#o.lock ?? {});
+    if (!r.ok) return { ok: false, reason: r.reason, owner: r.owner };
+    this.#lock = r.lock;
+    this.recoveredFrom = r.recovered;
+    const work = join(this.#o.dataDir, 'work');
+    const leftovers = existsSync(work) ? readdirSync(work) : [];
+    for (const name of leftovers) rmSync(join(work, name), { recursive: true, force: true });
+    this.sweptWorkDirs = leftovers.length;
+    // A fake runner (tests) creates no containers, so the real Docker sweep runs only with the real runner.
+    const sweep = this.#o.sweepDocker ?? (this.#o.runner === undefined ? sweepRunnerLeftovers : null);
+    this.sweptDocker = sweep === null ? null : sweep(this.#labels());
+    return { ok: true };
+  }
+
+  /** Stops the heartbeat and releases the data directory lock (only if this service still holds it). */
+  close(): void {
+    this.#lock?.release();
+    this.#lock = null;
+  }
+
+  #labels(): RunLabels {
+    return { dataDirId: dataDirIdOf(this.#o.dataDir), owner: this.#lock!.owner.token };
+  }
 
   constructor(options: DemoServiceOptions) {
     this.#o = options;
@@ -150,12 +193,7 @@ export class DemoService {
     this.#patch = options.patchFile ?? PATCH_FILE;
     this.#runner = options.runner ?? runContainer;
     this.#bounds = options.bounds ?? DEFAULT_BOUNDS;
-    // No verification runs in this process yet, so every work directory here is a leftover. This assumes one
-    // DemoService per data directory, which server-main and the scripts follow (the scripts use their own data dirs).
-    const work = join(options.dataDir, 'work');
-    const leftovers = existsSync(work) ? readdirSync(work) : [];
-    for (const name of leftovers) rmSync(join(work, name), { recursive: true, force: true });
-    this.sweptWorkDirs = leftovers.length;
+    // Construction only reads. Nothing is cleaned up until claim() holds this data directory's lock.
     mkdirSync(join(options.dataDir, 'verifications'), { recursive: true });
     const stored = readdirSync(join(options.dataDir, 'verifications')).filter((f) => f.endsWith('.json')).sort();
     for (const f of stored) {
@@ -252,6 +290,8 @@ export class DemoService {
   /** Starts a verification, or returns the one already running (single-flight). */
   start(): { id: string; shared: boolean; unavailable?: string } {
     if (this.#current !== null && this.#current.state === 'running') return { id: this.#current.id, shared: true };
+    const claimed = this.claim();
+    if (!claimed.ok) return { id: '', shared: false, unavailable: `${claimed.reason} Verifications run only from the controller that owns the data directory.` };
     const docker = (this.#o.docker ?? dockerStatus)();
     if (!docker.available) return { id: '', shared: false, unavailable: docker.detail };
     const v: Verification = {
@@ -320,7 +360,7 @@ export class DemoService {
     // One cache at a time: caches for other lockfile digests are removed before a new one is acquired.
     const root = join(this.#o.dataDir, 'cache');
     if (existsSync(root)) for (const name of readdirSync(root)) rmSync(join(root, name), { recursive: true, force: true });
-    const run = await this.#runner(work, 'cache', 'acquire', [{ host: HARNESS_DIR, container: '/harness' }, { host: this.#fixture, container: '/fixture' }], {});
+    const run = await this.#runner(work, 'cache', 'acquire', [{ host: HARNESS_DIR, container: '/harness' }, { host: this.#fixture, container: '/fixture' }], {}, { labels: this.#labels(), bounds: this.#bounds });
     if (run.status !== 'completed') throw new Error(`Dependency acquisition did not complete (${run.status}: ${run.reason}).`);
     const recorded = readIf(join(run.outDir, 'cache.digest'));
     const size = treeBytes(join(run.outDir, 'npm-cache'));
@@ -363,7 +403,7 @@ export class DemoService {
       { host: HARNESS_DIR, container: '/harness' },
       { host: this.#fixture, container: '/fixture' },
       { host: inputs, container: '/inputs' },
-    ], env);
+    ], env, { labels: this.#labels(), bounds: this.#bounds });
     const css: Record<string, string> = {};
     const cssDir = join(run.outDir, 'css');
     if (existsSync(cssDir)) for (const f of readdirSync(cssDir)) if (/^[a-z]+\.css$/.test(f)) css[f.slice(0, -4)] = readFileSync(join(cssDir, f), 'utf8');

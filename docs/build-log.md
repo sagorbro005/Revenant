@@ -264,3 +264,33 @@ The work was imported unchanged into git as commit `835baa7`.
   - the official-rules check (HTTP 403).
 
   Nothing was published, deployed or paid for.
+
+### 18. Runner data-directory ownership and bounded extraction, November 24, 2026
+
+- Tool: Kiro IDE agent. Model as reported by the session: Claude Opus 5.5.
+- Human did: commissioned a review of `cee570a`. It confirmed 432 tests, type checking and the build. It then found two problems:
+  - `DemoService` swept its work directory unconditionally, while `scripts/verify-demo.ts` used the server's `data/runner`;
+  - output limits were checked only after an unbounded `docker cp`.
+- Agent did (reproduced):
+  - **Ownership lock.** Added `apps/api/src/runner/ownership.ts`: an exclusive lock file per runner data directory with immutable content, its modification time as the heartbeat, and a takeover only when the owner's process is gone (same host) or it has had no heartbeat for 60 s. The takeover is atomic (rename aside, verify, restore if a live lock raced in).
+  - **Claim before cleanup.** `DemoService` no longer deletes anything at construction. `claim()` takes the lock and only then removes the abandoned owner's work. `start()` refuses without the lock. The server claims at startup.
+  - **Labelled sweep.** Containers and volumes now carry `revenant.datadir` and `revenant.owner` labels. The sweep removes only those of this directory with another owner's token.
+  - **Script directories.** The scripts take `--data-dir` and default to `data/verify-demo` and `data/runner-negative`.
+  - **Bounded extraction.** Added `apps/api/src/runner/extract.ts`: `docker cp … -` is spooled within the extraction budget and killed when the budget is reached. The tar is then extracted with path, type, duplicate, checksum and truncation checks, and partial output is removed. The free-space check stays as a precondition.
+  - **Tests.** 16 new tests, including a real second-process regression (a mid-run child's work survives; a killed child's work is recovered) and endless-stream budget regressions. Ran 12 mutation checks; all were caught after two test fixes.
+  - **Real checks.**
+    - Ran `scripts/check-runner-storage.ts` with real Docker: 8/8.
+    - The script refused (exit 3) on `data/runner` while the server held it.
+    - One verification through the server, and the scripts on isolated directories, all as expected.
+    - The probes are 21/21 again.
+  - **Full suite.** 448 tests on Node 22.23.2 and 24.22.3.
+- Mistakes:
+  - The first mutation run showed "?" for 3 cases: a child process kept waiting and the test runner did not end. Fixed with a kill on test teardown and a 60 s child timeout.
+  - One mutation (release removing a lock it no longer owns) survived until a test was added.
+  - One type error in a new test was caught by type checking.
+- Not done:
+  - a quota for the container's `/home/node` volume (documented separately);
+  - checks on the deployment platform;
+  - the Kiro MCP demonstration and the rules check (both still pending).
+
+  Nothing was published, deployed or paid for. Unrelated data was not deleted.
