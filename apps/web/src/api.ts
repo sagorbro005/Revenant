@@ -81,6 +81,9 @@ export function explainError(code: string): string {
     collection_not_completed: 'Findings exist only for completed collections.',
     runner_unavailable: 'The isolated runner is not available. Start Docker Desktop and make sure the pinned image is present.',
     demo_unavailable: 'The controlled repair demo is not configured on this server.',
+    too_many_requests: 'This server limits how often imports and verifications can be started. Wait and try again.',
+    storage_limit_reached: 'This server has reached its storage limit for imports. Existing collections are still available.',
+    insufficient_storage: 'This server is low on disk space, so it refused to start new work.',
   };
   return map[code] ?? 'See the error code for details.';
 }

@@ -1,6 +1,6 @@
 # Deployment plan (not executed)
 
-Status: **plan only, November 23, 2026.** Nothing has been provisioned, published or paid for. Every step marked **[approval]** needs the owner's explicit approval for that action (steering rule 9).
+Status: **local preparation done; nothing deployed, November 23, 2026.** The safeguards are built and tested locally, the deployment files are in `deploy/`, and the limit probes pass on Docker Desktop. Nothing has been provisioned, published or paid for. Every step marked **[approval]** needs the owner's explicit approval for that action (steering rule 9).
 
 ## What has to be hosted
 
@@ -23,14 +23,44 @@ Prices are from the Amazon Lightsail pricing page, read November 23, 2026 (US re
 
 ## Required before any public deployment (code work, local, no cost)
 
-These are not built yet:
+Status after November 23, 2026 (local work, tested locally; nothing deployed):
 
-1. **Rate limits.** Per-IP limits on `POST /api/imports` and `POST /api/demo/verifications`. Verification is single-flight today, but there is no cooldown.
-2. **Host handling.** The API rejects any `Host` header that is not a loopback name (`forbidden_host`) and requires `Origin` to match `Host`. Behind Caddy, the public hostname must be explicitly configurable (for example `REVENANT_PUBLIC_HOST`), with tests. Do not relax the check to "any host". The server keeps binding to 127.0.0.1.
-3. **GitHub quota.** A server-side, read-only, fine-grained `GITHUB_TOKEN` **[approval: creating a token]**. Without it, every judge shares 60 requests an hour from the server's IP. A small import uses about 6 to 12 of them.
-4. **Disk bounds.** Cap the stored verifications and retained logs, for example by keeping the last 50. Rotate the server log.
-5. **Docker access.** Membership in the `docker` group is root-equivalent. Use rootless Docker for the service user, then confirm that the runner's limits (`--memory`, `--pids-limit`, `--cpus`, `--read-only`, `--user`) still apply. If they do not, give the service user a fixed wrapper that runs only the commands `docker-args.ts` builds.
-6. **Platform checks.** Check on the deployment image that `better-sqlite3` loads after `npm ci --ignore-scripts`. Only the Windows build has been checked. Also check that `pinnedImageId()` and the container's image ID agree under the Linux image store.
+1. **Rate limits: built.** In-memory, fixed-window limits, applied before validation, so invalid requests count too. Imports: 6 per 10 minutes per client and 60 per hour in total. Verifications: 3 per 10 minutes per client and 30 per hour in total. A refusal is 429 `too_many_requests` with `Retry-After`. The key table is capped at 10,000 clients; beyond that, new clients are refused. A restart resets the counters. The client address comes from `X-Forwarded-For` only when `REVENANT_TRUST_PROXY=loopback` is set and the direct peer is 127.0.0.1 or ::1. Otherwise it is the peer address. Verification also stays single-flight.
+2. **Host handling: built.** `REVENANT_PUBLIC_HOST` (a bare DNS name, validated) is accepted alongside the loopback names. Every other host gets `forbidden_host`, and `Origin` must still match `Host`. The server still binds to 127.0.0.1.
+3. **GitHub quota: open.** A server-side, read-only, fine-grained `GITHUB_TOKEN` **[approval: creating a token]**. Without it, every judge shares 60 requests an hour from the server's IP. One live import of `sass/node-sass-middleware` used 6 requests in the acceptance pass.
+4. **Storage bounds: built.** See the table below.
+5. **Resource limits: verified on Docker Desktop only.** `scripts/probe-runner-limits.ts` runs 21 probes in containers built by the runner's own `dockerRunArgs()`. All 21 pass on this machine; results are below. **Not verified on the deployment platform** (Linux, rootless Docker), which is not provisioned. The probes are step 1 of the host acceptance in `deploy/README.md`, and any failure blocks deployment. Membership in the `docker` group is root-equivalent, so the service user uses rootless Docker.
+6. **Platform checks: open.** Check on the host that `better-sqlite3` loads after `npm ci --ignore-scripts`; only Windows has been checked. Check that `pinnedImageId()` equals the containers' image ID under the Linux image store; on Docker Desktop both are the index digest `sha256:9d2667…7496`.
+
+### Storage bounds (`apps/api/src/safeguards.ts`, `DEFAULT_BOUNDS`)
+
+| What | Bound | When reached | Worst case under the bound |
+|---|---|---|---|
+| Imports (collections in SQLite) | 300 collections; database plus WAL at most 1 GiB; at least 1 GiB free | New imports refused: 507 `storage_limit_reached` or `insufficient_storage`. **Nothing is deleted.** | One collection holds at most 30 files of 100 KiB plus 100 commits with messages capped at 8 KiB: about 4 MiB. The 1 GiB database cap is the binding limit. |
+| Verification records and retained logs | Newest 100 records of the current format, each with its logs | The oldest are deleted after each run, with their logs. Records written before log retention (format 1) are never touched by the app. | 7 steps × 256 KiB of log plus the record: about 2 MiB each, about 200 MiB in total |
+| npm cache | One cache, at most 512 MiB | Caches for other lockfiles are removed before a new acquisition. An oversized acquisition is a setup failure and is not kept. | 512 MiB (measured cache: 1.7 MB on disk with the record) |
+| Run outputs copied from a container | 64 MiB for execution, 768 MiB for acquisition; at least 4 GiB free before copying | Not copied, or discarded; the run is a setup failure with the reason | 768 MiB transiently, during one acquisition |
+| Free space to start a verification | at least 4 GiB | 507 `insufficient_storage` | n/a |
+| Failed-run leftovers | Work directory removed after every run, success or failure; leftover work directories removed at startup; stopped `rev-run-*` containers and unused `rev-run-*` volumes removed at startup | Running containers are left alone; Docker refuses to remove a volume in use | Until the next restart: one run's volume |
+| Container `/tmp` | 256 MiB tmpfs (verified) | Writes fail | 256 MiB of memory |
+| Container `/home/node` volume | **No quota**: Docker local volumes have none on overlay2/ext4 (a 300 MiB write succeeded) | Bounded only by the 4 GiB free-space check before the run, the output-size bound, and the 10-minute wall time | The fixture is REVENANT's own code; imported code never runs. Recorded as a limitation. |
+| Server log | journald: 200 MB, 30 days (`deploy/journald-revenant.conf`); Caddy access log: 5 × 20 MiB | Rotation | 300 MB |
+
+### Resource-limit probes on this machine (November 23, 2026)
+
+`node scripts/probe-runner-limits.ts`. Docker 29.9.2, Docker Desktop (WSL2 kernel 6.18.58.1), cgroup v2 (cgroupfs), seccomp builtin profile. **21/21 passed.**
+
+| Limit | Observed |
+|---|---|
+| Identity | uid 1000, gid 1000; CapEff and CapBnd 0; NoNewPrivs 1; seccomp mode 2; only `lo` |
+| cgroup values | memory.max 2147483648; memory.swap.max 0; pids.max 512; cpu.max `200000 100000`; nofile 4096 |
+| Memory | Allocation stopped at 1984 MiB. The kernel OOM-killed the allocating process: Docker OOMKilled=true, cgroup oom_kill=1. **The container itself exited 0.** |
+| Processes | 504 processes spawned, then EAGAIN |
+| CPU | 4 busy threads used 6.47 s of CPU in 3.21 s: ratio 2.02 |
+| Filesystem | `/usr`, `/etc` and `/harness` not writable; `/tmp` capped at 256 MiB (a 400 MiB write stopped at 262144 KiB) |
+| Network | TCP to 1.1.1.1: ENETUNREACH; DNS: EAI_AGAIN |
+
+The memory probe found a real gap, which is now fixed. Before, a run whose process was OOM-killed could exit normally and be read as an ordinary check failure. The harness now records the cgroup `memory.events oom_kill` and `pids.events max` counters on every exit path, and the controller reads Docker's `OOMKilled`. Any limit event, or a missing counter, is a setup failure (FC-1: a run that reaches a limit is never a result). Parser tests cover each case.
 
 ## Steps
 
@@ -39,18 +69,19 @@ These are not built yet:
 3. Install Node.js 24.22.3, Docker Engine and Caddy. Create a service user `revenant` with rootless Docker.
 4. Pull the runner image by its index digest: `docker pull node:24.22.3-bookworm@sha256:9d266751…7496`. The index includes `linux/amd64`, checked November 23. Do not pull by tag.
 5. **[approval: public repository]** Clone the frozen release tag. Run `npm ci --ignore-scripts`, `npm test`, `npm run typecheck` and `npm run build:web`.
-6. Write a systemd unit for `npm run serve` as `revenant`, with `REVENANT_DB=/var/lib/revenant/revenant.db`, the hostname setting and `GITHUB_TOKEN` from an environment file readable only by `revenant` (mode 600, never in the repository). Set it to restart on failure.
-7. Configure Caddy: HTTPS for the hostname, proxying to `127.0.0.1:4180`. Keep the app's CSP and security headers; do not let Caddy override them.
+6. Install `deploy/revenant.service` and `deploy/journald-revenant.conf`. Fill `/etc/revenant/revenant.env` from `deploy/revenant.env.example` (mode 0640, never in the repository).
+7. Install `deploy/Caddyfile` with the approved hostname. The Caddyfile has not been validated: run `caddy validate` on the host first.
 8. Firewall: allow only 22 (SSH, restricted to the owner's IP) and 80/443.
 9. Turn on automatic Lightsail snapshots (daily, keep 7).
-10. Run acceptance on the host:
+10. Run `node scripts/probe-runner-limits.ts` as user `revenant`. **All probes must pass, or stop here.**
+11. Run acceptance on the host:
     - `node scripts/verify-demo.ts 3` (3 restored);
     - `node scripts/verify-demo-negative.ts` (still_failing);
     - from the owner's machine: `node scripts/smoke-web.mjs` against the build, and `node scripts/accept-web.mjs --base https://<host>`;
     - one live import.
 
     Record the results, the host and the image IDs in `docs/build-log.md`. The receipts must say which host produced them.
-11. Freeze: tag the deployed commit. Do not redeploy during judging except for an outage fix, and record any redeploy.
+12. Freeze: tag the deployed commit. Do not redeploy during judging except for an outage fix, and record any redeploy.
 
 ## Operating through judging
 

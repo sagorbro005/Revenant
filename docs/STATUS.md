@@ -10,7 +10,17 @@ Last updated: November 23, 2026, after the `verify_repair` reconciliation fix, t
    - deliverable A (browser interface), B (findings and recovery steps) and C (controlled repair demo on the labelled synthetic fixture), with their review fixes;
    - the acceptance pass over A to C.
 3. **Milestone 6, the MCP server, is built and tested locally** (`apps/mcp`, `.kiro/specs/mcp-server/`), including the `verify_repair` reconciliation fix. **No call from Kiro itself has been made yet.** The owner must add the Kiro MCP entry (Kiro blocks the agent from writing `.kiro/settings/`), then the agent records real Kiro calls. Calls from an external MCP client process do not count as a Kiro connection.
-4. Deployment and submission are **planned, not started**: `docs/deployment-plan.md` and `docs/submission-checklist.md`. Nothing has been published, deployed or paid for.
+4. **Local deployment preparation is done; nothing is deployed** (`docs/deployment-plan.md`, `deploy/`):
+   - rate limits, the public-host setting and storage bounds with cleanup are built;
+   - the runner limit probes pass 21/21 on Docker Desktop;
+   - the deployment platform (Linux, rootless Docker) is **not verified**, because it is not provisioned.
+
+   Still pending, explicitly:
+   - the actual Kiro MCP demonstration;
+   - the official-rules check;
+   - every approval for spending or publishing (`docs/submission-checklist.md`).
+
+   Nothing has been published, deployed or paid for.
 5. Blueprint: `REVENANT-Kiroween-2026-Plan.md`. Departures from it: `docs/roadmap.md`.
 
 ## Current status
@@ -24,7 +34,7 @@ Last updated: November 23, 2026, after the `verify_repair` reconciliation fix, t
 | Controlled repair demo | Works. **Run verification** runs real offline containers on the pinned Node 24.22.3 image: the unmodified fixture fails its build (`util.isString is not a function`), the gate publishes the measured failure, the reviewed patch is applied to a clean copy, the same checks pass, and a receipt is produced. Labelled SYNTHETIC throughout. Run artifacts and check results are validated fail-closed. Each step's retained log bytes are kept and served at their advertised digest (capped logs are labelled). |
 | Isolated runner | Wired into the app for the demo fixture only (`apps/api/src/runner/`). It is a local controller on Docker Desktop, not a separate hosted worker. |
 | MCP server (`apps/mcp`) | Works locally over stdio against the running API. It has 7 read-only tools: report, evidence search, recovery plan, project list, and `verify_repair`. `verify_repair` retrieves a verification and re-checks it: receipt hash; records reconciled with the receipt; log digests and command headers; identity recomputed; verdict re-derived. It never runs anything. Drift and last-known-good answer `unavailable` / `unknown`. Calls from an external stdio MCP client were recorded. **No call from Kiro itself yet** (see Next concrete task). |
-| Deployment | Planned only (`docs/deployment-plan.md`). It needs hardening first: rate limits, a configurable public host, a server GitHub token, disk bounds, and rootless Docker checks. |
+| Deployment safeguards | Built and tested locally:<br>- per-client and global rate limits on the two POST endpoints;<br>- `REVENANT_PUBLIC_HOST` and loopback proxy trust;<br>- storage bounds for imports, verifications and logs, the npm cache, run outputs and free space;<br>- failed-run cleanup (work directories, and stopped containers and unused volumes at startup);<br>- resource-limit events (OOM kill, process limit) treated as setup failures.<br>Deployment files are in `deploy/`. **Not deployed.** The limit probes have not been run on the deployment platform. |
 | CI/issue/PR history, drift, last known good | Not started. The MCP tools report them as unavailable/unknown. |
 
 ## How to try it
@@ -52,7 +62,9 @@ If another process is already importing the same repository, `import` waits up t
 
 | Check | Node 22.23.2 | Node 24.22.3 |
 |---|---|---|
-| `npm test` workspaces (after the MCP server) | 404 pass: domain 132, contracts 55, api 163, mcp 18, web 36 | same 404 pass |
+| `npm test` workspaces (after the deployment safeguards) | 432 pass: domain 132, contracts 55, api 182, mcp 27, web 36 | same 432 pass |
+| Runner limit probes (`node scripts/probe-runner-limits.ts`) | 21/21 on Docker Desktop 29.9.2 (WSL2, cgroup v2). Memory: OOM kill at about 1984 MiB. Processes refused at 504. CPU ratio 2.02. `/tmp` 256 MiB. No egress or DNS. Not run on the deployment platform. | n/a |
+| Real runs with the new harness (limit counters) | `ver_eceeb5ff…` restored; negative `ver_5f8d207c…` still_failing; `ver_9fba9d0f…` restored from an empty cache, so acquisition ran too. No work directories, containers or volumes left. | n/a |
 | Real MCP calls over stdio (`node scripts/mcp-demo.ts`, an SDK client, not Kiro) | 8 calls. The report, search, plan and `verify_repair` (4/4 checks) returned as recorded in `.kiro/specs/mcp-server/tasks.md`. | not run |
 | Real verification after the identity fix | `ver_c5712f8d…` restored, with every essential identity confirmed against the profile; negative control `ver_6845a36c…` still_failing | n/a |
 | `npm run typecheck` | 0 diagnostics | not run (one compiler) |
@@ -127,6 +139,7 @@ The token is sent only to `api.github.com`. Tests show it is not written to the 
 | Nov 23 | Deliverable C at `e423bbe`: 347 tests, 20/20 smoke checks, 5 of 5 real demo verifications restored, 1 real negative control still_failing. A third review found that `verdictFor` and the artifact parser accepted inconsistent evidence (`Number('')` became exit code 0), and that receipts hashed log bytes that were deleted. Fixed in the commit after it. | `.kiro/specs/controlled-repair/tasks.md` |
 | Nov 23 | Verification-integrity fixes at `08a5998`: 377 tests, 1 real restored run, 1 real negative control. | same, tasks 8 to 12 |
 | Nov 23 | Review of `c372e6c`: `restored` was possible with no identity evidence. Fixed in the next commit: 386 tests, a real restored run with every essential identity confirmed, and a negative control. | `.kiro/specs/controlled-repair/tasks.md` tasks 13 to 15 |
+| Nov 23 | Deployment safeguards and bounds: 432 tests; 21/21 limit probes on Docker Desktop. The memory probe showed that an OOM-killed process can leave the container at exit 0; limit events are now setup failures. | `docs/deployment-plan.md` |
 | Nov 23 | MCP server: 7 read-only tools, 18 protocol tests, 10/10 mutations caught, real stdio calls against the workspace API. The Kiro config was not installed: the write was blocked by a permission rule. | `.kiro/specs/mcp-server/tasks.md` |
 | Nov 23 | Acceptance pass from a clean clone: 2 live imports through the form (the first was rate-limited and reported as partial), 2 demo runs (one from an empty cache), keyboard and 360 px checks, 32/32. One overflow was fixed in `27cdc80`. | this file, "Acceptance pass" |
 
@@ -156,4 +169,10 @@ Final run: 32/32 checks, 0 focus issues (`--skip-import`, after both live import
 2. Run `npm start`, then check the Kiro panel's MCP servers tab. Logs are in the Output tab under "Kiro - MCP Logs".
 3. In Kiro chat, the agent calls `get_revival_report`, `search_project_evidence`, `get_recovery_plan` and `verify_repair` as Kiro tools, and records the actual results in `docs/build-log.md`.
 
-After that, follow `docs/submission-checklist.md`. Owner decisions come first: the rules text, eligibility, the license, and approvals for the public repository, hosting and token. Then the deployment hardening in `docs/deployment-plan.md`, which is local work at no cost.
+After that, follow `docs/submission-checklist.md`. These owner decisions block everything that is left:
+- the official rules text (still unread: HTTP 403);
+- eligibility;
+- the license;
+- approvals for the public repository, hosting spend, host name and server token.
+
+The local deployment preparation is complete. The next deployment step needs spending approval: provision the host, then run `scripts/probe-runner-limits.ts` there before anything else.

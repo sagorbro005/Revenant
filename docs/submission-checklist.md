@@ -25,7 +25,7 @@ Dates are Dhaka time, from the blueprint and not re-checked on Devpost:
 
 | # | Requirement (blueprint) | State |
 |---|---|---|
-| D1 | Working HTTPS app with a one-click fixture | Works locally (`npm start`). **Not deployed.** Needs the hardening in `docs/deployment-plan.md` first. |
+| D1 | Working HTTPS app with a one-click fixture | Works locally (`npm start`). The local deployment safeguards and the `deploy/` files are ready. **Not deployed:** this needs O6 and O7, then the limit probes on the host. |
 | D2 | Public open-source repository with all source and setup instructions; `.kiro/` included in an anonymous clone | Local only. `.kiro/` is tracked (specs, steering, agent, prompt). `.kiro/settings/` is not tracked and holds machine-specific paths. To do: LICENSE (O4); scan for secrets (`GITHUB_TOKEN` patterns); confirm `data/` stays ignored; check the attribution of the recorded capture in `fixtures/node-sass-middleware`. |
 | D3 | Category Resurrection, with a description of the obsolete workflow, maintainer problem, execution scope and verified recovery | Not written. It must say plainly that the verified repair is a **synthetic fixture**, and that the real candidate `sass/node-sass-middleware` passed unmodified on Node 24 (`docs/demo-feasibility.md`). |
 | D4 | Demo video, about 2:45, public YouTube | Not made. Storyboard below. |

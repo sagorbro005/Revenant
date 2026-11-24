@@ -28,7 +28,14 @@ step() {
   echo "$name" >> "$OUT/steps/ORDER"
   return "$code"
 }
-finish() { printf '%s\n' "$1" > "$OUT/status"; printf '%s\n' "$2" > "$OUT/reason"; exit 0; }
+# Limit events from this container's cgroup, written on every exit path. The kernel kills a process at the memory
+# limit or refuses a fork at the pids limit without killing the container, so the controller needs these counters
+# (plus Docker's OOMKilled flag) to tell a limit from a real check failure.
+limits() {
+  echo "oom_kill=$(awk '$1 == "oom_kill" {print $2}' /sys/fs/cgroup/memory.events 2>/dev/null)"
+  echo "pids_max=$(awk '$1 == "max" {print $2}' /sys/fs/cgroup/pids.events 2>/dev/null)"
+}
+finish() { limits > "$OUT/limits.txt"; printf '%s\n' "$1" > "$OUT/status"; printf '%s\n' "$2" > "$OUT/reason"; exit 0; }
 tree_digest() { (cd "$1" && find . -type f ! -path './node_modules/*' ! -path './dist/*' -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1); }
 
 {

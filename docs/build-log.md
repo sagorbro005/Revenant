@@ -241,3 +241,26 @@ The work was imported unchanged into git as commit `835baa7`.
   - **Prices and image.** Read the Lightsail price page: 2 GB for $12 a month, 4 GB for $24 a month. Checked that the runner image index includes `linux/amd64`.
   - **Docs.** Wrote `docs/deployment-plan.md` and `docs/submission-checklist.md`, and updated the top of STATUS.
 - Not done: no call from Kiro itself yet; it waits for the owner's config step. Nothing was provisioned, published or paid for.
+
+### 17. Local deployment safeguards, storage bounds and runner limit probes, November 23, 2026
+
+- Tool: Kiro IDE agent. Model as reported by the session: Claude Opus 5.5.
+- Human did: commissioned a review of `944064e`. It confirmed 413 tests, cross-directory MCP startup, the original record validating and the altered record rejected. Asked for the planned local safeguards, storage bounds for imports, caches, logs and failed-run leftovers, and verification of real resource-limit enforcement. Spending, publishing, the Kiro MCP demonstration and the rules check stay pending.
+- Agent did (reproduced):
+  - **Safeguards.** Built `apps/api/src/safeguards.ts` (rate limiter, storage bounds, admission). Wired the public host, loopback proxy trust, rate limits and storage admission into the API.
+  - **Runner storage.** Added verification retention (the newest 100 records of the current format; older formats untouched); a single npm cache with a size bound; run-output size and free-space bounds; work-directory removal on every outcome plus a startup sweep; and a startup sweep of stopped `rev-run-*` containers and unused volumes.
+  - **Deployment files.** Wrote `deploy/`: Caddyfile, systemd unit, journald bounds, env example and host acceptance steps. None were run on a server, and the Caddyfile was not validated.
+  - **Limit probes.** Wrote `scripts/probe-runner-limits.ts` and `scripts/runner-probes/probe.sh`. The first run was 18/21:
+    - two failures came from my own parsing: CRLF in Docker output on Windows, and a regex that did not allow digits in key names;
+    - one was a real finding: the kernel OOM-killed the allocating process and the container still exited 0.
+  - **Limit events.** The harness now records the cgroup `oom_kill` and `pids.events max` counters, and the controller reads Docker's `OOMKilled`. Limit events and missing counters are now setup failures, with 5 parser tests. The re-run was 21/21.
+  - **Tests and checks.** Added 15 safeguard tests and 12 mutation checks (all caught). Ran all checks on Node 22.23.2 and 24.22.3 (432 tests).
+  - **Real runs with the new harness.** Restored, still_failing (negative control), and restored from an empty cache. A real sweep removed a stopped container and an unused volume, and left a running one.
+- Mistakes: in one combined test run the shell kept Node 24 on PATH, so the "Node 22" block was really Node 24. It was re-run with the Node 22 binary explicitly.
+- Docker Desktop had stopped again and was relaunched as the user.
+- Not done:
+  - limit probes on the deployment platform (not provisioned);
+  - the Kiro MCP demonstration (waiting on the owner's config);
+  - the official-rules check (HTTP 403).
+
+  Nothing was published, deployed or paid for.

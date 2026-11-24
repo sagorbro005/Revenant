@@ -9,6 +9,7 @@ import { DEFAULT_WEB_DIST, registerSpa } from './spa.ts';
 import { collectionFindings } from '../findings.ts';
 import type { DemoService } from '../runner/demo.ts';
 import type { ImportService } from '../ingest/service.ts';
+import type { Admission, RateLimiter } from '../safeguards.ts';
 
 export interface AppOptions {
   readonly db: Db;
@@ -19,6 +20,14 @@ export interface AppOptions {
   readonly webDist?: string | null;
   /** Controlled repair demo. Absent: demo endpoints answer 503. */
   readonly demo?: DemoService;
+  /** One public host name accepted in addition to loopback names (behind a reverse proxy). */
+  readonly publicHost?: string | null;
+  /** Take the client address from X-Forwarded-For when the direct peer is a loopback proxy. */
+  readonly trustLoopbackProxy?: boolean;
+  /** Per-client and global limits for the two POST endpoints. server-main always sets them. */
+  readonly rateLimits?: { readonly imports: RateLimiter; readonly verifications: RateLimiter };
+  /** Storage admission for new imports and verifications. server-main always sets it. */
+  readonly storage?: { readonly import: () => Admission; readonly verification: () => Admission };
 }
 
 const RecordQuerySchema = z.strictObject({ collection: z.string().regex(COLLECTION_ID).optional() });
@@ -38,8 +47,12 @@ function hostName(hostHeader: string | undefined): string | null {
 
 export function createApp(options: AppOptions): FastifyInstance {
   const { db, service } = options;
+  const allowedHosts = new Set(LOOPBACK_HOSTS);
+  if (options.publicHost) allowedHosts.add(options.publicHost.toLowerCase());
   const app = Fastify({
     bodyLimit: MAX_BODY_BYTES,
+    // Only a proxy on this machine may supply the client address. Anything else is the direct peer address.
+    trustProxy: options.trustLoopbackProxy === true ? ['127.0.0.1', '::1'] : false,
     logger:
       options.logStream === undefined
         ? false
@@ -58,8 +71,8 @@ export function createApp(options: AppOptions): FastifyInstance {
   // Loopback only, and no cross-origin callers. This blocks DNS rebinding and drive-by requests from web pages.
   app.addHook('onRequest', async (request, reply) => {
     const host = hostName(request.headers.host);
-    if (host === null || !LOOPBACK_HOSTS.has(host)) {
-      return sendError(reply, 403, 'forbidden_host', 'This API only answers loopback host names.');
+    if (host === null || !allowedHosts.has(host)) {
+      return sendError(reply, 403, 'forbidden_host', options.publicHost ? 'This API only answers its configured host name.' : 'This API only answers loopback host names.');
     }
     const origin = request.headers.origin;
     if (origin !== undefined) {
@@ -98,7 +111,24 @@ export function createApp(options: AppOptions): FastifyInstance {
 
   app.get('/api/health', async () => ({ status: 'ok', service: 'revenant-api', collectorVersion: COLLECTOR_VERSION, node: process.version }));
 
+  /** Rate limit first (every POST counts, valid or not), then storage. Returns a sent reply when refused. */
+  const admit = (request: { ip: string }, reply: FastifyReply, kind: 'imports' | 'verifications'): FastifyReply | null => {
+    const limiter = options.rateLimits?.[kind];
+    if (limiter !== undefined) {
+      const d = limiter.hit(request.ip);
+      if (!d.ok) {
+        reply.header('retry-after', String(d.retryAfterSeconds));
+        return sendError(reply, 429, 'too_many_requests', d.scope === 'client' ? `Too many requests from this address. Try again in ${d.retryAfterSeconds} s.` : `This server is busy. Try again in ${d.retryAfterSeconds} s.`);
+      }
+    }
+    const a = kind === 'imports' ? options.storage?.import() : options.storage?.verification();
+    if (a !== undefined && !a.ok) return sendError(reply, a.status, a.code, a.message);
+    return null;
+  };
+
   app.post('/api/imports', async (request, reply) => {
+    const refused = admit(request, reply, 'imports');
+    if (refused !== null) return refused;
     const body = ImportRequestSchema.safeParse(request.body);
     if (!body.success) return sendError(reply, 400, 'invalid_request', 'Expected { "url": string }.');
     const parsed = parseRepositoryUrl(body.data.url);
@@ -174,8 +204,10 @@ export function createApp(options: AppOptions): FastifyInstance {
     return file === null ? sendError(reply, 404, 'file_not_found', 'No such file in the fixture.') : { ...file, synthetic: true };
   });
 
-  app.post('/api/demo/verifications', async (_request, reply) => {
+  app.post('/api/demo/verifications', async (request, reply) => {
     if (demo === null) return noDemo(reply);
+    const refused = admit(request, reply, 'verifications');
+    if (refused !== null) return refused;
     const started = demo.start();
     if (started.unavailable !== undefined) return sendError(reply, 503, 'runner_unavailable', started.unavailable);
     return reply.status(202).send({ verificationId: started.id, shared: started.shared });

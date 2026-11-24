@@ -10,7 +10,7 @@ import { tempDir } from './support/replay.ts';
 
 const CMD: Record<string, string> = { patch: 'git apply --whitespace=nowarn /inputs/repair.patch', install: 'npm ci --offline --no-audit --no-fund', build: 'npm run build', test: 'npm test', oracle: 'node /harness/css-oracle.mjs' };
 type Step = { name: string; exit?: string | null; seconds?: string | null; bytes?: string | null; digest?: string | null; log?: Buffer | null };
-type Run = { status?: string | null; reason?: string | null; steps?: Step[]; order?: string | null };
+type Run = { status?: string | null; reason?: string | null; steps?: Step[]; order?: string | null; limits?: string | null };
 
 function write(r: Run): string {
   const out = join(tempDir('revenant-parse-'), 'out');
@@ -19,6 +19,7 @@ function write(r: Run): string {
   writeFileSync(join(out, 'environment.txt'), 'node=v24.22.3\nnet=lo \n');
   if (r.status !== null) writeFileSync(join(out, 'status'), `${r.status ?? 'passed'}\n`);
   if (r.reason !== null) writeFileSync(join(out, 'reason'), `${r.reason ?? 'all required checks passed'}\n`);
+  if (r.limits !== null) writeFileSync(join(out, 'limits.txt'), r.limits ?? 'oom_kill=0\npids_max=0\n');
   const steps = r.steps ?? [];
   for (const s of steps) {
     const log = s.log === undefined ? Buffer.from(`+ ${CMD[s.name] ?? s.name}\nok\n`) : s.log;
@@ -203,6 +204,26 @@ describe('parseRunArtifacts: command headers and the execution profile', () => {
       const line = new RegExp(`^\\s*step ${check} \\d+ (.+?) \\|\\| finish`, 'm').exec(sh);
       assert.ok(line !== null, check);
       assert.equal(line[1]!.replace(/"\$OUT/g, '/home/node/out').replace(/"/g, ''), cmd, check);
+    }
+  });
+});
+
+describe('parseRunArtifacts: resource limits reached are setup failures, never results', () => {
+  const good = (): Run => ({ steps: [{ name: 'install' }, { name: 'build' }, { name: 'test' }, { name: 'oracle' }] });
+  it('control: zero limit events and Docker OOMKilled=false give the recorded result', () => {
+    assert.equal(parseRunArtifacts(write(good()), 'verify', { ...OK, oomKilled: false }).status, 'passed');
+  });
+  it('a process killed at the memory limit fails the run, even when the container exited 0', () => {
+    rejected({ ...good(), limits: 'oom_kill=1\npids_max=0\n' }, OK, /killed 1 process\(es\) at the memory limit/);
+    rejected(good(), { ...OK, oomKilled: true }, /Docker OOMKilled/);
+    rejected(good(), { ...OK, oomKilled: null }, /did not report whether the container hit its memory limit/);
+  });
+  it('a fork refused at the process limit fails the run', () => {
+    rejected({ ...good(), limits: 'oom_kill=0\npids_max=3\n' }, OK, /refused 3 time\(s\) at the process limit/);
+  });
+  it('missing or malformed limit counters fail closed', () => {
+    for (const limits of [null, '', 'oom_kill=\npids_max=0\n', 'oom_kill=0\n', 'oom_kill=x\npids_max=0\n']) {
+      rejected({ ...good(), limits }, OK, /did not record its memory and process limit counters/);
     }
   });
 });

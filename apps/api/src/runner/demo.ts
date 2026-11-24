@@ -7,6 +7,8 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statS
 import { join, relative } from 'node:path';
 import { EXPECTED_COMMANDS, FIXTURE_DIR, HARNESS_DIR, LOG_CAP_BYTES, PATCH_FILE, RUNNER_IMAGE, dockerStatus, pinnedImageId, runContainer, sha256, treeDigest } from './runner.ts';
 import type { ContainerRun } from './runner.ts';
+import { DEFAULT_BOUNDS, treeBytes } from '../safeguards.ts';
+import type { StorageBounds } from '../safeguards.ts';
 
 export const DEMO_REPOSITORY_ID = 'synthetic:revival-sass-demo';
 export const DEMO_LABEL = 'SYNTHETIC FIXTURE: revival-sass-demo was written for this demo and is broken on purpose. It is not a real-world project, and REVENANT did not discover this failure.';
@@ -94,6 +96,8 @@ export interface DemoServiceOptions {
   readonly docker?: () => { available: boolean; detail: string };
   /** Local image ID of the pinned runner image (the profile value). Replaceable in tests. */
   readonly imageId?: () => string | null;
+  /** Storage bounds (retention, cache size). Defaults to DEFAULT_BOUNDS. */
+  readonly bounds?: StorageBounds;
   readonly fixtureDir?: string;
   readonly patchFile?: string;
 }
@@ -134,12 +138,24 @@ export class DemoService {
   readonly #runner: Runner;
   #current: Verification | null = null;
   #latest: Verification | null = null;
+  readonly #bounds: StorageBounds;
+  /** Work directories left by runs that ended without cleanup (a crash or kill), removed at construction. */
+  readonly sweptWorkDirs: number;
+  /** Verification records removed by retention since construction. */
+  pruned = 0;
 
   constructor(options: DemoServiceOptions) {
     this.#o = options;
     this.#fixture = options.fixtureDir ?? FIXTURE_DIR;
     this.#patch = options.patchFile ?? PATCH_FILE;
     this.#runner = options.runner ?? runContainer;
+    this.#bounds = options.bounds ?? DEFAULT_BOUNDS;
+    // No verification runs in this process yet, so every work directory here is a leftover. This assumes one
+    // DemoService per data directory, which server-main and the scripts follow (the scripts use their own data dirs).
+    const work = join(options.dataDir, 'work');
+    const leftovers = existsSync(work) ? readdirSync(work) : [];
+    for (const name of leftovers) rmSync(join(work, name), { recursive: true, force: true });
+    this.sweptWorkDirs = leftovers.length;
     mkdirSync(join(options.dataDir, 'verifications'), { recursive: true });
     const stored = readdirSync(join(options.dataDir, 'verifications')).filter((f) => f.endsWith('.json')).sort();
     for (const f of stored) {
@@ -248,11 +264,14 @@ export class DemoService {
       v.error = e instanceof Error ? e.message.slice(0, 300) : 'Unexpected error';
       v.verdict = { verdict: 'setup_failure', explanation: `The verification could not run: ${v.error}` };
     }).finally(() => {
+      // Failed-run leftovers: the work directory (inputs copies, raw container outputs) is removed on every outcome.
+      rmSync(join(this.#o.dataDir, 'work', v.id), { recursive: true, force: true });
       v.state = 'done';
       v.phase = 'done';
       v.finishedAt = new Date().toISOString();
       this.#persist(v);
       this.#latest = v;
+      this.pruned += this.#prune();
     });
     return { id: v.id, shared: false };
   }
@@ -266,6 +285,30 @@ export class DemoService {
     writeFileSync(join(this.#o.dataDir, 'verifications', `${v.id}.json`), JSON.stringify(v, null, 2) + '\n');
   }
 
+  /**
+   * Keeps the newest `maxVerifications` finished records of the current format, with their retained logs, and
+   * deletes older ones. Records of other formats (written before log retention) are never touched by the app.
+   */
+  #prune(): number {
+    const dir = join(this.#o.dataDir, 'verifications');
+    const kept: Array<{ id: string; startedAt: string }> = [];
+    for (const f of readdirSync(dir).filter((n) => /^ver_[0-9a-f]{24}\.json$/.test(n))) {
+      try {
+        const v = JSON.parse(readFileSync(join(dir, f), 'utf8')) as Partial<Verification>;
+        if (v.format === VERIFICATION_FORMAT && v.state === 'done' && typeof v.startedAt === 'string' && v.id === f.slice(0, -5)) kept.push({ id: v.id, startedAt: v.startedAt });
+      } catch {
+        // unreadable files are left alone
+      }
+    }
+    kept.sort((a, b) => (a.startedAt < b.startedAt ? 1 : a.startedAt > b.startedAt ? -1 : 0));
+    const drop = kept.slice(this.#bounds.maxVerifications).filter((r) => r.id !== this.#current?.id && r.id !== this.#latest?.id);
+    for (const r of drop) {
+      rmSync(join(this.#o.dataDir, 'logs', r.id), { recursive: true, force: true });
+      rmSync(join(dir, `${r.id}.json`), { force: true });
+    }
+    return drop.length;
+  }
+
   async #cache(work: string): Promise<{ dir: string; digest: string; reused: boolean; runId: string | null }> {
     const lock = sha256(readFileSync(join(this.#fixture, 'package-lock.json')));
     const dir = join(this.#o.dataDir, 'cache', lock.slice(0, 24));
@@ -274,10 +317,14 @@ export class DemoService {
       const recorded = readFileSync(digestFile, 'utf8').trim();
       if (treeDigest(join(dir, 'npm-cache')) === recorded) return { dir: join(dir, 'npm-cache'), digest: recorded, reused: true, runId: null };
     }
-    rmSync(dir, { recursive: true, force: true });
+    // One cache at a time: caches for other lockfile digests are removed before a new one is acquired.
+    const root = join(this.#o.dataDir, 'cache');
+    if (existsSync(root)) for (const name of readdirSync(root)) rmSync(join(root, name), { recursive: true, force: true });
     const run = await this.#runner(work, 'cache', 'acquire', [{ host: HARNESS_DIR, container: '/harness' }, { host: this.#fixture, container: '/fixture' }], {});
     if (run.status !== 'completed') throw new Error(`Dependency acquisition did not complete (${run.status}: ${run.reason}).`);
     const recorded = readIf(join(run.outDir, 'cache.digest'));
+    const size = treeBytes(join(run.outDir, 'npm-cache'));
+    if (size > this.#bounds.maxCacheBytes) throw new Error(`The acquired npm cache has ${size} bytes, more than the ${this.#bounds.maxCacheBytes}-byte bound. It was not kept.`);
     mkdirSync(dir, { recursive: true });
     cpSync(join(run.outDir, 'npm-cache'), join(dir, 'npm-cache'), { recursive: true });
     const digest = treeDigest(join(dir, 'npm-cache'));
@@ -395,7 +442,6 @@ export class DemoService {
     };
     v.receipt = body;
     v.receiptSha256 = sha256(JSON.stringify(body));
-    rmSync(work, { recursive: true, force: true });
   }
 }
 

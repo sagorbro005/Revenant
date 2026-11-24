@@ -7,6 +7,8 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { containerName, dockerRunArgs, LIMITS, volumeName } from './docker-args.ts';
 import type { RunSpec } from './docker-args.ts';
+import { DEFAULT_BOUNDS, freeBytes, treeBytes } from '../safeguards.ts';
+import type { StorageBounds } from '../safeguards.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = resolve(HERE, '../../../..');
@@ -107,10 +109,14 @@ export interface CompletionFacts {
   /** Exit code of `docker run`, or null if it did not start or report one. */
   readonly containerExit: number | null;
   readonly timedOut: boolean;
-  /** Whether `docker cp` of /home/node/out succeeded. */
+  /** Whether `docker cp` of /home/node/out succeeded and the outputs were kept. */
   readonly copied: boolean;
+  /** Why outputs were not copied or were discarded (a storage bound), when that was the controller's decision. */
+  readonly copyProblem?: string | null;
   /** Whether a patch was supplied (verify mode): the run must then start with a successful patch step. */
   readonly expectPatch: boolean;
+  /** Docker's State.OOMKilled for the finished container (host-side). null when it could not be read. */
+  readonly oomKilled?: boolean | null;
 }
 
 export interface ParsedRun {
@@ -197,7 +203,18 @@ export function parseRunArtifacts(outDir: string, mode: string, facts: Completio
   if (facts.containerExit === 137) return fail('The container was killed (exit 137), probably by a resource limit.');
   if (facts.containerExit === null) return fail('docker run did not start or did not report an exit code.');
   if (facts.containerExit !== 0) return fail(`docker run exited with code ${facts.containerExit} before the harness recorded a result.`);
-  if (!facts.copied) return fail('The run outputs could not be copied from the container.');
+  if (!facts.copied) return fail(facts.copyProblem ?? 'The run outputs could not be copied from the container.');
+  // FC-1: a run that reaches a resource limit is a setup failure, never a result. The kernel can kill one process
+  // (memory) or refuse a fork (pids) while the container itself exits normally, so check both signals.
+  if (facts.oomKilled === true) return fail('A process was killed at the container memory limit (Docker OOMKilled). A run that reaches a limit is not a result.');
+  if (facts.oomKilled === null) return fail('Docker did not report whether the container hit its memory limit.');
+  const limitsText = textFile(join(outDir, 'limits.txt'));
+  const limitFacts = Object.fromEntries((limitsText ?? '').split('\n').map((l) => l.split('=')).filter((p) => p.length === 2).map(([k, v]) => [k, v]));
+  if (limitsText === null || !RE.exit.test(limitFacts['oom_kill'] ?? '') || !RE.bytes.test(limitFacts['pids_max'] ?? '')) {
+    return fail('The run did not record its memory and process limit counters.');
+  }
+  if (Number(limitFacts['oom_kill']) > 0) return fail(`The kernel killed ${limitFacts['oom_kill']} process(es) at the memory limit. A run that reaches a limit is not a result.`);
+  if (Number(limitFacts['pids_max']) > 0) return fail(`Process creation was refused ${limitFacts['pids_max']} time(s) at the process limit. A run that reaches a limit is not a result.`);
 
   const statusText = textFile(join(outDir, 'status'));
   const reason = textFile(join(outDir, 'reason'));
@@ -253,6 +270,22 @@ export function pinnedImageId(): string | null {
   return r.ok && /^sha256:[0-9a-f]{64}$/.test(r.out) ? r.out : null;
 }
 
+/**
+ * Removes runner leftovers from a crashed or killed controller: STOPPED containers named rev-run-* and unused
+ * rev-run-* volumes. Running containers are left alone (another controller may own them), and Docker itself refuses
+ * to remove a volume that is in use. Best effort; returns what was removed.
+ */
+export function sweepRunnerLeftovers(): { containers: number; volumes: number; docker: boolean } {
+  const ps = docker(['ps', '-a', '-q', '--filter', 'name=^rev-run-', '--filter', 'status=exited', '--filter', 'status=created', '--filter', 'status=dead'], true, 20_000);
+  if (!ps.ok) return { containers: 0, volumes: 0, docker: false };
+  let containers = 0;
+  for (const id of ps.out.split('\n').filter((s) => /^[0-9a-f]{12,64}$/.test(s))) if (docker(['rm', id], true, 20_000).ok) containers += 1;
+  const vols = docker(['volume', 'ls', '-q', '--filter', 'name=rev-run-'], true, 20_000);
+  let volumes = 0;
+  for (const name of vols.out.split('\n').filter((s) => /^rev-run-[0-9a-f]{24}$/.test(s))) if (docker(['volume', 'rm', name], true, 20_000).ok) volumes += 1;
+  return { containers, volumes, docker: true };
+}
+
 export function dockerStatus(): { available: boolean; detail: string } {
   const info = docker(['info', '--format', '{{.ServerVersion}}'], true, 20_000);
   if (!info.ok) return { available: false, detail: 'The Docker engine is not reachable. Start Docker Desktop and try again.' };
@@ -263,7 +296,14 @@ export function dockerStatus(): { available: boolean; detail: string } {
 }
 
 /** Runs one disposable container and copies its /home/node/out. The container and volume are always removed. */
-export async function runContainer(workDir: string, mode: string, phase: RunSpec['phase'], mounts: RunSpec['mounts'], env: Record<string, string>): Promise<ContainerRun> {
+export async function runContainer(
+  workDir: string,
+  mode: string,
+  phase: RunSpec['phase'],
+  mounts: RunSpec['mounts'],
+  env: Record<string, string>,
+  options: { readonly bounds?: StorageBounds; readonly freeBytes?: (dir: string) => number } = {},
+): Promise<ContainerRun> {
   const runId = `run_${randomBytes(12).toString('hex')}`;
   const spec: RunSpec = { name: runId.replace('_', '-'), phase, image: RUNNER_IMAGE, mounts, env, script: 'demo.sh', scriptArgs: [mode] };
   const args = dockerRunArgs(spec);
@@ -288,13 +328,30 @@ export async function runContainer(workDir: string, mode: string, phase: RunSpec
     });
   });
   const finishedAt = new Date().toISOString();
-  const copied = docker(['cp', `${containerName(spec)}:/home/node/out`, raw], true, 120_000).ok;
-  const inspected = docker(['inspect', '--format', '{{.Image}}', containerName(spec)], true, 20_000);
-  const imageId = inspected.ok && /^sha256:[0-9a-f]{64}$/.test(inspected.out) ? inspected.out : null;
+  // Storage bounds: do not copy outputs onto a nearly full disk, and reject outputs larger than the phase allows.
+  const bounds = options.bounds ?? DEFAULT_BOUNDS;
+  const maxOutput = phase === 'acquire' ? bounds.maxAcquireOutputBytes : bounds.maxExecuteOutputBytes;
+  let copyProblem: string | null = null;
+  let copied = false;
+  if ((options.freeBytes ?? freeBytes)(raw) < bounds.minFreeBytesForVerification) {
+    copyProblem = 'Less free disk than the verification bound; run outputs were not copied.';
+  } else {
+    copied = docker(['cp', `${containerName(spec)}:/home/node/out`, raw], true, 120_000).ok;
+    const size = treeBytes(join(raw, 'out'));
+    if (copied && size > maxOutput) {
+      rmSync(join(raw, 'out'), { recursive: true, force: true });
+      copied = false;
+      copyProblem = `The run outputs had ${size} bytes, more than the ${maxOutput}-byte bound for this phase. They were discarded.`;
+    }
+  }
+  const inspected = docker(['inspect', '--format', '{{.Image}} {{.State.OOMKilled}}', containerName(spec)], true, 20_000);
+  const [inspectedImage, inspectedOom] = inspected.ok ? inspected.out.split(' ') : [];
+  const imageId = inspectedImage !== undefined && /^sha256:[0-9a-f]{64}$/.test(inspectedImage) ? inspectedImage : null;
+  const oomKilled = inspectedOom === 'true' ? true : inspectedOom === 'false' ? false : null;
   docker(['rm', '-f', containerName(spec)], true);
   docker(['volume', 'rm', '-f', volumeName(spec)], true);
   const outDir = join(raw, 'out');
-  const parsed = parseRunArtifacts(outDir, mode, { containerExit, timedOut, copied, expectPatch: env['EXPECT_PATCH_DIGEST'] !== undefined });
+  const parsed = parseRunArtifacts(outDir, mode, { containerExit, timedOut, copied, copyProblem, oomKilled, expectPatch: env['EXPECT_PATCH_DIGEST'] !== undefined });
   return {
     runId, phase, mode, status: parsed.status, reason: parsed.reason, failedStep: parsed.failedStep, steps: parsed.steps, startedAt, finishedAt,
     containerExit, timedOut, imageId, environment: parsed.environment, outDir,

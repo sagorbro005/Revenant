@@ -6,6 +6,9 @@ import { FetchTransport } from './github/transport.ts';
 import { createApp } from './http/server.ts';
 import { ImportService } from './ingest/service.ts';
 import { DemoService } from './runner/demo.ts';
+import { sweepRunnerLeftovers } from './runner/runner.ts';
+import { RATE_RULES, RateLimiter, admitImport, admitVerification, freeBytes } from './safeguards.ts';
+import { existsSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 
 const env = loadEnv();
@@ -22,10 +25,29 @@ if (recovery.interrupted.length > 0 || recovery.active.length > 0) {
 }
 
 // Runner state lives next to the database (git-ignored). Verifications run real containers only when requested.
-const demo = new DemoService({ dataDir: join(dirname(resolve(env.dbPath)), 'runner') });
-const app = createApp({ db, service, demo, logStream: { write: (line) => process.stderr.write(line) } });
+const dataDir = dirname(resolve(env.dbPath));
+const demo = new DemoService({ dataDir: join(dataDir, 'runner') });
+// Failed-run leftovers from a crashed or killed earlier process: stopped rev-run-* containers and unused volumes.
+const swept = sweepRunnerLeftovers();
+process.stderr.write(`${JSON.stringify({ event: 'runner_sweep', workDirs: demo.sweptWorkDirs, containers: swept.containers, volumes: swept.volumes, docker: swept.docker })}\n`);
+
+const dbBytes = (): number => [env.dbPath, `${env.dbPath}-wal`].reduce((n, p) => n + (existsSync(p) ? statSync(p).size : 0), 0);
+const app = createApp({
+  db, service, demo,
+  publicHost: env.publicHost,
+  trustLoopbackProxy: env.trustLoopbackProxy,
+  rateLimits: {
+    imports: new RateLimiter(RATE_RULES.imports.client, RATE_RULES.imports.global),
+    verifications: new RateLimiter(RATE_RULES.verifications.client, RATE_RULES.verifications.global),
+  },
+  storage: {
+    import: () => admitImport({ collections: (db.prepare('SELECT COUNT(*) AS n FROM collections').get() as { n: number }).n, databaseBytes: dbBytes(), freeBytes: freeBytes(dataDir) }),
+    verification: () => admitVerification({ freeBytes: freeBytes(dataDir) }),
+  },
+  logStream: { write: (line) => process.stderr.write(line) },
+});
 await app.listen({ host: '127.0.0.1', port: env.port });
-process.stderr.write(`REVENANT API listening on http://127.0.0.1:${env.port} (token ${env.githubToken === undefined ? 'not set: 60 requests per hour' : 'set'})\n`);
+process.stderr.write(`REVENANT API listening on http://127.0.0.1:${env.port}${env.publicHost === null ? '' : ` (also answers host ${env.publicHost}${env.trustLoopbackProxy ? ', behind a loopback proxy' : ''})`} (token ${env.githubToken === undefined ? 'not set: 60 requests per hour' : 'set'})\n`);
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.on(signal, () => {
