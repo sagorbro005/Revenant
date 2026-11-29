@@ -323,3 +323,13 @@ The work was imported unchanged into git as commit `835baa7`.
   - the rules check.
 
   Nothing was pushed or published.
+
+### 20. Milestone 2 specification (draft), November 29, 2026
+
+- Tool: Kiro IDE agent. Model as reported by the session: Claude Opus 5.5.
+- Human did: asked for milestone 2: bounded history archaeology (CI runs and jobs, issues, PRs), last known good, the second drift rule and an accessible history timeline. Asked for the spec first, and to stop for review.
+- Agent did:
+  - read the steering files, STATUS, the roadmap and blueprint sections 2, 5, 6, 8 and 9;
+  - read the existing GitHub client, coverage sources, request budget, migrations and the recorded capture manifest;
+  - wrote `.kiro/specs/history-and-baseline/requirements.md`, `design.md` and `tasks.md`. The design lists seven owner decisions, including whether to make a new bounded live capture.
+- Not done: any implementation, any GitHub request, any capture. Waiting for owner review.

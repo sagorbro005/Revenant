@@ -1,0 +1,41 @@
+# Milestone 2: tasks
+
+Status: **not started. Waiting for owner review of `requirements.md` and `design.md`** (workflow step 2). The task order follows steering rule 4: domain policy first.
+
+- [ ] 0. Owner decisions 1 to 7 in `design.md` section 4. Approval or a decline of the live capture (decision 3).
+- [ ] 1. **Contracts.**
+  - Add `ci_jobs` to `COVERAGE_SOURCES`, and `ci_run` to the source kinds.
+  - Add `last_known_good` and `adapter_mismatch` to the claim kinds.
+  - Add the `lastKnownGood` field and a `HistoryResponseSchema`.
+  - Tests: schema accept and reject cases.
+- [ ] 2. **GitHub client and schemas.**
+  - `listWorkflowRuns`, `listRunJobs`, `listPullRequests`, `listIssues`, GET only, with Zod schemas and field caps.
+  - Check the schemas against GitHub's REST reference.
+  - If decision 3 is approved, one bounded live capture with the D11 projection and attribution. Record the request count in `docs/build-log.md`.
+- [ ] 3. **Synthetic GitHub.** Serve runs, jobs, PRs and issues with configurable failure, pagination, budget exhaustion, rate limiting, PR items in the issues list, and missing endpoints (old-capture replay).
+- [ ] 4. **Domain: `firstParentChain`.** Example tests (root, window boundary, cycle, duplicate, merge commits) and property tests (independent of order and dates).
+- [ ] 5. **Domain: the `ci_run` projection reader and the `last_known_good` gate rule.** Tests:
+  - missing runs;
+  - conflicting runs (a contradictory rerun);
+  - unrelated runs (another workflow path, another branch, a PR event, an off-chain SHA, another repository or snapshot);
+  - skipped, cancelled or timed-out jobs, a job-count mismatch, jobs not fetched;
+  - a tampered record (digest);
+  - a partial span;
+  - the nearest rule (a nearer qualifying record exists);
+  - an empty request while evidence exists (rejected);
+  - NO EVIDENCE contents;
+  - property: never STATED unless every HB-4.2 rule holds.
+- [ ] 6. **Domain: the `adapter_mismatch` gate rule and the analyzer pairing.** Tests: a positive case; both members imported; a conditional or `try` import; two documented members; no manifest; a member only in a comment, string or test; another family; a non-prose documentation line.
+- [ ] 7. **Domain: `analyzeCollection`.** Returns `lastKnownGood`, adapter findings and updated recovery steps. Tests through both `createClaimReport` and `analyzeCollection`.
+- [ ] 8. **API ingestion.**
+  - Migration 003, collection of the new sources in budget order, coverage entries, the PR link view, `ci_run` records, the fingerprint and `COLLECTOR_VERSION` `ingest/2`.
+  - Tests: budget priority, rate-limited partial, replay of the old capture (`not_collected`), merged and unmerged PR link rules, idempotent re-import (extend the property test).
+- [ ] 9. **API.** Findings wiring, and the `/history` endpoint with validation. Tests against the synthetic repository and the recorded capture.
+- [ ] 10. **MCP.** `get_last_known_good_state` and `check_project_drift` from the findings response. Tests: verbatim equality with the API, NO EVIDENCE passthrough, unknown project.
+- [ ] 11. **Web.**
+  - Lead sections and the history timeline. UI tests with the mocked API: verified, unknown, partial, drift, ambiguous.
+  - Extend `smoke-web.mjs` and `accept-web.mjs` (keyboard, contrast, 360 px).
+- [ ] 12. **Verification and records.**
+  - `npm run typecheck`, `npm test` on Node 22.23.2 and 24.22.3, `npm run build:web`, smoke and acceptance checks, mutation checks on the new gate rules.
+  - One live import through the browser, if the owner wants it (within the rate limit).
+  - Update `docs/STATUS.md`, `README.md`, `docs/build-log.md` and this file. Commit locally; no push.
