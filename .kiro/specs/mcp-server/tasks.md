@@ -33,7 +33,17 @@ Status: **implemented and tested locally, November 23, 2026. Kiro connection pen
   - Root script: `npm run mcp`.
   - **Not done by the agent:** the agent's write to `.kiro/settings/mcp.json` was blocked by a Kiro permission rule. The owner must copy `apps/mcp/kiro-mcp.json` to `.kiro/settings/mcp.json` or add it through Kiro's MCP settings.
 - [x] 8. Real stdio calls (`node scripts/mcp-demo.ts`) against the running API with the workspace database. The server was started with the same command and args as the Kiro entry. Results are below.
-- [ ] 9. **Calls from Kiro itself.** Pending task 7's owner step. Kiro's docs say config changes apply between turns.
+- [x] 9. **Calls from Kiro itself.** Done November 29, 2026, about 07:55 to 08:00 UTC, after the owner configured the `revenant` server in Kiro. The Kiro IDE agent called all 7 tools through Kiro's MCP tool interface (no shell, no curl, no script), against the API on 127.0.0.1:4180:
+  - `list_projects`: 6 stored projects (5 completed, 1 failed); the SYNTHETIC demo `revival-sass-demo` named separately, latest verification `ver_1482e449cc33e2202fa76265`, verdict restored.
+  - On `col_83de5217c20a41ee86ee021f` (sass/node-sass-middleware, recorded capture replayed, collected 2026-11-29T07:53:58Z, analyzer `analysis/2`, observation fingerprint `ef238214…` as in the `node-sass-middleware-m2` capture):
+    - `get_revival_report`: STATED `module_import` at `middleware.js` line 3; NO EVIDENCE `selection_rationale`; 55 unlisted gate rejections, 5 skipped candidates.
+    - `search_project_evidence` "node-sass": 25 literal matches in 6 files, 20 shown (search hits, not findings).
+    - `check_project_drift`: no drift finding, no suppressed drift candidate.
+    - `get_last_known_good_state`: NO EVIDENCE; 38 chain commits scanned to `abeb9fcd5c42…`, stop `window_boundary`, 0 runs collected.
+    - `get_recovery_plan`: 3 steps, 1 proposed, 2 not available.
+  - `verify_repair` (latest): `ver_1482e449cc33e2202fa76265`, SYNTHETIC fixture, status `validated`, verdict restored, 7/7 client-side checks.
+
+  Details: `docs/build-log.md` session 22.
 
 ## Fix after review of `b1df148`: run records reconciled with the receipt
 

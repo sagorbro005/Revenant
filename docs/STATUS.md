@@ -9,7 +9,7 @@ Last updated: November 29, 2026, after milestone 2 (CI, pull request and issue h
    - milestone 1 (ingestion) and milestone 1.5 (feasibility; final no-go for `sass/node-sass-middleware`);
    - deliverable A (browser interface), B (findings and recovery steps) and C (controlled repair demo on the labelled synthetic fixture), with their review fixes;
    - the acceptance pass over A to C.
-3. **Milestone 6, the MCP server, is built and tested locally** (`apps/mcp`, `.kiro/specs/mcp-server/`), including the `verify_repair` reconciliation fix. **No call from Kiro itself has been made yet.** The owner must add the Kiro MCP entry (Kiro blocks the agent from writing `.kiro/settings/`), then the agent records real Kiro calls. Calls from an external MCP client process do not count as a Kiro connection.
+3. **Milestone 6, the MCP server, is built and tested locally** (`apps/mcp`, `.kiro/specs/mcp-server/`), including the `verify_repair` reconciliation fix. **Kiro itself called all 7 tools on November 29** (task 9, `docs/build-log.md` session 22), after the owner configured the server in Kiro.
 4. **Local deployment preparation is done; nothing is deployed** (`docs/deployment-plan.md`, `deploy/`):
    - rate limits, the public-host setting and storage bounds with cleanup are built;
    - each runner data directory has one owner: a lock with a heartbeat, and recovery only of demonstrably abandoned work;
@@ -26,7 +26,6 @@ Last updated: November 29, 2026, after milestone 2 (CI, pull request and issue h
    - property-based tests (fast-check 4.11.0) for the five core invariants.
 
    Still pending, explicitly:
-   - the actual Kiro MCP demonstration;
    - the official-rules check;
    - every approval for spending or publishing (`docs/submission-checklist.md`).
 
@@ -48,7 +47,7 @@ Last updated: November 29, 2026, after milestone 2 (CI, pull request and issue h
 | Findings and recovery steps | Work. Findings are published only by the evidence gate (STATED, INFERRED, NO EVIDENCE). Each citation opens its exact lines (a CI run citation opens the GitHub Actions run). Rejected candidates are listed separately. Steps are proposed and never executed. Analyzer `analysis/2` adds `last_known_good` and `adapter_mismatch` (Sass compilers and SQL drivers). |
 | Controlled repair demo | Works. **Run verification** runs real offline containers on the pinned Node 24.22.3 image: the unmodified fixture fails its build (`util.isString is not a function`), the gate publishes the measured failure, the reviewed patch is applied to a clean copy, the same checks pass, and a receipt is produced. Labelled SYNTHETIC throughout. Run artifacts and check results are validated fail-closed. Each step's retained log bytes are kept and served at their advertised digest (capped logs are labelled). |
 | Isolated runner | Wired into the app for the demo fixture only (`apps/api/src/runner/`). It is a local controller on Docker Desktop, not a separate hosted worker. |
-| MCP server (`apps/mcp`) | Works locally over stdio against the running API. It has 7 read-only tools: report, evidence search, recovery plan, project list, and `verify_repair`. `verify_repair` retrieves a verification and re-checks it: receipt hash; records reconciled with the receipt; log digests and command headers; identity recomputed; verdict re-derived. It never runs anything. `check_project_drift` and `get_last_known_good_state` return the gate's drift findings and last-known-good result from the findings response, verbatim. Calls from an external stdio MCP client were recorded. **No call from Kiro itself yet** (see Next concrete task). |
+| MCP server (`apps/mcp`) | Works locally over stdio against the running API. It has 7 read-only tools: report, evidence search, recovery plan, project list, and `verify_repair`. `verify_repair` retrieves a verification and re-checks it: receipt hash; records reconciled with the receipt; log digests and command headers; identity recomputed; verdict re-derived. It never runs anything. `check_project_drift` and `get_last_known_good_state` return the gate's drift findings and last-known-good result from the findings response, verbatim. Calls from an external stdio MCP client were recorded. **Called from Kiro itself on November 29: all 7 tools, results in `docs/build-log.md` session 22.** |
 | Deployment safeguards | Built and tested locally:<br>- per-client and global rate limits on the two POST endpoints;<br>- `REVENANT_PUBLIC_HOST` and loopback proxy trust;<br>- storage bounds for imports, verifications and logs, and the npm cache;<br>- run outputs copied within a streamed extraction budget, with entry validation;<br>- free disk checked first, as a precondition (not a quota);<br>- one controller per runner data directory (lock and heartbeat);<br>- failed-run cleanup only of a demonstrably abandoned owner's work (work directories, and containers and volumes labelled with this directory and the old owner);<br>- resource-limit events (OOM kill, process limit) treated as setup failures.<br>Deployment files are in `deploy/`. **Not deployed.** The limit probes have not been run on the deployment platform. |
 | CI/issue/PR history, drift, last known good | Implemented in milestone 2, within fixed bounds. Drift compares records at the pinned commit only (documentation against CI runtime, documentation against imported adapter); changes across history are not analysed. Last known good is what GitHub recorded for a run; REVENANT does not run historical revisions. |
 
@@ -200,14 +199,9 @@ Final run: 32/32 checks, 0 focus issues (`--skip-import`, after both live import
 
 ## Next concrete task
 
-**Connect the MCP server to Kiro and record a real Kiro call** (`.kiro/specs/mcp-server/tasks.md`, task 9).
-1. Print the entry with absolute paths: run `node scripts/kiro-mcp-config.mjs`. `--check` also starts the server from another directory and lists its tools. The owner pastes the output into `.kiro/settings/mcp.json` (workspace) or adds it in Kiro's MCP settings. A Kiro permission rule blocks the agent from writing Kiro's settings, and the agent must not work around it.
-2. Run `npm start`, then check the Kiro panel's MCP servers tab. Logs are in the Output tab under "Kiro - MCP Logs".
-3. In Kiro chat, the agent calls `get_revival_report`, `search_project_evidence`, `get_recovery_plan`, `get_last_known_good_state`, `check_project_drift` and `verify_repair` as Kiro tools, and records the actual results in `docs/build-log.md`.
+The Kiro MCP demonstration is done (task 9, November 29). The running API now serves the milestone 2 collection `col_83de5217c20a41ee86ee021f`, so migration 003 has been applied to the database it uses.
 
-Before step 2: the first start of this version against an existing `data/revenant.db` applies migration 003. It only adds tables, a view and triggers; existing rows are not changed. All milestone 2 checks ran on scratch databases, so the owner's database has not been migrated yet. Copy the file first if you want a backup.
-
-After that, follow `docs/submission-checklist.md`. These owner decisions block everything that is left:
+**Next: the official rules check** (`docs/submission-checklist.md` O1), then the rest of that checklist. These owner decisions block everything that is left:
 - the official rules text (still unread: HTTP 403);
 - eligibility;
 - approvals for the public repository, hosting spend, host name and server token.
