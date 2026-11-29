@@ -18,6 +18,8 @@ import { DemoService } from '../../api/src/runner/demo.ts';
 import { IMAGE, fakeRunner } from '../../api/test/support/fake-runner.ts';
 import type { Behaviour } from '../../api/test/support/fake-runner.ts';
 import { fixedSource, makeService, memoryDb } from '../../api/test/support/helpers.ts';
+import { SyntheticGitHub, defaultRepo, linearCommits, syntheticRun } from '../../api/test/support/synthetic-github.ts';
+import type { Transport } from '../../api/src/github/transport.ts';
 import { tempDir } from '../../api/test/support/replay.ts';
 import { RevenantApi, parseApiBase } from '../src/api.ts';
 import type { FetchLike } from '../src/api.ts';
@@ -39,11 +41,11 @@ function injectFetch(app: App, calls: string[]): FetchLike {
   };
 }
 
-async function world(opts: { demo?: Behaviour | null; dataDir?: string } = {}) {
+async function world(opts: { demo?: Behaviour | null; dataDir?: string; github?: SyntheticGitHub } = {}) {
   const db = memoryDb();
-  const transport = RecordedTransport.fromDirectory(join(DEFAULT_FIXTURES_DIR, 'node-sass-middleware'));
-  const service = makeService(db, fixedSource(transport, transport.replaySource));
-  const started = service.start('sass', 'node-sass-middleware');
+  const transport: Transport = opts.github ?? RecordedTransport.fromDirectory(join(DEFAULT_FIXTURES_DIR, 'node-sass-middleware'));
+  const service = makeService(db, fixedSource(transport, transport instanceof RecordedTransport ? transport.replaySource : null));
+  const started = opts.github === undefined ? service.start('sass', 'node-sass-middleware') : service.start(opts.github.repo.owner, opts.github.repo.name);
   await service.idle();
   const dataDir = opts.dataDir ?? tempDir('revenant-mcp-demo-');
   const behaviour = opts.demo ?? { before: 'fail_build', after: 'pass' };
@@ -158,17 +160,49 @@ describe('REVENANT MCP server: reports, evidence and plans (recorded capture of 
     assert.match(r.summary, /Nothing in this result was executed/);
   });
 
-  it('drift and last-known-good are explicitly unavailable/unknown, with no guessed state, and still validate the project', async () => {
-    const { call, collectionId } = await world();
-    const drift = await call('check_project_drift', { projectId: collectionId });
-    assert.equal(drift.data.status, 'unavailable');
-    assert.deepEqual(drift.data.observations, []);
+  it('last known good passes the gate\'s NO EVIDENCE through verbatim for a capture without CI runs, with no guessed SHA', async () => {
+    const { call, app, collectionId } = await world();
+    const web = FindingsResponseSchema.parse((await app.inject({ method: 'GET', url: `/api/collections/${collectionId}/findings` })).json());
     const lkg = await call('get_last_known_good_state', { projectId: collectionId });
-    assert.equal(lkg.data.status, 'unknown');
-    assert.equal(lkg.data.lastKnownGood, null);
-    assert.equal(lkg.data.ciRunsCoverage.state, 'not_collected');
-    assert.match(lkg.summary, /^unknown:/);
+    assert.equal(lkg.isError, false, lkg.text);
+    assert.deepEqual(lkg.data.lastKnownGood, JSON.parse(JSON.stringify(web.lastKnownGood)));
+    assert.equal(lkg.data.lastKnownGood.status, 'NO EVIDENCE');
+    assert.match(lkg.summary, /^NO EVIDENCE: /);
+    assert.deepEqual(lkg.data.coverage.map((c: { source: string; state: string }) => [c.source, c.state]), [['commits', 'truncated'], ['ci_runs', 'not_collected'], ['ci_jobs', 'not_collected']]);
     assert.equal((await call('get_last_known_good_state', { projectId: `col_${'0'.repeat(24)}` })).isError, true);
+    assert.equal((await call('get_last_known_good_state', { projectId: 'not-an-id' })).isError, true);
+  });
+  it('drift returns exactly the gate\'s drift findings and suppressed drift candidates (none for this capture)', async () => {
+    const { call, app, collectionId } = await world();
+    const web = FindingsResponseSchema.parse((await app.inject({ method: 'GET', url: `/api/collections/${collectionId}/findings` })).json());
+    const drift = await call('check_project_drift', { projectId: collectionId });
+    assert.equal(drift.isError, false, drift.text);
+    const kinds = new Set(['runtime_mismatch', 'adapter_mismatch']);
+    assert.deepEqual(drift.data.findings, JSON.parse(JSON.stringify(web.findings.filter((f) => kinds.has(f.kind)))));
+    assert.deepEqual(drift.data.suppressed, JSON.parse(JSON.stringify(web.suppressed.filter((f) => kinds.has(f.kind)))));
+    assert.deepEqual(drift.data.findings, []);
+    assert.match(drift.summary, /not proof that no drift exists/);
+    assert.equal((await call('check_project_drift', { projectId: `col_${'0'.repeat(24)}` })).isError, true);
+  });
+  it('SYNTHETIC repository: a STATED last known good and an INFERRED adapter drift come back verbatim from the API', async () => {
+    const commits = linearCommits(4);
+    const files = [
+      { path: 'package.json', content: JSON.stringify({ name: 'x', main: './lib/main.js', dependencies: { sass: '^1.0.0' } }, null, 2) + '\n' },
+      { path: 'README.md', content: '# x\n\nThis project uses node-sass to build its styles.\n' },
+      { path: 'lib/main.js', content: "const sass = require('sass');\nmodule.exports = sass;\n" },
+    ];
+    const github = new SyntheticGitHub(defaultRepo({ commits, files, runs: [syntheticRun(901, commits[0]!.sha, { conclusion: 'failure' }), syntheticRun(900, commits[1]!.sha)] }));
+    const { call, app, collectionId } = await world({ github });
+    const web = FindingsResponseSchema.parse((await app.inject({ method: 'GET', url: `/api/collections/${collectionId}/findings` })).json());
+    const lkg = await call('get_last_known_good_state', { projectId: collectionId });
+    assert.deepEqual(lkg.data.lastKnownGood, JSON.parse(JSON.stringify(web.lastKnownGood)));
+    assert.equal(lkg.data.lastKnownGood.status, 'STATED');
+    assert.equal(lkg.data.lastKnownGood.citations[0].url, `https://github.com/${github.fullName}/actions/runs/900`);
+    assert.match(lkg.summary, /^STATED within the scanned history: /);
+    assert.equal(lkg.data.project.dataOrigin, 'synthetic_fixture');
+    const drift = await call('check_project_drift', { projectId: collectionId });
+    assert.deepEqual(drift.data.findings, JSON.parse(JSON.stringify(web.findings.filter((f) => f.kind === 'adapter_mismatch' || f.kind === 'runtime_mismatch'))));
+    assert.deepEqual(drift.data.findings.map((f: { status: string; kind: string; relation: string }) => [f.status, f.kind, f.relation]), [['INFERRED', 'adapter_mismatch', 'documented_adapter_differs']]);
   });
 });
 
