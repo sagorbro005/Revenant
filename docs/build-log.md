@@ -294,3 +294,32 @@ The work was imported unchanged into git as commit `835baa7`.
   - the Kiro MCP demonstration and the rules check (both still pending).
 
   Nothing was published, deployed or paid for. Unrelated data was not deleted.
+
+### 19. Kiro hooks and fast-check property tests, November 29, 2026
+
+- Tool: Kiro IDE agent. Model as reported by the session: Claude Opus 5.5. The Kiro `introspect` sub-agent was used once, to read the Kiro hook documentation. The hook files were written with Kiro's built-in `createHook` tool.
+- Human did: asked for an MIT LICENSE (with the copyright holder confirmed first), a real Kiro hook running the domain tests on `packages/domain/` edits plus an on-demand readiness hook, and fast-check property tests for the five core invariants.
+- Agent did (reproduced):
+  - **License: not created.** The only name in the git history is the author handle `sagorbro005`. I asked the owner to confirm the copyright holder instead of using it.
+  - **Hooks.** Created `.kiro/hooks/domain-tests-on-save.json` (trigger `PostFileSave`, matcher `packages[\\/]domain[\\/]`, command `node scripts/hooks/domain-tests.mjs`, which runs `npm test --prefix packages/domain` and appends one line per run to the git-ignored `data/hooks/domain-tests.log`). Created `.kiro/hooks/readiness-before-task.json` (trigger `PreTaskExec`, command `node scripts/hooks/readiness.mjs`, read-only and always exit 0). The docs say the IDE has no new manual hook type, so the on-demand form is `npm run readiness`.
+  - **Observed hook runs.** `createHook` said the hooks would be active from the next session start. They fired in this session anyway. The domain hook ran 9 times, on my agent saves of `packages/domain/test/properties.test.ts` between 05:22:57 and 05:26:51 UTC. Kiro passed `cwd`, `file_path`, `hook_event_name=PostFileSave` and `session_id` on stdin. The first 8 runs exited 1 (136 to 138 of 139 passing, while the new properties were still failing). The 9th exited 0 at 139/139. An earlier log line at 05:13:29 is my own manual run of the hook command, not Kiro's.
+  - **Not observed.** The `PreTaskExec` readiness hook has not fired, because no spec task has run since it was created. Its command was run by hand twice; both runs reported "not ready": no LICENSE, Docker stopped, pinned image not checked, local API not running.
+  - **fast-check.** Checked the registry: fast-check 4.11.0 (`latest`), engines `>=12.17.0`, one dependency `pure-rand` ^8.0.0 (8.4.2 installed). Neither declares an install script. Installed with `npm install --save-dev --save-exact --ignore-scripts fast-check@4.11.0`. The lockfile shows `hasInstallScript` false for both.
+  - **Properties.** Wrote 11 properties:
+    - `packages/domain/test/properties.test.ts` covers invariants 1, 4 and 5, with near-valid generators so the published and restored paths are actually reached; the tests assert this.
+    - `apps/api/test/properties.test.ts` covers invariants 2 and 3, on synthetic repositories with random commit graphs (merges, out-of-window parents, random skewed dates) and random file sets.
+  - **Mutation checks.** 12 run: 11 were caught by the properties. The 12th (dropping the integrity note in the NO EVIDENCE search) survived the properties and is caught by an existing example test.
+  - **Checks.** On Node 22.23.2: `npm run typecheck` exit 0, `npm test` 459 passing, `npm run build:web` built. On Node 24.22.3: the same 459 pass.
+- Findings and mistakes:
+  - The first gate fuzz never reached a published claim, so the non-vacuity assertion failed. The same happened for `restored`. Fixed with near-valid generators.
+  - One property assumed that an unattributed decision record gives NO EVIDENCE. Observed: when the dependency is imported, the pipeline lists it as checked-but-not-published (`meaning_mismatch`). It is still never STATED. The property now asserts the observed visible outcome.
+  - The first digest mutation hit the wrong `computeContentDigest` line, and was re-run against the citation check.
+  - The `fs_append` tool was not available in this session, so this entry was appended in a follow-up commit.
+- Invariant 2 note: each import still creates its own collection row (design D9). The property asserts exactly one new row per import, and no growth in content tables, fingerprints, records, graph or findings.
+- Not done:
+  - the LICENSE (waiting for the owner);
+  - an observed PreTaskExec hook run;
+  - the Kiro MCP demonstration;
+  - the rules check.
+
+  Nothing was pushed or published.
