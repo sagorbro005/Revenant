@@ -1,6 +1,6 @@
 # REVENANT status
 
-Last updated: November 29, 2026, after the Kiro hooks, the fast-check property tests, the root MIT `LICENSE` (Copyright (c) 2026 Shahadat Sagor) and the readiness stdin fix. Update this file at the end of every deliverable.
+Last updated: November 29, 2026, after milestone 2 (CI, pull request and issue history; last known good; adapter drift; history timeline). Update this file at the end of every deliverable.
 
 ## Resume in a fresh chat
 
@@ -31,27 +31,33 @@ Last updated: November 29, 2026, after the Kiro hooks, the fast-check property t
    - every approval for spending or publishing (`docs/submission-checklist.md`).
 
    Nothing has been published, deployed or paid for.
-5. Blueprint: `REVENANT-Kiroween-2026-Plan.md`. Departures from it: `docs/roadmap.md`.
+5. **Milestone 2 is implemented** (`.kiro/specs/history-and-baseline/`, all tasks ticked with results):
+   - bounded read-only collection of workflow runs, job details of candidate runs, pull requests and issues;
+   - the gate's `last_known_good` (STATED within the scanned history, or a bounded NO EVIDENCE) and `adapter_mismatch` (INFERRED) rules;
+   - `GET /api/collections/:id/history`, the two MCP tools returning the gate's output verbatim, and the web lead sections and history timeline;
+   - one approved live capture, `fixtures/github-recorded/node-sass-middleware-m2` (15 GET requests). GitHub listed no push runs for that repository, so its last known good is NO EVIDENCE.
+6. Blueprint: `REVENANT-Kiroween-2026-Plan.md`. Departures from it: `docs/roadmap.md`.
 
 ## Current status
 
 | Component | State |
 |---|---|
 | Evidence gate (`packages/domain`) | Works. Changes since the baseline, all recorded in `.kiro/specs/findings/tasks.md`: `REQUIRE_LINE` accepts `var x = require('m'),`; require lines need an established `require` identity; documentation runtime lines must be Markdown prose; CI runtime lines must be a setup-node `node-version` input in a GitHub workflow. All checks fail closed. The 38 original tests are unchanged. |
-| Read-only GitHub ingestion, SQLite, CLI, local API (`apps/api`) | Works against live GitHub (within the rate limit), the recorded capture and synthetic data. Running imports have an owner (process ID, host, heartbeat). Recovery interrupts only abandoned imports. |
-| Browser interface (`apps/web`) | Works: import, collections, collection page with "Not known", source view with line ranges, and a labelled demo entry. The file list shows loading, error and retry states. |
-| Findings and recovery steps | Work. Findings are published only by the evidence gate (STATED, INFERRED, NO EVIDENCE). Each citation opens its exact lines. Rejected candidates are listed separately. Steps are proposed and never executed. |
+| Read-only GitHub ingestion, SQLite, CLI, local API (`apps/api`) | Works against live GitHub (within the rate limit), two recorded captures and synthetic data. Collector `ingest/2` also reads one page of push workflow runs on the default branch, job details of up to 8 candidate runs, one page of pull requests and one page of issues, after every existing source. CI runs are stored as `ci_run` records in their own table (`collection_ci_runs`), not in `source_records`. `GET /api/collections/:id/history` serves the first-parent chain. Running imports have an owner (process ID, host, heartbeat). Recovery interrupts only abandoned imports. |
+| Browser interface (`apps/web`) | Works: import, collections, collection page with "Not known", source view with line ranges, and a labelled demo entry. The file list shows loading, error and retry states. Findings lead with **Last known good** and **Drift**; **Project history** is a keyboard-accessible timeline of the first-parent chain with a skip link. |
+| Findings and recovery steps | Work. Findings are published only by the evidence gate (STATED, INFERRED, NO EVIDENCE). Each citation opens its exact lines (a CI run citation opens the GitHub Actions run). Rejected candidates are listed separately. Steps are proposed and never executed. Analyzer `analysis/2` adds `last_known_good` and `adapter_mismatch` (Sass compilers and SQL drivers). |
 | Controlled repair demo | Works. **Run verification** runs real offline containers on the pinned Node 24.22.3 image: the unmodified fixture fails its build (`util.isString is not a function`), the gate publishes the measured failure, the reviewed patch is applied to a clean copy, the same checks pass, and a receipt is produced. Labelled SYNTHETIC throughout. Run artifacts and check results are validated fail-closed. Each step's retained log bytes are kept and served at their advertised digest (capped logs are labelled). |
 | Isolated runner | Wired into the app for the demo fixture only (`apps/api/src/runner/`). It is a local controller on Docker Desktop, not a separate hosted worker. |
-| MCP server (`apps/mcp`) | Works locally over stdio against the running API. It has 7 read-only tools: report, evidence search, recovery plan, project list, and `verify_repair`. `verify_repair` retrieves a verification and re-checks it: receipt hash; records reconciled with the receipt; log digests and command headers; identity recomputed; verdict re-derived. It never runs anything. Drift and last-known-good answer `unavailable` / `unknown`. Calls from an external stdio MCP client were recorded. **No call from Kiro itself yet** (see Next concrete task). |
+| MCP server (`apps/mcp`) | Works locally over stdio against the running API. It has 7 read-only tools: report, evidence search, recovery plan, project list, and `verify_repair`. `verify_repair` retrieves a verification and re-checks it: receipt hash; records reconciled with the receipt; log digests and command headers; identity recomputed; verdict re-derived. It never runs anything. `check_project_drift` and `get_last_known_good_state` return the gate's drift findings and last-known-good result from the findings response, verbatim. Calls from an external stdio MCP client were recorded. **No call from Kiro itself yet** (see Next concrete task). |
 | Deployment safeguards | Built and tested locally:<br>- per-client and global rate limits on the two POST endpoints;<br>- `REVENANT_PUBLIC_HOST` and loopback proxy trust;<br>- storage bounds for imports, verifications and logs, and the npm cache;<br>- run outputs copied within a streamed extraction budget, with entry validation;<br>- free disk checked first, as a precondition (not a quota);<br>- one controller per runner data directory (lock and heartbeat);<br>- failed-run cleanup only of a demonstrably abandoned owner's work (work directories, and containers and volumes labelled with this directory and the old owner);<br>- resource-limit events (OOM kill, process limit) treated as setup failures.<br>Deployment files are in `deploy/`. **Not deployed.** The limit probes have not been run on the deployment platform. |
-| CI/issue/PR history, drift, last known good | Not started. The MCP tools report them as unavailable/unknown. |
+| CI/issue/PR history, drift, last known good | Implemented in milestone 2, within fixed bounds. Drift compares records at the pinned commit only (documentation against CI runtime, documentation against imported adapter); changes across history are not analysed. Last known good is what GitHub recorded for a run; REVENANT does not run historical revisions. |
 
 ## How to try it
 
 ```sh
 npm ci --ignore-scripts                                       # once
 npm run revenant -- import --recorded node-sass-middleware    # optional: offline sample, no GitHub quota
+npm run revenant -- import --recorded node-sass-middleware-m2 # optional: the milestone 2 capture (runs, PRs, issues)
 npm run start                                                 # builds the UI, serves UI + API on http://127.0.0.1:4180
 ```
 
@@ -59,8 +65,10 @@ npm run start                                                 # builds the UI, s
 |---|---|---|
 | Home: enter a public GitHub URL, then **Import repository** | Progress, then the collection page. An invalid URL is rejected before any request. GitHub errors show their code. | Real read-only GitHub requests (60 per hour without a token) |
 | Home: **Stored collections** | Each collection with its status, data origin and pinned commit | Real stored data |
-| Collection page | GitHub-reported facts, pinned SHA, "Repair input: No", **Not known**, eight coverage rows, files, omissions, releases, provenance | Real stored data |
+| Collection page | GitHub-reported facts, pinned SHA, "Repair input: No", **Not known**, nine coverage rows (for the ingest/1 capture, CI runs, CI job details, pull requests and issues are "Not in this capture"), files, omissions, tags and releases, provenance | Real stored data |
 | Collection page: **Findings** | Gate findings with a text status, the exact cited lines (click to open them), INFERRED limits, NO EVIDENCE search scope, "Checked but not published", ordered recovery steps | Real analysis of stored records. For the recorded capture: STATED import at `middleware.js` line 3, NO EVIDENCE for the reason node-sass was chosen. |
+| Collection page: **Last known good** and **Drift** | Last known good first: a STATED run with links to the GitHub run and its jobs, or NO EVIDENCE with the scanned chain, the runs examined, each rejected run and the coverage. Then drift findings, or "no drift finding ... not proof that no drift exists" | Real analysis of stored records. Both recorded captures: NO EVIDENCE (no runs listed) and no drift finding. |
+| Collection page: **Project history** | The first-parent chain from the pinned head, newest first: commit links, dates labelled as context, parents as in-page links or "outside the collected window", tags and releases as milestones, CI results as text, merged PRs. "Skip project history" jumps past it. Other collected commits are listed separately. | Real stored data. Import `node-sass-middleware-m2` to see 38 chain commits and 32 merged PR links. |
 | A file under **Stored source files** | Stored bytes with line numbers, "Verified" integrity, digests and a GitHub link at the pinned commit. Click a line number, shift-click another; the URL keeps the range. | Real stored bytes |
 | **Controlled repair demo** | Synthetic label, fixture files, gate findings, **Run verification** (about 10 to 20 seconds once the cache exists), before failure with its log and gate observation, patch preview with digest, after pass, theme selector with swatch, verdict, receipt download | Real container runs on a labelled SYNTHETIC fixture. Needs Docker Desktop running and the pinned image present. |
 
@@ -68,10 +76,16 @@ Other commands: `npm run readiness` (read-only demo readiness report; always exi
 
 If another process is already importing the same repository, `import` waits up to 120 seconds without changing anything, then exits with code 3 and the owner's process ID.
 
-## Current verification (November 23, 2026, after the verification-integrity fixes)
+## Current verification (November 23, 2026, after the verification-integrity fixes; milestone 2 rows added November 29)
 
 | Check | Node 22.23.2 | Node 24.22.3 |
 |---|---|---|
+| `npm test` workspaces (after milestone 2, Nov 29) | 614 pass: contracts 61, domain 251, api 228, mcp 29, web 45 | same 614 pass |
+| `npm run typecheck`, `npm run build:web` (Nov 29) | 0 diagnostics; builds | not run |
+| `node scripts/smoke-web.mjs` (Nov 29) | 31/31 in headless Edge, seeded from both recorded captures | not run |
+| `node scripts/accept-web.mjs --skip-import --skip-demo` (Nov 29) | 38/38 passed, 2 skipped (theme selector and receipt link need an existing verification; the scratch server had none), 0 focus issues. Scratch server on port 4182 seeded from both captures. History page: 270 Tab stops, no trap; skip link and parent links move focus as expected; no horizontal scroll at 360 px. | not run |
+| Mutation checks on the milestone 2 rules (`node scripts/mutation-history-gate.mjs`) | 15/15 caught | not run |
+| Live capture `node-sass-middleware-m2` (Nov 29, owner decision 3) | 15 unauthenticated GET requests. GitHub reported 0 push runs on `master`; 50 pull requests (36 merged); 26 issues plus 24 pull requests in the issues list. | n/a |
 | `npm test` workspaces (after the deployment safeguards) | 432 pass: domain 132, contracts 55, api 182, mcp 27, web 36 | same 432 pass |
 | Runner limit probes (`node scripts/probe-runner-limits.ts`) | 21/21 on Docker Desktop 29.9.2 (WSL2, cgroup v2). Memory: OOM kill at about 1984 MiB. Processes refused at 504. CPU ratio 2.02. `/tmp` 256 MiB. No egress or DNS. Not run on the deployment platform. | n/a |
 | `npm test` workspaces (after the property tests, Nov 29) | 459 pass: domain 139, contracts 55, api 202, mcp 27, web 36 | same 459 pass |
@@ -100,10 +114,14 @@ Never run: the CI workflow on GitHub.
 
 ## Known limitations (current)
 
-- Unauthenticated GitHub access allows 60 requests per hour. A fresh small import costs about 12; a cached re-import costs 6.
+- Unauthenticated GitHub access allows 60 requests per hour. A fresh small import costs about 15 (measured on `sass/node-sass-middleware`), plus one request per candidate CI run whose jobs are fetched (at most 8); a cached re-import costs 9 plus job requests. The total budget stays 45.
+- CI history is bounded: one page of 50 push runs on the default branch, job details for at most 8 candidates, one page of 50 pull requests and 50 issue-list items. A last known good is the nearest qualifying run **within the scanned history**: an uncollected older or nearer run is not seen. GitHub may not list runs for old or archived repositories; that gives NO EVIDENCE, not a failure.
+- Last known good requires every job of the latest attempt to succeed (owner decision 1). Earlier attempts are not fetched. It reports what GitHub recorded; REVENANT did not run that revision.
+- Pull requests link to commits only when merged with a merge commit in the window. Squash or rebase merges whose commit SHA differs, and issues, are not linked. `#N` in commit messages is shown as text.
+- The history timeline shows the full collected window (up to 100 commits). On the recorded capture it has 270 Tab stops; the skip link jumps past it.
 - Prose that only illustrates a requirement (for example "Requires Node.js 18" in an upgrade guide) is still read as a declaration. The gate cannot judge intent in ordinary prose.
 - The demo runner is a local controller on Docker Desktop (WSL2), not a separate hosted worker. Dependency acquisition has network access with scripts disabled, and its destinations are not firewall-enforced. Only the synthetic fixture can be repaired.
-- Findings answer three questions only (imports of declared dependencies, the reason for an imported dependency, documented versus CI Node.js runtime). For imported repositories they never say a project is broken; only the demo fixture gets measured runs.
+- Findings answer fixed questions only: imports of declared dependencies, the reason for an imported dependency, documented versus CI Node.js runtime, documented versus imported adapter (Sass compilers and SQL drivers only), and last known good. For imported repositories they never say a project is broken; only the demo fixture gets measured runs.
 - Authors are `null`. Decision records cannot support a maintainer rationale, and authorship is never inferred from the last commit that touched a file.
 - Collections are bounded (30 files, 100 KiB each) and marked `suitable_for_repair = 0`. They are never repair inputs.
 - Recovery treats an owner on another host as alive until it misses heartbeats for 60 seconds. On the same host, a dead process ID is recovered at once. If a process ID is reused by an unrelated process, recovery waits for the heartbeat timeout instead (the safe direction).
@@ -158,6 +176,7 @@ The token is sent only to `api.github.com`. Tests show it is not written to the 
 | Nov 24 | Review of `cee570a` found two problems: the startup sweep could delete another controller's active work (the scripts shared `data/runner`), and output limits were applied only after an unbounded `docker cp`. Both fixed: per-directory ownership lock, labelled sweep, streamed extraction budget. 448 tests. | `docs/deployment-plan.md` |
 | Nov 23 | Deployment safeguards and bounds: 432 tests; 21/21 limit probes on Docker Desktop. The memory probe showed that an OOM-killed process can leave the container at exit 0; limit events are now setup failures. | `docs/deployment-plan.md` |
 | Nov 23 | MCP server: 7 read-only tools, 18 protocol tests, 10/10 mutations caught, real stdio calls against the workspace API. The Kiro config was not installed: the write was blocked by a permission rule. | `.kiro/specs/mcp-server/tasks.md` |
+| Nov 29 | Milestone 2 at `f6eff30` to `b0d9801`: 614 tests on Node 22.23.2 and 24.22.3, 15/15 mutation checks, 31/31 smoke, 38/38 acceptance (2 skipped), one live capture of 15 requests. | `.kiro/specs/history-and-baseline/tasks.md` |
 | Nov 23 | Acceptance pass from a clean clone: 2 live imports through the form (the first was rate-limited and reported as partial), 2 demo runs (one from an empty cache), keyboard and 360 px checks, 32/32. One overflow was fixed in `27cdc80`. | this file, "Acceptance pass" |
 
 ## Acceptance pass over A to C (November 23, 2026)
@@ -184,7 +203,9 @@ Final run: 32/32 checks, 0 focus issues (`--skip-import`, after both live import
 **Connect the MCP server to Kiro and record a real Kiro call** (`.kiro/specs/mcp-server/tasks.md`, task 9).
 1. Print the entry with absolute paths: run `node scripts/kiro-mcp-config.mjs`. `--check` also starts the server from another directory and lists its tools. The owner pastes the output into `.kiro/settings/mcp.json` (workspace) or adds it in Kiro's MCP settings. A Kiro permission rule blocks the agent from writing Kiro's settings, and the agent must not work around it.
 2. Run `npm start`, then check the Kiro panel's MCP servers tab. Logs are in the Output tab under "Kiro - MCP Logs".
-3. In Kiro chat, the agent calls `get_revival_report`, `search_project_evidence`, `get_recovery_plan` and `verify_repair` as Kiro tools, and records the actual results in `docs/build-log.md`.
+3. In Kiro chat, the agent calls `get_revival_report`, `search_project_evidence`, `get_recovery_plan`, `get_last_known_good_state`, `check_project_drift` and `verify_repair` as Kiro tools, and records the actual results in `docs/build-log.md`.
+
+Before step 2: the first start of this version against an existing `data/revenant.db` applies migration 003. It only adds tables, a view and triggers; existing rows are not changed. All milestone 2 checks ran on scratch databases, so the owner's database has not been migrated yet. Copy the file first if you want a backup.
 
 After that, follow `docs/submission-checklist.md`. These owner decisions block everything that is left:
 - the official rules text (still unread: HTTP 403);

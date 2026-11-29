@@ -333,3 +333,26 @@ The work was imported unchanged into git as commit `835baa7`.
   - read the existing GitHub client, coverage sources, request budget, migrations and the recorded capture manifest;
   - wrote `.kiro/specs/history-and-baseline/requirements.md`, `design.md` and `tasks.md`. The design lists seven owner decisions, including whether to make a new bounded live capture.
 - Not done: any implementation, any GitHub request, any capture. Waiting for owner review.
+
+### 21. Milestone 2 implementation, November 29, 2026
+- Tool: Kiro IDE agent. Model as reported by the session: Claude Opus 5.5 (the session context also briefly reported GLM 5). No sub-agents were used. The context was summarized once during the work.
+- Human did: approved the milestone 2 spec and decisions 1 to 7, including one bounded live capture of `sass/node-sass-middleware` and the instruction that `ci_run` records must not get a fake `git_blob_sha` in `source_records`. Asked for tasks 1 to 12, the checks, the records and local commits only. During the work the owner reverted one uncommitted edit to `apps/api/src/github/schemas.ts`; the work continued from the committed version of that file.
+- Agent did (reproduced by the checks below):
+  - **Contracts and domain** (`f6eff30`). `firstParentChain`, the canonical `ci_run` record (header `# revenant-ci-run: 1`, then `key: <JSON value>` lines; JSON instead of the design's pipe format so escaping is unambiguous), the `last_known_good` gate rule (STATED within the scanned history, a bounded NO EVIDENCE, or an empty request rejected while a qualifying run exists), the `adapter_mismatch` rule (Sass compilers and SQL drivers), and analyzer `analysis/2`.
+  - **Ingestion and API** (`dad8214`). Client methods for runs, jobs, pull requests and issues; migration 003 with its own `collection_ci_runs` table holding the record text, digest and record ID (`source_records` unchanged); budget order after every existing source; a `not_recorded` transport code so older captures give "Not in this capture"; `ingest/2`; findings `lastKnownGood`; `GET /api/collections/:id/history`.
+  - **Live capture** (`647e300`). One run of `npm run revenant -- capture https://github.com/sass/node-sass-middleware --name node-sass-middleware-m2` into a scratch database, unauthenticated, at 2026-11-29T07:13:22Z. **Exact request count: 15 GET requests** (6 metadata, 6 blobs, 1 workflow-run list, 1 pull-request list, 1 issue list). The live rate-limit header after it read 38 of 60 remaining. GitHub reported 0 push runs on `master`, so no job requests were made. Attribution written; the responses were checked by test for logins, emails, avatars, actors, head commits, bodies, users, labels and assignees (none present).
+  - **MCP** (`b214e51`). Both tools now return the gate's output verbatim. **Web** (`b0d9801`). Lead sections and the history timeline; smoke and acceptance scripts extended.
+  - **Schema check.** Read GitHub's REST reference for workflow runs, workflow jobs and issues (fetched November 29). Change made from it: `run_attempt` is optional there, so runs without it are not stored.
+- Checks (Node 22.23.2 unless noted): `npm run typecheck` 0 diagnostics; `npm test` 614 pass, 0 fail (contracts 61, domain 251, api 228, mcp 29, web 45), and the same 614 on Node 24.22.3; `npm run build:web` built; `node scripts/smoke-web.mjs` 31/31; `node scripts/accept-web.mjs --skip-import --skip-demo` against a scratch server on port 4182 seeded from both captures: 38/38 passed, 2 skipped, 0 focus issues; `node scripts/mutation-history-gate.mjs` 15/15 mutations caught.
+- Findings and mistakes:
+  - The first `last_known_good` property generator almost never produced a qualifying run (1 STATED in 1,500), so the property was vacuous. A non-vacuity assertion caught it; the generator now starts from a qualifying run and applies random mutations.
+  - Exact-text edits failed several times because tool output hid blank lines in files. A blank-line-tolerant replace helper was used afterwards.
+  - Two test expectations were wrong on the first run and were corrected to the observed behaviour: a synthetic commit window that ended at a root (not at the window boundary), and an assumed `runtime_mismatch` finding on the recorded capture that does not exist (the observed findings match the ingest/1 capture).
+  - The first acceptance run failed the theme-selector and receipt-link checks, because the scratch server had no verification. They are now reported as skipped (not passed) when no verification exists.
+  - ci_run record IDs were first derived from the collection ID, which would make re-import findings differ. They are now content-addressed, and the re-import property covers runs, pull requests and issues.
+- Updated `.kiro/steering/revenant-mcp.md`: its line saying the two tools return `unavailable` / `unknown` was no longer true.
+- Not done:
+  - a live import through the browser (not requested);
+  - the Kiro MCP demonstration (still waiting for the owner's `.kiro/settings/mcp.json` entry);
+  - the official-rules check (HTTP 403 earlier; not retried).
+  The owner's `data/revenant.db` was not opened, so migration 003 has not been applied to it. Nothing was pushed, published, deployed or paid for. No unrelated data was deleted.

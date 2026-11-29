@@ -1,41 +1,42 @@
 # Milestone 2: tasks
 
-Status: **not started. Waiting for owner review of `requirements.md` and `design.md`** (workflow step 2). The task order follows steering rule 4: domain policy first.
+Status: **implemented, November 29, 2026.** Owner decisions 1 to 7 were approved, including the bounded live capture (decision 3) and the schema note on `source_records.git_blob_sha`. The task order follows steering rule 4: domain policy first. Nothing was pushed.
 
-- [ ] 0. Owner decisions 1 to 7 in `design.md` section 4. Approval or a decline of the live capture (decision 3).
-- [ ] 1. **Contracts.**
-  - Add `ci_jobs` to `COVERAGE_SOURCES`, and `ci_run` to the source kinds.
-  - Add `last_known_good` and `adapter_mismatch` to the claim kinds.
-  - Add the `lastKnownGood` field and a `HistoryResponseSchema`.
-  - Tests: schema accept and reject cases.
-- [ ] 2. **GitHub client and schemas.**
-  - `listWorkflowRuns`, `listRunJobs`, `listPullRequests`, `listIssues`, GET only, with Zod schemas and field caps.
-  - Check the schemas against GitHub's REST reference.
-  - If decision 3 is approved, one bounded live capture with the D11 projection and attribution. Record the request count in `docs/build-log.md`.
-- [ ] 3. **Synthetic GitHub.** Serve runs, jobs, PRs and issues with configurable failure, pagination, budget exhaustion, rate limiting, PR items in the issues list, and missing endpoints (old-capture replay).
-- [ ] 4. **Domain: `firstParentChain`.** Example tests (root, window boundary, cycle, duplicate, merge commits) and property tests (independent of order and dates).
-- [ ] 5. **Domain: the `ci_run` projection reader and the `last_known_good` gate rule.** Tests:
-  - missing runs;
-  - conflicting runs (a contradictory rerun);
-  - unrelated runs (another workflow path, another branch, a PR event, an off-chain SHA, another repository or snapshot);
-  - skipped, cancelled or timed-out jobs, a job-count mismatch, jobs not fetched;
-  - a tampered record (digest);
-  - a partial span;
-  - the nearest rule (a nearer qualifying record exists);
-  - an empty request while evidence exists (rejected);
-  - NO EVIDENCE contents;
-  - property: never STATED unless every HB-4.2 rule holds.
-- [ ] 6. **Domain: the `adapter_mismatch` gate rule and the analyzer pairing.** Tests: a positive case; both members imported; a conditional or `try` import; two documented members; no manifest; a member only in a comment, string or test; another family; a non-prose documentation line.
-- [ ] 7. **Domain: `analyzeCollection`.** Returns `lastKnownGood`, adapter findings and updated recovery steps. Tests through both `createClaimReport` and `analyzeCollection`.
-- [ ] 8. **API ingestion.**
-  - Migration 003, collection of the new sources in budget order, coverage entries, the PR link view, `ci_run` records, the fingerprint and `COLLECTOR_VERSION` `ingest/2`.
-  - Tests: budget priority, rate-limited partial, replay of the old capture (`not_collected`), merged and unmerged PR link rules, idempotent re-import (extend the property test).
-- [ ] 9. **API.** Findings wiring, and the `/history` endpoint with validation. Tests against the synthetic repository and the recorded capture.
-- [ ] 10. **MCP.** `get_last_known_good_state` and `check_project_drift` from the findings response. Tests: verbatim equality with the API, NO EVIDENCE passthrough, unknown project.
-- [ ] 11. **Web.**
-  - Lead sections and the history timeline. UI tests with the mocked API: verified, unknown, partial, drift, ambiguous.
-  - Extend `smoke-web.mjs` and `accept-web.mjs` (keyboard, contrast, 360 px).
-- [ ] 12. **Verification and records.**
-  - `npm run typecheck`, `npm test` on Node 22.23.2 and 24.22.3, `npm run build:web`, smoke and acceptance checks, mutation checks on the new gate rules.
-  - One live import through the browser, if the owner wants it (within the rate limit).
-  - Update `docs/STATUS.md`, `README.md`, `docs/build-log.md` and this file. Commit locally; no push.
+Commits: `f6eff30` (contracts and domain), `dad8214` (ingestion, storage, findings, `/history`), `647e300` (recorded capture), `b214e51` (MCP), `b0d9801` (web), and the records commit after it.
+
+- [x] 0. Owner decisions 1 to 7 in `design.md` section 4. All approved. Decision 3 (one bounded live capture) approved.
+- [x] 1. **Contracts.**
+  - `ci_jobs` in `COVERAGE_SOURCES`; `ci_run` source kind; `last_known_good` and `adapter_mismatch` claim kinds; `documented_adapter_differs` relation; `HistoryScanSchema`; `RejectedFindingSchema`; `FindingsResponse.lastKnownGood` (required); `HistoryCommitSchema` and `HistoryResponseSchema` (stop adds `not_collected`); optional milestone 2 limits in the collection view.
+  - Tests: `packages/contracts/test/history-schemas.test.ts` (accept and reject cases). Contracts 61/61.
+- [x] 2. **GitHub client and schemas.**
+  - `listWorkflowRuns` (`branch`, `event=push`, `exclude_pull_requests=true`), `listRunJobs` (`filter=latest`), `listPullRequests`, `listIssues`. GET only, Zod schemas that are also the recording projection. Text caps (titles 512, names and paths 256) are applied after parsing, with a digest of the full title.
+  - Checked against GitHub's REST reference (API version 2022-11-28, fetched November 29): `run_attempt` is optional, so a run without it is not stored; `head_branch`, `status`, `conclusion` and `name` are nullable; the issues endpoint marks pull requests with a `pull_request` object.
+  - New transport code `not_recorded`: a replayed capture without a response for a request gives `not_collected` "Not in this capture", never `failed`, and is not retried.
+  - **Live capture (decision 3):** `fixtures/github-recorded/node-sass-middleware-m2`, 2026-11-29T07:13:22Z, unauthenticated, **15 GET requests** (6 metadata, 6 blobs, runs, pulls, issues). Attribution in its `ATTRIBUTION.md`. Observed: GitHub listed 0 push runs on `master`; 50 pull requests (36 merged, page truncated); 26 issues stored, 24 pull requests in the issues list excluded.
+- [x] 3. **Synthetic GitHub.** `SyntheticGitHub` serves runs (with actors, head-commit emails and titles that must be stripped), jobs, pull requests and issues (with bodies and users that must be stripped, and PR items in the issues list), with pagination through `per_page`. Failures, budget exhaustion and a live-origin rate limit are driven by overrides in the tests. Old-capture replay uses the real ingest/1 capture.
+- [x] 4. **Domain: `firstParentChain`.** `packages/domain/test/history.test.ts` (39 tests): root, window boundary, merge with an out-of-window second parent, cycle, duplicate, invalid SHA, head outside the window; property (300 runs): the same chain for shuffled input and skewed dates, and every link is a first-parent edge.
+- [x] 5. **Domain: `ci_run` records and the `last_known_good` gate rule.** Record format: header `# revenant-ci-run: 1`, then `key: <JSON value>` lines in a fixed order, then one `job: {...}` line per job (JSON values instead of the pipe format in `design.md`, so escaping is unambiguous). `packages/domain/test/last-known-good.test.ts` (39 tests, 4 of them through the analyzer) covers every case listed in the original task: missing runs, contradictory runs, unrelated runs (off-chain, outside the window, another branch, PR event, workflow path, another repository, a foreign run URL, another snapshot, another kind), skipped, cancelled, timed-out, action_required and stale jobs, job-count mismatch, jobs not fetched, a tampered record (cited, and elsewhere in scope), a partial span, a wrong path, the nearest rule (including skewed timestamps), an empty request while evidence exists (rejected), NO EVIDENCE contents, and trusted-input checks. `history-properties.test.ts`: never STATED unless an independent oracle confirms every rule and no nearer qualifying run (1,500 runs, at least 30 STATED required); the analyzer publishes the nearest qualifying run and an empty request is never NO EVIDENCE while one exists (800 runs).
+- [x] 6. **Domain: the `adapter_mismatch` gate rule and the analyzer pairing.** `packages/domain/test/adapter-mismatch.test.ts` (32 tests): positive case and all five verbs; both members imported; both declared; imported member not a runtime dependency; conditional and `try` imports; a nested cited import; two documented members; missing manifest; member only in a comment or a string; a test file; another family; same member; a fenced code block; tampered records; another snapshot; too few IDs; `readDocumentedAdapter` accept and reject lines (negation, alternatives, `node-sass-middleware`, migration wording).
+- [x] 7. **Domain: `analyzeCollection`** (`analysis/2`). Returns `lastKnownGood`, adapter findings and suppressed candidates, and the recovery steps (history step `proposed` with basis `last_known_good` when STATED; adapter decision step). Tests through `createClaimReport` and `analyzeCollection` (published result equals a fresh gate call).
+- [x] 8. **API ingestion.**
+  - Migration `003_history.sql`: `collection_ci_runs` holds each run's canonical ci_run record text, SHA-256 and content-addressed record ID. **`source_records` and its `git_blob_sha` constraint are unchanged; no fake blob SHA is stored.** Also `collection_ci_jobs`, `collection_pull_requests`, `collection_issues`, the `collection_pr_links` view (merged PR and merge commit in the window), insert-only triggers, and inserts allowed only while a collection is running.
+  - Order: existing sources, then runs, job details (successful push runs on the chain, nearest first, at most `ciJobRuns`, stop at the first run whose jobs all succeed), pull requests, issues. `COLLECTOR_VERSION` `ingest/2`; the observation fingerprint gains runs, PRs and issues; the content fingerprint of the recorded capture is unchanged.
+  - Tests (`apps/api/test/history-ingest.test.ts`, 21): nearest-first job fetches, every run stored as a record but never in `source_records`, the job cap, chain and event filters, contradiction, foreign run and job URLs, truncated job lists, budget priority (14 and 15 requests), the 30-request bound, a live-origin rate limit at pull requests, a non-limit failure, merged and unmerged PR link rules, issues without PRs, title caps, projection, immutability. Old-capture replay: `recorded-capture.test.ts`. Idempotent re-import: the property in `apps/api/test/properties.test.ts` now includes runs, PRs and issues.
+- [x] 9. **API.** `GET /api/collections/:id/findings` includes `lastKnownGood` and adapter findings from the shared analyzer. `GET /api/collections/:id/history` returns the chain, other commits, tags, releases, runs, merged PR links and coverage, validated against `HistoryResponseSchema` before it is sent. Tests against synthetic data and both recorded captures (`recorded-capture-m2.test.ts`, 5).
+- [x] 10. **MCP.** `get_last_known_good_state` returns `findings.lastKnownGood` verbatim with the commits, runs and jobs coverage. `check_project_drift` returns the `runtime_mismatch` and `adapter_mismatch` findings and their suppressed candidates verbatim. Tests: equality with the API output for the recorded capture (NO EVIDENCE, no drift) and a SYNTHETIC repository (STATED, INFERRED adapter drift), unknown and malformed IDs.
+- [x] 11. **Web.**
+  - Findings lead with Last known good, then Drift, then Other findings; then Project history (an `<ol>` of `<li id="commit-<sha>">`, parent links named "parent N, <sha>", "outside the collected window", milestones, CI results as text, merged PRs, other collected commits, and a "Skip project history" link). UI tests with the mocked API (9 new): order, verified, unknown, refused, drift and no drift, timeline, skip link, history error and not-collected window, contract mismatch.
+  - `smoke-web.mjs` seeds both captures and checks the lead order and timeline. `accept-web.mjs` checks the skip link, parent-link focus, the Tab cycle (no trap), contrast and 360 px on the history page.
+- [x] 12. **Verification and records.** Results below. One live import through the browser was not done (not requested).
+
+## Results (November 29, 2026)
+
+| Check | Node 22.23.2 | Node 24.22.3 |
+|---|---|---|
+| `npm run typecheck` | 0 diagnostics | not run (one compiler) |
+| `npm test` | 614 pass, 0 fail: contracts 61, domain 251, api 228, mcp 29, web 45 | same 614 pass |
+| `npm run build:web` | builds | not run |
+| `node scripts/smoke-web.mjs` | 31/31 in headless Edge | not run |
+| `node scripts/accept-web.mjs --skip-import --skip-demo` | 38/38 passed, 2 skipped (theme selector and receipt link: the scratch server had no verification), 0 focus issues. Run against a scratch server on port 4182 seeded from both recorded captures, so the owner's `data/revenant.db` was not migrated. History page: 38 chain commits, 62 other commits, 32 merged PR links, 270 Tab stops. | not run |
+| `node scripts/mutation-history-gate.mjs` | 15/15 mutations of the new rules caught | not run |
+| Live capture | 15 GET requests, unauthenticated | n/a |
