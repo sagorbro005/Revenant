@@ -30,6 +30,13 @@ export function snapshotId(providerId: string, sha: string): string {
 export function recordId(providerId: string, sha: string, path: string, contentDigest: string): string {
   return `rec_${hex24(`${providerId}\n${sha}\n${path}\n${contentDigest}`)}`;
 }
+/** A ci_run record is an observation made at a collection's pin. Its ID is content-addressed, like file records. */
+export function ciRunRecordId(providerId: string, pinnedSha: string, path: string, recordDigest: string): string {
+  return `rec_${hex24(`ci_run\n${providerId}\n${pinnedSha}\n${path}\n${recordDigest}`)}`;
+}
+export function ciRunPath(runId: number, attempt: number): string {
+  return `actions/runs/${runId}/attempts/${attempt}`;
+}
 export function newCollectionId(): string {
   return `col_${randomBytes(12).toString('hex')}`;
 }
@@ -290,6 +297,37 @@ export function publishCollection(db: Db, id: string, result: CollectionResult, 
     );
     for (const c of result.coverage) insertCoverage.run(id, c.source, c.state, c.requested, c.returned, c.note, c.errorCode);
 
+    // Milestone 2 observations. ci_run records live in collection_ci_runs, never in source_records.
+    const insertRun = db.prepare(
+      `INSERT INTO collection_ci_runs (collection_id, provider_id, run_attempt, workflow_path, workflow_name, head_sha, head_branch, event, status,
+         conclusion, html_url, created_at, run_started_at, updated_at, jobs_state, jobs_total, record_id, record_content, record_digest)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    );
+    const insertJob = db.prepare(
+      `INSERT INTO collection_ci_jobs (collection_id, run_provider_id, position, provider_id, name, status, conclusion, started_at, completed_at, html_url)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    );
+    for (const d of result.ciRuns) {
+      const r = d.run;
+      const rid = ciRunRecordId(repo.providerId, sha, ciRunPath(r.runId, r.runAttempt), d.recordDigest);
+      insertRun.run(id, r.runId, r.runAttempt, r.workflowPath, r.workflowName, r.headSha, r.headBranch, r.event, r.status, r.conclusion, r.htmlUrl,
+        r.createdAt, d.runStartedAt, d.updatedAt, r.jobsState, r.jobsTotal, rid, d.recordContent, d.recordDigest);
+      r.jobs.forEach((j, position) => insertJob.run(id, r.runId, position, j.id, j.name, j.status, j.conclusion, d.jobTimes[position]?.startedAt ?? null, d.jobTimes[position]?.completedAt ?? null, j.url));
+    }
+    const insertPr = db.prepare(
+      `INSERT INTO collection_pull_requests (collection_id, number, state, draft, title, title_truncated, title_digest, html_url, created_at, updated_at,
+         closed_at, merged_at, merge_commit_sha, head_sha, base_ref) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    );
+    for (const pr of result.pullRequests) {
+      insertPr.run(id, pr.number, pr.state, pr.draft ? 1 : 0, pr.title, pr.titleTruncated ? 1 : 0, pr.titleDigest, pr.htmlUrl, pr.createdAt, pr.updatedAt,
+        pr.closedAt, pr.mergedAt, pr.mergeCommitSha, pr.headSha, pr.baseRef);
+    }
+    const insertIssue = db.prepare(
+      `INSERT INTO collection_issues (collection_id, number, state, title, title_truncated, title_digest, html_url, created_at, updated_at, closed_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    );
+    for (const i of result.issues) insertIssue.run(id, i.number, i.state, i.title, i.titleTruncated ? 1 : 0, i.titleDigest, i.htmlUrl, i.createdAt, i.updatedAt, i.closedAt);
+
     const changed = db
       .prepare(
         `UPDATE collections SET status = 'completed', repository_id = ?, snapshot_id = ?, finished_at = ?, captured_at = ?,
@@ -454,7 +492,7 @@ export function getCollection(db: Db, id: string): CollectionView | null {
       error_code: string | null;
     }>
   ).map((c) => ({ source: c.source, state: c.state, requested: c.requested, returned: c.returned, note: c.note, errorCode: c.error_code }));
-  const order = ['repository', 'commits', 'tags', 'releases', 'files', 'issues', 'pull_requests', 'ci_runs'];
+  const order = ['repository', 'commits', 'tags', 'releases', 'files', 'ci_runs', 'ci_jobs', 'pull_requests', 'issues'];
   coverage.sort((a, b) => order.indexOf(a.source) - order.indexOf(b.source));
 
   const omissions = (
@@ -681,4 +719,98 @@ export function toGateRecords(db: Db, collectionId: string): SourceRecord[] {
 /** True when the collection's file membership includes the record. */
 export function collectionContainsRecord(db: Db, collectionId: string, recordId: string): boolean {
   return db.prepare('SELECT 1 FROM collection_files WHERE collection_id = ? AND record_id = ?').get(collectionId, recordId) !== undefined;
+}
+
+// ---------------------------------------------------------------------------
+// Milestone 2 reads
+
+/** The collection's ci_run records as gate SourceRecords (kind ci_run, snapshotSha = the pinned SHA, author null). */
+export function toCiRunRecords(db: Db, collectionId: string): SourceRecord[] {
+  const rows = db
+    .prepare(
+      `SELECT cr.record_id, cr.provider_id, cr.run_attempt, cr.record_content, cr.record_digest, c.pinned_sha, r.provider_id AS repo
+       FROM collection_ci_runs cr JOIN collections c ON c.id = cr.collection_id JOIN repositories r ON r.id = c.repository_id
+       WHERE cr.collection_id = ? ORDER BY cr.provider_id`,
+    )
+    .all(collectionId) as Array<{ record_id: string; provider_id: number; run_attempt: number; record_content: string; record_digest: string; pinned_sha: string; repo: string }>;
+  return rows.map((r) => ({
+    id: r.record_id,
+    repositoryId: r.repo,
+    snapshotSha: r.pinned_sha,
+    kind: 'ci_run' as const,
+    path: ciRunPath(r.provider_id, r.run_attempt),
+    author: null,
+    content: r.record_content,
+    contentDigest: r.record_digest,
+  }));
+}
+
+export interface WindowCommit {
+  readonly sha: string;
+  readonly position: number;
+  readonly parents: readonly string[];
+  readonly authorDate: string | null;
+  readonly message: string;
+}
+
+/** Commits of the collection window in collection order, with parent SHAs in GitHub's order. */
+export function getWindowCommits(db: Db, collectionId: string): WindowCommit[] {
+  const commits = db
+    .prepare(
+      `SELECT cc.sha, cc.position, c.author_date, c.message FROM collection_commits cc
+       JOIN commits c ON c.repository_id = cc.repository_id AND c.sha = cc.sha
+       WHERE cc.collection_id = ? ORDER BY cc.position`,
+    )
+    .all(collectionId) as Array<{ sha: string; position: number; author_date: string | null; message: string }>;
+  const parents = new Map<string, string[]>();
+  for (const e of getCommitParents(db, collectionId)) {
+    const list = parents.get(e.sha) ?? [];
+    list[e.ordinal] = e.parentSha;
+    parents.set(e.sha, list);
+  }
+  return commits.map((c) => ({ sha: c.sha, position: c.position, parents: parents.get(c.sha) ?? [], authorDate: c.author_date, message: c.message }));
+}
+
+export interface StoredRun {
+  readonly runId: number;
+  readonly attempt: number;
+  readonly workflowPath: string;
+  readonly workflowName: string;
+  readonly headSha: string;
+  readonly event: string;
+  readonly status: string;
+  readonly conclusion: string | null;
+  readonly jobsState: 'fetched' | 'not_fetched' | 'truncated' | 'failed';
+  readonly url: string;
+}
+
+export function listRuns(db: Db, collectionId: string): StoredRun[] {
+  return (
+    db
+      .prepare(
+        `SELECT provider_id, run_attempt, workflow_path, workflow_name, head_sha, event, status, conclusion, jobs_state, html_url
+         FROM collection_ci_runs WHERE collection_id = ? ORDER BY provider_id DESC`,
+      )
+      .all(collectionId) as Array<{ provider_id: number; run_attempt: number; workflow_path: string; workflow_name: string; head_sha: string; event: string; status: string; conclusion: string | null; jobs_state: StoredRun['jobsState']; html_url: string }>
+  ).map((r) => ({ runId: r.provider_id, attempt: r.run_attempt, workflowPath: r.workflow_path, workflowName: r.workflow_name, headSha: r.head_sha, event: r.event, status: r.status, conclusion: r.conclusion, jobsState: r.jobs_state, url: r.html_url }));
+}
+
+/** Merged pull requests linked to window commits through collection_pr_links (HB-2.1). */
+export function listPullRequestLinks(db: Db, collectionId: string): Array<{ sha: string; number: number; title: string; url: string }> {
+  return db
+    .prepare(
+      `SELECT l.sha, pr.number, pr.title, pr.html_url AS url FROM collection_pr_links l
+       JOIN collection_pull_requests pr ON pr.collection_id = l.collection_id AND pr.number = l.number
+       WHERE l.collection_id = ? ORDER BY pr.number`,
+    )
+    .all(collectionId) as Array<{ sha: string; number: number; title: string; url: string }>;
+}
+
+export function historyCounts(db: Db, collectionId: string): { pullRequests: number; mergedPullRequestsInWindow: number; issues: number } {
+  const n = (sql: string) => (db.prepare(sql).get(collectionId) as { n: number }).n;
+  return {
+    pullRequests: n('SELECT COUNT(*) AS n FROM collection_pull_requests WHERE collection_id = ?'),
+    mergedPullRequestsInWindow: n('SELECT COUNT(*) AS n FROM collection_pr_links WHERE collection_id = ?'),
+    issues: n('SELECT COUNT(*) AS n FROM collection_issues WHERE collection_id = ?'),
+  };
 }

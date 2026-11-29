@@ -35,7 +35,8 @@ export interface Transport {
   get(url: URL, request: TransportRequest): Promise<RawResponse>;
 }
 
-export type TransportErrorCode = 'network' | 'timeout' | 'response_too_large' | 'blocked';
+/** `not_recorded`: a replayed capture has no response for this request (it was made before the endpoint was collected). */
+export type TransportErrorCode = 'network' | 'timeout' | 'response_too_large' | 'blocked' | 'not_recorded';
 
 export class TransportError extends Error {
   readonly code: TransportErrorCode;

@@ -7,6 +7,10 @@ import {
   BlobSchema,
   BranchSchema,
   CommitListSchema,
+  IssueListSchema,
+  JobListSchema,
+  PullRequestListSchema,
+  WorkflowRunListSchema,
   RateLimitResponseSchema,
   ReleaseListSchema,
   RepositorySchema,
@@ -17,6 +21,10 @@ import type {
   GitHubBlob,
   GitHubBranch,
   GitHubCommitList,
+  GitHubIssueList,
+  GitHubJobList,
+  GitHubPullRequestList,
+  GitHubWorkflowRunList,
   GitHubRateLimitResponse,
   GitHubReleaseList,
   GitHubRepository,
@@ -36,7 +44,9 @@ export type GitHubErrorCode =
   | 'response_too_large'
   | 'request_budget_exhausted'
   | 'http_error'
-  | 'blocked';
+  | 'blocked'
+  /** A replayed capture has no response for this request. Never retried, never treated as a GitHub failure. */
+  | 'not_recorded';
 
 export class GitHubError extends Error {
   readonly code: GitHubErrorCode;
@@ -169,6 +179,23 @@ export class GitHubClient {
   getBlob(fullName: string, blobSha: string): Promise<Page<GitHubBlob>> {
     return this.#get(`${repoPath(fullName)}/git/blobs/${requireSha(blobSha)}`, {}, BlobSchema);
   }
+  /** One page of push runs on the default branch, newest first. The branch name comes from GitHub's repository response. */
+  listWorkflowRuns(fullName: string, branch: string, perPage: number): Promise<Page<GitHubWorkflowRunList>> {
+    encodeBranch(branch);
+    return this.#get(`${repoPath(fullName)}/actions/runs`, { branch, event: 'push', exclude_pull_requests: 'true', per_page: perPage }, WorkflowRunListSchema);
+  }
+  /** Jobs of the latest attempt of one run. The run ID comes from GitHub's run list. */
+  listRunJobs(fullName: string, runId: number, perPage: number): Promise<Page<GitHubJobList>> {
+    if (!Number.isSafeInteger(runId) || runId < 1) throw new GitHubError('blocked', 'Expected a positive integer run ID.');
+    return this.#get(`${repoPath(fullName)}/actions/runs/${runId}/jobs`, { filter: 'latest', per_page: perPage }, JobListSchema);
+  }
+  listPullRequests(fullName: string, perPage: number): Promise<Page<GitHubPullRequestList>> {
+    return this.#get(`${repoPath(fullName)}/pulls`, { state: 'all', sort: 'updated', direction: 'desc', per_page: perPage }, PullRequestListSchema);
+  }
+  /** The issues endpoint also returns pull requests; the collector separates them. */
+  listIssues(fullName: string, perPage: number): Promise<Page<GitHubIssueList>> {
+    return this.#get(`${repoPath(fullName)}/issues`, { state: 'all', sort: 'updated', direction: 'desc', per_page: perPage }, IssueListSchema);
+  }
   /** Diagnostic. GitHub does not count this request against the core quota, but it still counts against our budget. */
   getRateLimit(): Promise<Page<GitHubRateLimitResponse>> {
     return this.#get('/rate_limit', {}, RateLimitResponseSchema);
@@ -196,6 +223,7 @@ export class GitHubClient {
         const code = error instanceof TransportError ? error.code : 'network';
         if (code === 'response_too_large') throw new GitHubError('response_too_large', 'The response was larger than the allowed size.');
         if (code === 'blocked') throw new GitHubError('blocked', 'The request was blocked by the read-only guard.');
+        if (code === 'not_recorded') throw new GitHubError('not_recorded', 'This request is not in the recorded capture.');
         if (!upstreamRetried) {
           upstreamRetried = true;
           await this.#sleep(250);

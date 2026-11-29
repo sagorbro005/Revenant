@@ -13,10 +13,12 @@ import { contentCounts, fixedSource, makeService, memoryDb } from './support/hel
 const DIR = join(DEFAULT_FIXTURES_DIR, 'node-sass-middleware');
 const PINNED_SHA = 'f6c19edc966b73805c16755aabd201eef4fcc377';
 // Fingerprints observed on 2026-11-22 for the live capture, an offline replay and a live re-import. All three agreed.
+// The content fingerprint is the one recorded under ingest/1. ingest/2 adds CI runs, pull requests and issues to the
+// observation fingerprint (empty here: they are not in this capture), so observation and outcome changed with the collector version.
 const EXPECTED = {
   content: 'a89676338545cad2a947d059dbcc995e5ddce859030143eb47c6ae6b80858147',
-  observation: '482dfb8adbb509b37ff06b4d945fa1eb6b3b7c56664559918f5e2877618206b1',
-  outcome: '73161f960132831e2b269482c6f4bbe4e2c796eb84b96d193d49473d980c554b',
+  observation: '43c8f7a5a1fff94b3810d4dfd5209843ca483cb46f2b70a0845b04d59afd2e1a',
+  outcome: 'b04d76ce843c3cff3c09bbc925aab4982311c90db3959e80e9ce46ee2a7117f5',
 };
 
 async function replayOnce(db: ReturnType<typeof memoryDb>) {
@@ -45,7 +47,8 @@ describe('Recorded capture of sass/node-sass-middleware (real data, replayed off
       assert.equal(view.repository?.archived, true);
       assert.equal(view.repository?.licenseSpdx, 'MIT');
       assert.deepEqual(view.fingerprints, EXPECTED);
-      assert.equal(view.requestsUsed, 12);
+      // 12 captured requests, plus three history requests that the capture does not contain (runs, pulls, issues).
+      assert.equal(view.requestsUsed, 15);
       assert.equal(view.rateLimitObserved, null);
       assert.equal(view.suitableForRepair, false);
       assert.equal(view.completeness, 'partial');
@@ -56,10 +59,16 @@ describe('Recorded capture of sass/node-sass-middleware (real data, replayed off
         ['tags', 'complete', 20],
         ['releases', 'complete', 16],
         ['files', 'complete', 6],
-        ['issues', 'not_collected', null],
-        ['pull_requests', 'not_collected', null],
         ['ci_runs', 'not_collected', null],
+        ['ci_jobs', 'not_collected', null],
+        ['pull_requests', 'not_collected', null],
+        ['issues', 'not_collected', null],
       ]);
+      // HB-1.6: a capture made before milestone 2 has no responses for the new endpoints. They are "not in this capture", never failed.
+      for (const c of view.coverage.filter((x) => ['ci_runs', 'ci_jobs', 'pull_requests', 'issues'].includes(x.source))) {
+        assert.match(c.note, /^Not in this capture/);
+        assert.equal(c.errorCode, 'not_recorded');
+      }
     } finally {
       globalThis.fetch = realFetch;
     }
@@ -93,7 +102,7 @@ describe('Recorded capture of sass/node-sass-middleware (real data, replayed off
     assert.notEqual(first.id, second.id);
     assert.deepEqual(second.fingerprints, first.fingerprints);
     assert.deepEqual(contentCounts(db), counts);
-    assert.equal(second.requestsUsed, 6, 'stored blobs are reused after re-hashing, so only the six metadata requests are replayed');
+    assert.equal(second.requestsUsed, 9, 'stored blobs are reused after re-hashing, so only the six metadata requests (and three history requests not in the capture) are made');
   });
 
   it('keeps the commit window truncated: the oldest collected commit has a parent outside the window', async () => {

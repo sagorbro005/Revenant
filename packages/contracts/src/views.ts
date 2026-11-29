@@ -32,7 +32,11 @@ export const CollectionViewSchema = z.object({
   status: CollectionStatusSchema,
   dataOrigin: DataOriginSchema,
   collectorVersion: z.string(),
-  limits: z.object({ commits: z.number(), tags: z.number(), releases: z.number(), files: z.number(), fileBytes: z.number() }),
+  limits: z.object({
+    commits: z.number(), tags: z.number(), releases: z.number(), files: z.number(), fileBytes: z.number(),
+    /** Milestone 2 limits. Absent on collections made by ingest/1. */
+    ciRuns: z.number().optional(), ciJobRuns: z.number().optional(), pullRequests: z.number().optional(), issues: z.number().optional(),
+  }),
   startedAt: Iso,
   collectedAt: Iso.nullable(),
   capturedAt: Iso.nullable(),
@@ -146,7 +150,8 @@ export const HistoryResponseSchema = z.object({
   pinnedSha: Sha,
   defaultBranch: z.string().nullable(),
   chain: z.array(HistoryCommitSchema),
-  stop: z.enum(['root', 'window_boundary', 'invalid_graph']),
+  /** not_collected: the commit window was not collected, so no chain exists. */
+  stop: z.enum(['root', 'window_boundary', 'invalid_graph', 'not_collected']),
   otherCommits: z.array(HistoryCommitSchema),
   coverage: z.array(CoverageEntrySchema),
   counts: z.object({ pullRequests: z.number().int().nonnegative(), mergedPullRequestsInWindow: z.number().int().nonnegative(), issues: z.number().int().nonnegative() }),

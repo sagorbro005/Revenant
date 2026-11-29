@@ -1,31 +1,58 @@
 // Builds the findings response for one stored collection. All claim logic is in @revenant/domain.
 import { analyzeCollection } from '@revenant/domain';
-import type { Analysis } from '@revenant/domain';
+import type { Analysis, TrustedHistory } from '@revenant/domain';
+import type { CollectionView } from './db/store.ts';
 import type { Db } from './db/open.ts';
-import { getCollection, getRecord, listCollectionRecords, toGateRecords } from './db/store.ts';
-
+import { getCollection, getRecord, getWindowCommits, listCollectionRecords, toCiRunRecords, toGateRecords } from './db/store.ts';
 export type FindingsResult =
   | { readonly kind: 'not_found' }
   | { readonly kind: 'not_completed' }
   | { readonly kind: 'ok'; readonly body: Analysis & { collectionId: string; snapshotSha: string; coverage: { partial: boolean; description: string } } };
 
+/**
+ * Trusted commit graph and run coverage for last_known_good, from stored observations.
+ * Absent when the commit window was not collected, so the gate reports the scan as not collected.
+ */
+export function trustedHistory(db: Db, view: CollectionView): TrustedHistory | undefined {
+  const commits = view.coverage.find((c) => c.source === 'commits');
+  if (commits === undefined || commits.state === 'failed' || commits.state === 'not_collected' || view.repository?.defaultBranch == null) return undefined;
+  const window = getWindowCommits(db, view.id);
+  if (window.length === 0) return undefined;
+  const runs = view.coverage.find((c) => c.source === 'ci_runs');
+  const jobs = view.coverage.find((c) => c.source === 'ci_jobs');
+  const runsCollected = runs !== undefined && runs.state !== 'failed' && runs.state !== 'not_collected';
+  const parts = [runs, jobs].filter((c) => c !== undefined).map((c) => `${c.source} ${c.state.replace('_', ' ')}: ${c.note}`);
+  return {
+    commits: window.map((c) => ({ sha: c.sha, parents: c.parents })),
+    defaultBranch: view.repository.defaultBranch,
+    runsCollected,
+    runsCoverage: {
+      partial: !runsCollected || runs?.state !== 'complete' || jobs?.state !== 'complete' || commits.state !== 'complete',
+      description:
+        `${parts.length > 0 ? parts.join(' ') : 'CI runs were not recorded for this collection.'} ` +
+        `Commit window: ${commits.state === 'complete' ? 'every commit reachable from the pinned head' : `the newest ${window.length} commits (older history was not collected)`}.`,
+    },
+  };
+}
+
 export function collectionFindings(db: Db, collectionId: string): FindingsResult {
   const view = getCollection(db, collectionId);
   if (view === null) return { kind: 'not_found' };
   if (view.status !== 'completed' || view.repository === null || view.repository.fullName === null || view.pinnedSha === null) return { kind: 'not_completed' };
-
-  const records = toGateRecords(db, collectionId);
+  const files = toGateRecords(db, collectionId);
+  const runs = toCiRunRecords(db, collectionId);
+  const records = [...files, ...runs];
   const manifestMeta = listCollectionRecords(db, collectionId).find((r) => r.kind === 'manifest' && r.path === 'package.json');
   const manifest = manifestMeta === undefined ? null : getRecord(db, manifestMeta.recordId);
   // The manifest only chooses which questions to ask. A manifest that fails its integrity check is not used at all.
   const manifestText = manifest !== null && manifest.integrity === 'verified' ? manifest.content : null;
-
   const notCollected = view.coverage.filter((c) => c.state === 'not_collected').map((c) => c.source);
   const gaps = view.coverage.filter((c) => c.state !== 'complete').map((c) => `${c.source} ${c.state.replace('_', ' ')}`);
   const coverage = {
     partial: true,
-    description: `Bounded collection ${view.id}: ${records.length} gate-eligible stored file(s) of at most ${view.limits.files} selected files; ${gaps.length > 0 ? gaps.join(', ') : 'no other gaps'}.`,
+    description: `Bounded collection ${view.id}: ${files.length} gate-eligible stored file(s) of at most ${view.limits.files} selected files and ${runs.length} CI run record(s); ${gaps.length > 0 ? gaps.join(', ') : 'no other gaps'}.`,
   };
+  const history = trustedHistory(db, view);
   const analysis = analyzeCollection({
     repositoryId: view.repository.providerId,
     repositoryFullName: view.repository.fullName,
@@ -34,6 +61,7 @@ export function collectionFindings(db: Db, collectionId: string): FindingsResult
     manifestText,
     coverage,
     notCollected,
+    ...(history === undefined ? {} : { history }),
   });
   const notes = manifest !== null && manifest.integrity !== 'verified' ? ['The stored package.json failed its integrity check and was not used.', ...analysis.notes] : analysis.notes;
   return { kind: 'ok', body: { ...analysis, notes, collectionId, snapshotSha: view.pinnedSha, coverage } };

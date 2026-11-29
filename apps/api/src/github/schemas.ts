@@ -78,6 +78,84 @@ export const BlobSchema = z.object({
 });
 export type GitHubBlob = z.infer<typeof BlobSchema>;
 
+// Milestone 2. Field names follow GitHub REST API version 2022-11-28. Text fields are capped by the collector after
+// parsing (with a digest of the full value), not here, so a long title does not make a whole page invalid.
+// Not declared, so never stored: actor, triggering_actor, head_commit (it carries author emails), repository,
+// head_repository, user, assignees, labels, body and every other field.
+const Timestamp = z.string().max(40);
+export const WorkflowRunListSchema = z.object({
+  total_count: z.number().int().nonnegative(),
+  workflow_runs: z.array(
+    z.object({
+      id: z.number().int().positive(),
+      run_attempt: z.number().int().positive(),
+      name: z.string().max(4096).nullish(),
+      path: z.string().max(4096),
+      head_sha: SHA,
+      head_branch: z.string().max(4096).nullish(),
+      event: z.string().max(100),
+      status: z.string().max(40).nullish(),
+      conclusion: z.string().max(40).nullish(),
+      html_url: z.string().max(2048),
+      created_at: Timestamp,
+      run_started_at: Timestamp.nullish(),
+      updated_at: Timestamp.nullish(),
+    }),
+  ),
+});
+export type GitHubWorkflowRunList = z.infer<typeof WorkflowRunListSchema>;
+
+export const JobListSchema = z.object({
+  total_count: z.number().int().nonnegative(),
+  jobs: z.array(
+    z.object({
+      id: z.number().int().positive(),
+      run_id: z.number().int().positive(),
+      run_attempt: z.number().int().positive().optional(),
+      name: z.string().max(4096),
+      status: z.string().max(40),
+      conclusion: z.string().max(40).nullish(),
+      started_at: Timestamp.nullish(),
+      completed_at: Timestamp.nullish(),
+      html_url: z.string().max(2048).nullish(),
+    }),
+  ),
+});
+export type GitHubJobList = z.infer<typeof JobListSchema>;
+
+export const PullRequestListSchema = z.array(
+  z.object({
+    number: z.number().int().positive(),
+    state: z.string().max(20),
+    draft: z.boolean().optional(),
+    title: z.string().max(65536),
+    html_url: z.string().max(2048),
+    created_at: Timestamp,
+    updated_at: Timestamp,
+    closed_at: Timestamp.nullish(),
+    merged_at: Timestamp.nullish(),
+    merge_commit_sha: SHA.nullish(),
+    head: z.object({ sha: SHA }),
+    base: z.object({ ref: z.string().max(4096) }),
+  }),
+);
+export type GitHubPullRequestList = z.infer<typeof PullRequestListSchema>;
+
+export const IssueListSchema = z.array(
+  z.object({
+    number: z.number().int().positive(),
+    state: z.string().max(20),
+    title: z.string().max(65536),
+    html_url: z.string().max(2048),
+    created_at: Timestamp,
+    updated_at: Timestamp,
+    closed_at: Timestamp.nullish(),
+    /** Present on pull requests. Only its presence is kept. */
+    pull_request: z.object({}).optional(),
+  }),
+);
+export type GitHubIssueList = z.infer<typeof IssueListSchema>;
+
 export const RateLimitResponseSchema = z.object({
   resources: z.object({
     core: z.object({ limit: z.number().int(), remaining: z.number().int(), reset: z.number().int() }),
@@ -93,6 +171,10 @@ const ROUTES: Array<[RegExp, z.ZodType]> = [
   [/^\/repos\/[^/]+\/[^/]+\/releases$/, ReleaseListSchema],
   [/^\/repos\/[^/]+\/[^/]+\/git\/trees\/[0-9a-f]{40}$/, TreeSchema],
   [/^\/repos\/[^/]+\/[^/]+\/git\/blobs\/[0-9a-f]{40}$/, BlobSchema],
+  [/^\/repos\/[^/]+\/[^/]+\/actions\/runs$/, WorkflowRunListSchema],
+  [/^\/repos\/[^/]+\/[^/]+\/actions\/runs\/\d+\/jobs$/, JobListSchema],
+  [/^\/repos\/[^/]+\/[^/]+\/pulls$/, PullRequestListSchema],
+  [/^\/repos\/[^/]+\/[^/]+\/issues$/, IssueListSchema],
 ];
 
 /**

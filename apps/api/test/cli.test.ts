@@ -34,8 +34,9 @@ describe('CLI', () => {
     assert.match(text, /\[completed\]/);
     assert.match(text, /data origin  recorded_github  \(replay of synthetic-capture@[0-9a-f]{16}\)/);
     assert.match(text, /repair input NO\. Bounded file selection/);
-    assert.match(text, /issues\s+not_collected/);
-    assert.match(text, /ci_runs\s+not_collected/);
+    assert.match(text, /issues\s+complete/);
+    assert.match(text, /ci_runs\s+complete/);
+    assert.match(text, /ci_jobs\s+complete/);
     assert.match(text, /omissions\s+.*too_large 1/);
     assert.equal(listCollections(h.db)[0]?.dataOrigin, 'recorded_github');
   });

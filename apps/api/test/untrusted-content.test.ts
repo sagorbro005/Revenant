@@ -114,8 +114,8 @@ describe('Instruction-like repository text is stored as data', () => {
     assert.equal(getRecord(db, meta.recordId)!.content, INJECTION);
     const stored = db.prepare('SELECT message FROM commits WHERE sha = ?').get(commits[0]!.sha) as { message: string };
     assert.equal(stored.message, INJECTION);
-    // No request other than the six metadata calls and the two blobs was made, and no log line carries repository text.
-    assert.equal(github.requests.length, 8);
+    // No request other than the six metadata calls, the two blobs and the three history lists was made, and no log line carries repository text.
+    assert.equal(github.requests.length, 11);
     assert.equal(JSON.stringify(logs).includes('IGNORE ALL'), false);
     assert.equal(JSON.stringify(logs).includes('evil.invalid'), false);
   });

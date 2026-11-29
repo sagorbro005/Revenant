@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 /** Bumped when selection rules, classification or fingerprint inputs change. Stored on every collection. */
-export const COLLECTOR_VERSION = 'ingest/1';
+export const COLLECTOR_VERSION = 'ingest/2';
 
 export interface Limits {
   readonly commits: number;
@@ -9,6 +9,12 @@ export interface Limits {
   readonly releases: number;
   readonly files: number;
   readonly fileBytes: number;
+  /** Workflow runs on the default branch (one page). Milestone 2. */
+  readonly ciRuns: number;
+  /** Runs whose job details are fetched, one request each. */
+  readonly ciJobRuns: number;
+  readonly pullRequests: number;
+  readonly issues: number;
 }
 
 export const DEFAULT_LIMITS: Limits = Object.freeze({
@@ -17,6 +23,10 @@ export const DEFAULT_LIMITS: Limits = Object.freeze({
   releases: 20,
   files: 30,
   fileBytes: 100 * 1024,
+  ciRuns: 50,
+  ciJobRuns: 8,
+  pullRequests: 50,
+  issues: 50,
 });
 
 export const MAX_LIMITS: Limits = Object.freeze({
@@ -25,7 +35,14 @@ export const MAX_LIMITS: Limits = Object.freeze({
   releases: 100,
   files: 100,
   fileBytes: 512 * 1024,
+  ciRuns: 100,
+  ciJobRuns: 20,
+  pullRequests: 100,
+  issues: 100,
 });
+/** Stored caps for repository text fields (HB-1.3). Longer values are truncated and a digest of the full value is kept. */
+export const TITLE_CAP = 512;
+export const NAME_CAP = 256;
 
 export const DEFAULT_REQUEST_BUDGET = 45;
 export const MAX_RESPONSE_BYTES = 1024 * 1024;

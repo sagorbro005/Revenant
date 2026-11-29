@@ -291,7 +291,7 @@ describe('Stored blobs are reused only after re-hashing', () => {
     const blobsBefore = github.blobRequests.length;
     const again = await runImport(db, github);
     assert.equal(github.blobRequests.length, blobsBefore);
-    assert.equal(again.requestsUsed, 6, 'only the six metadata requests');
+    assert.equal(again.requestsUsed, 9, 'only the six metadata requests and the three history requests');
     assert.equal(listCollectionRecords(db, again.id).length, 8);
   });
 

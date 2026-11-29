@@ -10,6 +10,8 @@ import type { GitHubClient } from '../github/client.ts';
 import type { LiveRateLimit } from '../github/transport.ts';
 import { decodeBase64Blob, decodeText, gitBlobSha } from './blob.ts';
 import { contentFingerprint, observationFingerprint, outcomeFingerprint, sha256Hex } from './fingerprint.ts';
+import { collectHistory } from './history.ts';
+import type { CiRunData, IssueData, PullRequestData } from './history.ts';
 import { displayPath } from './paths.ts';
 import { readManifest, selectStage1, selectStage2 } from './select-files.ts';
 import type { Candidate, Omission, TreeEntry } from './select-files.ts';
@@ -74,6 +76,10 @@ export interface CollectionResult {
   readonly releases: readonly ReleaseObservation[];
   readonly files: readonly FileData[];
   readonly omissions: readonly Omission[];
+  /** Milestone 2 observations. */
+  readonly ciRuns: readonly CiRunData[];
+  readonly pullRequests: readonly PullRequestData[];
+  readonly issues: readonly IssueData[];
   readonly coverage: readonly CoverageEntry[];
   readonly completeness: 'partial' | 'complete' | null;
   readonly fingerprints: { readonly content: string; readonly observation: string; readonly outcome: string } | null;
@@ -90,7 +96,6 @@ export interface CollectOptions {
   readonly findStoredBlob: (providerId: string, blobSha: string) => string | null;
 }
 
-const NOT_COLLECTED_NOTE = 'Not collected in this version.';
 
 function describe(error: unknown): { code: string; detail: string } {
   if (error instanceof GitHubError) return { code: error.code, detail: error.message };
@@ -111,6 +116,9 @@ function failure(client: GitHubClient, code: string, detail: string, capturedAt:
     releases: [],
     files: [],
     omissions: [],
+    ciRuns: [],
+    pullRequests: [],
+    issues: [],
     coverage: [],
     completeness: null,
     fingerprints: null,
@@ -241,9 +249,17 @@ export async function collect(options: CollectOptions): Promise<CollectionResult
   // 5. Files.
   const filesPhase = await collectFiles(options, repository, treeSha);
   coverage.push(filesPhase.coverage);
-  for (const source of ['issues', 'pull_requests', 'ci_runs'] as const) {
-    coverage.push({ source, state: 'not_collected', requested: null, returned: null, note: NOT_COLLECTED_NOTE, errorCode: null });
-  }
+
+  // 6. Milestone 2 sources, after every existing source (owner decision 4).
+  const history = await collectHistory({
+    client,
+    fullName: repository.fullName,
+    defaultBranch: repository.defaultBranch,
+    pinnedSha,
+    commits: commits.map((c) => ({ sha: c.sha, parents: c.parents })),
+    limits,
+  });
+  coverage.push(...history.coverage);
 
   const completeness = coverage.every((c) => c.state === 'complete') ? 'complete' : 'partial';
   const content = contentFingerprint({
@@ -270,6 +286,9 @@ export async function collect(options: CollectOptions): Promise<CollectionResult
       publishedAt: r.publishedAt,
       tagCommitSha: r.tagCommitSha,
     })),
+    ciRuns: history.runs.map((r) => ({ runId: r.run.runId, recordDigest: r.recordDigest, runStartedAt: r.runStartedAt, updatedAt: r.updatedAt, jobTimes: r.jobTimes })),
+    pullRequests: history.pullRequests.map((p) => ({ ...p, title: undefined })),
+    issues: history.issues.map((i) => ({ ...i, title: undefined })),
   });
   const outcome = outcomeFingerprint({
     content,
@@ -293,6 +312,9 @@ export async function collect(options: CollectOptions): Promise<CollectionResult
     releases,
     files: filesPhase.files,
     omissions: filesPhase.omissions,
+    ciRuns: history.runs,
+    pullRequests: history.pullRequests,
+    issues: history.issues,
     coverage,
     completeness,
     fingerprints: { content, observation, outcome },

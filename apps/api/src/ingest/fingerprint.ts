@@ -59,13 +59,22 @@ export interface ObservationFingerprintInput {
     publishedAt: string | null;
     tagCommitSha: string | null;
   }>;
+  /** Milestone 2 (ingest/2). recordDigest covers every field of the canonical ci_run record, including its jobs. */
+  readonly ciRuns: ReadonlyArray<{ runId: number; recordDigest: string; [extra: string]: unknown }>;
+  /** Titles are represented by their digests (titleDigest); the capped title itself is left out. */
+  readonly pullRequests: ReadonlyArray<{ number: number; [field: string]: unknown }>;
+  readonly issues: ReadonlyArray<{ number: number; [field: string]: unknown }>;
 }
 
-/** Mutable observations of one collection: tags and releases. Excludes observation times. */
+/** Mutable observations of one collection: tags, releases, CI runs, pull requests and issues. Excludes observation times of tags and releases. */
 export function observationFingerprint(input: ObservationFingerprintInput): string {
+  const num = <T extends Record<string, unknown>>(key: string) => (a: T, b: T) => (a[key] as number) - (b[key] as number);
   return fingerprint({
     tags: [...input.tags].sort(byKey((t) => t.name)),
     releases: [...input.releases].sort(byKey((r) => r.providerId)),
+    ciRuns: [...input.ciRuns].sort(num('runId')),
+    pullRequests: [...input.pullRequests].sort(num('number')),
+    issues: [...input.issues].sort(num('number')),
   });
 }
 

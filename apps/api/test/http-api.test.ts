@@ -48,8 +48,9 @@ describe('Local API', () => {
     assert.equal(view.suitableForRepair, false);
     assert.match(view.suitableForRepairReason, /isolated runner/);
     assert.equal(view.completeness, 'partial');
-    assert.equal(view.coverage.length, 8);
-    assert.equal(view.coverage.find((c: { source: string }) => c.source === 'ci_runs').state, 'not_collected');
+    assert.equal(view.coverage.length, 9);
+    assert.equal(view.coverage.find((c: { source: string }) => c.source === 'ci_runs').state, 'complete');
+    assert.equal(view.coverage.find((c: { source: string }) => c.source === 'ci_jobs').state, 'complete');
     assert.match(view.fingerprints.content, /^[0-9a-f]{64}$/);
     assert.equal(view.omissionCounts.too_large, 1);
 

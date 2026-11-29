@@ -2,6 +2,8 @@
 // Invariant 2: re-importing the same repository records is idempotent: content rows do not grow, the three
 //              fingerprints and the published findings are identical. (Each import is still its own collection row,
 //              by design D9 in docs/roadmap.md; that row is asserted, not hidden.)
+//              Milestone 2: CI runs (with job details), pull requests and issues are part of each import; the ci_run
+//              records, their record IDs and the last_known_good result are identical too.
 // Invariant 3: commit-graph ordering and parent edges are deterministic. Window positions follow the API's order,
 //              never commit dates (dates are skewed at random); parent edges, their ordinals, parent-in-window flags
 //              and the content fingerprint do not depend on the order of commits after the pinned head.
@@ -12,8 +14,9 @@ import { getCollection, getCommitParents, listCollectionRecords } from '../src/d
 import type { Db } from '../src/db/open.ts';
 import { collectionFindings } from '../src/findings.ts';
 import { contentCounts, count, memoryDb, runImport } from './support/helpers.ts';
-import { SyntheticGitHub, defaultFiles, defaultRepo, fakeSha } from './support/synthetic-github.ts';
-import type { SyntheticCommit, SyntheticFile } from './support/synthetic-github.ts';
+import { SyntheticGitHub, defaultFiles, defaultRepo, fakeSha, syntheticRun } from './support/synthetic-github.ts';
+import type { SyntheticCommit, SyntheticFile, SyntheticIssue, SyntheticPull, SyntheticRun } from './support/synthetic-github.ts';
+import { toCiRunRecords } from '../src/db/store.ts';
 
 const RUNS = 25;
 const MIN_DATE = Date.parse('1999-01-01T00:00:00Z');
@@ -114,12 +117,24 @@ const findingsWithoutId = (db: Db, id: string): string => {
   return JSON.stringify(rest).split(id).join('<collection>');
 };
 
+/** Runs, pull requests and issues over a commit graph: random commits, outcomes, skipped jobs and merge SHAs. */
+const historyArb = (commits: SyntheticCommit[]) =>
+  fc.record({
+    runs: fc.array(fc.tuple(fc.integer({ min: 0, max: commits.length - 1 }), fc.constantFrom('success', 'success', 'failure'), fc.constantFrom('success', 'success', 'skipped')), { maxLength: 6 }).map((rows): SyntheticRun[] =>
+      rows.map(([i, conclusion, job], k) => syntheticRun(1000 - k, commits[i]!.sha, { conclusion, jobs: [{ id: 50000 + k * 10, name: 'build' }, { id: 50001 + k * 10, name: 'test', conclusion: job }] })),
+    ),
+    pulls: fc.array(fc.tuple(fc.integer({ min: 0, max: commits.length - 1 }), fc.boolean()), { maxLength: 4 }).map((rows): SyntheticPull[] =>
+      rows.map(([i, merged], k) => ({ number: k + 1, title: `PR ${k}`, state: merged ? 'closed' : 'open', mergedAt: merged ? '2021-01-01T00:00:00Z' : null, mergeCommitSha: commits[i]!.sha, headSha: commits[i]!.sha })),
+    ),
+    issues: fc.array(fc.boolean(), { maxLength: 4 }).map((rows): SyntheticIssue[] => rows.map((isPr, k) => ({ number: 100 + k, title: `Issue ${k}`, state: 'open', isPullRequest: isPr }))),
+  });
+
 describe('Property 2: re-importing the same repository records is idempotent', () => {
   it('a second import adds no content rows, keeps all fingerprints, records and findings identical, and adds exactly one collection row', async () => {
     await fc.assert(
-      fc.asyncProperty(graphArb, filesArb, async (commits, files) => {
+      fc.asyncProperty(graphArb.chain((commits) => fc.tuple(fc.constant(commits), historyArb(commits))), filesArb, async ([commits, history], files) => {
         const db = memoryDb();
-        const github = new SyntheticGitHub(defaultRepo({ commits, files }));
+        const github = new SyntheticGitHub(defaultRepo({ commits, files, ...history }));
         const first = await runImport(db, github);
         const contentAfterFirst = contentCounts(db);
         const collectionsAfterFirst = count(db, 'collections');
@@ -134,6 +149,8 @@ describe('Property 2: re-importing the same repository records is idempotent', (
         assert.deepEqual(listCollectionRecords(db, second.id).map((r) => [r.recordId, r.contentDigest]), listCollectionRecords(db, first.id).map((r) => [r.recordId, r.contentDigest]));
         assert.deepEqual(getCommitParents(db, second.id), getCommitParents(db, first.id));
         assert.equal(findingsWithoutId(db, second.id), findingsWithoutId(db, first.id), 'the published report is identical');
+        assert.deepEqual(toCiRunRecords(db, second.id), toCiRunRecords(db, first.id), 'ci_run records and their IDs are identical');
+        assert.equal(count(db, 'collection_ci_runs'), 2 * history.runs.length);
         const third = await runImport(db, github);
         assert.deepEqual(contentCounts(db), contentAfterFirst, 'and stays so on a third import');
         assert.deepEqual(third.fingerprints, first.fingerprints);

@@ -1,12 +1,13 @@
 import Fastify from 'fastify';
 import type { FastifyInstance, FastifyReply } from 'fastify';
-import { COLLECTION_ID, CollectionParamsSchema, ImportRequestSchema, RecordParamsSchema, githubBlobUrl, parseRepositoryUrl } from '@revenant/contracts';
+import { COLLECTION_ID, CollectionParamsSchema, HistoryResponseSchema, ImportRequestSchema, RecordParamsSchema, githubBlobUrl, parseRepositoryUrl } from '@revenant/contracts';
 import { z } from 'zod';
 import { COLLECTOR_VERSION } from '../config.ts';
 import type { Db } from '../db/open.ts';
 import { collectionContainsRecord, getCollection, getRecord, listCollectionRecords, listCollections } from '../db/store.ts';
 import { DEFAULT_WEB_DIST, registerSpa } from './spa.ts';
 import { collectionFindings } from '../findings.ts';
+import { collectionHistory } from '../history-view.ts';
 import type { DemoService } from '../runner/demo.ts';
 import type { ImportService } from '../ingest/service.ts';
 import type { Admission, RateLimiter } from '../safeguards.ts';
@@ -186,6 +187,17 @@ export function createApp(options: AppOptions): FastifyInstance {
     if (result.kind === 'not_found') return sendError(reply, 404, 'collection_not_found', 'No such collection.');
     if (result.kind === 'not_completed') return sendError(reply, 409, 'collection_not_completed', 'Findings exist only for completed collections.');
     return result.body;
+  });
+  app.get('/api/collections/:collectionId/history', async (request, reply) => {
+    const params = CollectionParamsSchema.safeParse(request.params);
+    if (!params.success) return sendError(reply, 400, 'invalid_collection_id', 'Collection IDs look like col_ followed by 24 hex characters.');
+    const result = collectionHistory(db, params.data.collectionId);
+    if (result.kind === 'not_found') return sendError(reply, 404, 'collection_not_found', 'No such collection.');
+    if (result.kind === 'not_completed') return sendError(reply, 409, 'collection_not_completed', 'History exists only for completed collections.');
+    // The response is validated against the shared contract before it leaves the server (fail closed).
+    const checked = HistoryResponseSchema.safeParse(result.body);
+    if (!checked.success) return sendError(reply, 500, 'history_invalid', 'The stored history could not be represented safely.');
+    return checked.data;
   });
 
   // Controlled repair demo (SYNTHETIC fixture). Every result shown comes from a real container run.

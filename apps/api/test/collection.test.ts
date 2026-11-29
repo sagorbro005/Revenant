@@ -19,35 +19,34 @@ describe('Synthetic collection (origin synthetic_fixture)', () => {
     assert.equal(view.repository?.providerId, 'github:4242');
     assert.equal(view.repository?.fullName, 'synthetic-org/synthetic-app');
     assert.equal(view.repository?.licenseSpdx, 'MIT');
-    assert.equal(view.collectorVersion, 'ingest/1');
-    assert.deepEqual(view.limits, { commits: 100, tags: 30, releases: 20, files: 30, fileBytes: 102400 });
-
-    // Coverage lists all eight sources, three of them honestly not collected.
+    assert.equal(view.collectorVersion, 'ingest/2');
+    assert.deepEqual(view.limits, { commits: 100, tags: 30, releases: 20, files: 30, fileBytes: 102400, ciRuns: 50, ciJobRuns: 8, pullRequests: 50, issues: 50 });
+    // Coverage lists all nine sources in collection order. The synthetic repository has no runs, PRs or issues.
     assert.deepEqual(view.coverage.map((c) => [c.source, c.state]), [
       ['repository', 'complete'],
       ['commits', 'complete'],
       ['tags', 'complete'],
       ['releases', 'complete'],
       ['files', 'partial'],
-      ['issues', 'not_collected'],
-      ['pull_requests', 'not_collected'],
-      ['ci_runs', 'not_collected'],
+      ['ci_runs', 'complete'],
+      ['ci_jobs', 'complete'],
+      ['pull_requests', 'complete'],
+      ['issues', 'complete'],
     ]);
     assert.equal(view.completeness, 'partial');
     assert.equal(view.commitsInWindow, 8);
   });
 
-  it('never reports complete completeness in this milestone, even for a tiny clean repository', async () => {
+  it('reports complete completeness only when every source is complete, and it still is no repair input', async () => {
     const db = memoryDb();
     const repo = defaultRepo({ files: [{ path: 'package.json', content: '{"name":"tiny"}\n' }], tags: [], releases: [], commits: linearCommits(1) });
     const view = await runImport(db, new SyntheticGitHub(repo));
-    // Every collected source can be complete, but three sources are not collected at all.
-    assert.deepEqual(
-      view.coverage.filter((c) => c.state !== 'complete').map((c) => c.source),
-      ['issues', 'pull_requests', 'ci_runs'],
-    );
-    assert.equal(view.completeness, 'partial');
-    assert.ok(view.coverage.filter((c) => c.state === 'not_collected').length === 3);
+    assert.deepEqual(view.coverage.filter((c) => c.state !== 'complete').map((c) => c.source), []);
+    assert.equal(view.completeness, 'complete');
+    assert.equal(view.suitableForRepair, false);
+    const truncated = await runImport(memoryDb(), new SyntheticGitHub({ ...repo, issues: [1, 2, 3].map((n) => ({ number: n, title: `Issue ${n}`, state: 'open' as const })) }), { limits: { issues: 2 } });
+    assert.deepEqual(truncated.coverage.filter((c) => c.state !== 'complete').map((c) => [c.source, c.state]), [['issues', 'truncated']]);
+    assert.equal(truncated.completeness, 'partial');
   });
 
   it('classifies files by rule, keeps CRLF, and stores null authors', async () => {
@@ -92,13 +91,15 @@ describe('Synthetic collection (origin synthetic_fixture)', () => {
     assert.equal(view.omissionCounts['too_large'], 1);
   });
 
-  it('counts requests: six metadata requests plus one per fetched file', async () => {
+  it('counts requests: six metadata requests, one per fetched file, then runs, pull requests and issues', async () => {
     const db = memoryDb();
     const github = new SyntheticGitHub();
     const view = await runImport(db, github);
     assert.equal(github.blobRequests.length, 8);
-    assert.equal(github.requests.length, 14);
-    assert.equal(view.requestsUsed, 14);
+    // No run completed with success on the chain, so no job details were requested.
+    assert.equal(github.requests.length, 17);
+    assert.equal(view.requestsUsed, 17);
+    assert.deepEqual(github.requests.slice(14).map((r) => r.split('?')[0]!.split('/').slice(4).join('/')), ['actions/runs', 'pulls', 'issues']);
   });
 
   it('marks every collection as not suitable for repair and the database refuses anything else', async () => {

@@ -80,7 +80,7 @@ export class RecordedTransport implements Transport {
     const hit = this.#byKey.get(key);
     if (hit === undefined) {
       // Fail loudly. A replay must never silently succeed on a request that was not captured.
-      return Promise.reject(new TransportError('network', `No recorded response for ${key}.`));
+      return Promise.reject(new TransportError('not_recorded', `No recorded response for ${key}.`));
     }
     return Promise.resolve({
       status: hit.status,

@@ -279,7 +279,7 @@ describe('Recorded replay never uses captured rate-limit headers as current limi
     assert.equal(view.dataOrigin, 'recorded_github');
     assert.equal(view.rateLimitObserved, null);
     assert.equal(view.coverage.some((c) => c.errorCode === 'rate_limited'), false);
-    assert.equal(view.requestsUsed, 14, 'requests are counted against the local budget as usual');
+    assert.equal(view.requestsUsed, 17, 'requests are counted against the local budget as usual');
   });
 
   it('a replay fails loudly on a request that was not captured', async () => {
@@ -337,9 +337,10 @@ describe('Token handling', () => {
 
 describe('Limits', () => {
   it('accept documented defaults and reject values outside 1..maximum', () => {
-    assert.deepEqual({ ...resolveLimits() }, { commits: 100, tags: 30, releases: 20, files: 30, fileBytes: 102400 });
+    assert.deepEqual({ ...resolveLimits() }, { commits: 100, tags: 30, releases: 20, files: 30, fileBytes: 102400, ciRuns: 50, ciJobRuns: 8, pullRequests: 50, issues: 50 });
+    assert.equal(resolveLimits({ ciJobRuns: 20, ciRuns: 100 }).ciJobRuns, 20);
     assert.equal(resolveLimits({ files: 100, fileBytes: 512 * 1024 }).files, 100);
-    for (const bad of [{ files: 0 }, { files: 101 }, { commits: 101 }, { fileBytes: 512 * 1024 + 1 }, { tags: 1.5 }, { releases: -1 }]) {
+    for (const bad of [{ files: 0 }, { files: 101 }, { commits: 101 }, { fileBytes: 512 * 1024 + 1 }, { tags: 1.5 }, { releases: -1 }, { ciJobRuns: 21 }, { ciRuns: 0 }, { pullRequests: 101 }, { issues: 101 }]) {
       assert.throws(() => resolveLimits(bad), RangeError, JSON.stringify(bad));
     }
   });

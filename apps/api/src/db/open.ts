@@ -13,6 +13,7 @@ interface Migration {
 const MIGRATIONS: readonly Migration[] = [
   { version: 1, name: 'init', file: './migrations/001_init.sql' },
   { version: 2, name: 'owner', file: './migrations/002_owner.sql' },
+  { version: 3, name: 'history', file: './migrations/003_history.sql' },
 ];
 
 /** Opens a database, applies pragmas and runs pending migrations. Use ':memory:' for tests. */
