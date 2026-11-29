@@ -1,0 +1,75 @@
+{
+  "format": 1,
+  "name": "node-sass-middleware-m2",
+  "sourceUrl": "https://github.com/sass/node-sass-middleware",
+  "capturedAt": "2026-11-29T07:13:22.953Z",
+  "capturedWith": "revenant-ingest/0.1 collector ingest/2",
+  "apiVersion": "2022-11-28",
+  "projection": "Each successful response body was parsed with the collector schema before storage. Fields the collector does not use (including commit author emails, account logins and avatar URLs) were not recorded. Only the Link header was kept. Rate-limit headers are kept per response as capturedRateLimit for provenance only and are never replayed as current limits.",
+  "license": {
+    "spdx": "MIT",
+    "note": "License identifier as reported by GitHub at capture time. See ATTRIBUTION.md."
+  },
+  "requests": [
+    {
+      "key": "GET /repos/sass/node-sass-middleware",
+      "file": "responses/001.json"
+    },
+    {
+      "key": "GET /repos/sass/node-sass-middleware/branches/master",
+      "file": "responses/002.json"
+    },
+    {
+      "key": "GET /repos/sass/node-sass-middleware/commits?per_page=100&sha=f6c19edc966b73805c16755aabd201eef4fcc377",
+      "file": "responses/003.json"
+    },
+    {
+      "key": "GET /repos/sass/node-sass-middleware/tags?per_page=30",
+      "file": "responses/004.json"
+    },
+    {
+      "key": "GET /repos/sass/node-sass-middleware/releases?per_page=20",
+      "file": "responses/005.json"
+    },
+    {
+      "key": "GET /repos/sass/node-sass-middleware/git/trees/6446a2e17abe255433918fec34303ba3e65805a0?recursive=1",
+      "file": "responses/006.json"
+    },
+    {
+      "key": "GET /repos/sass/node-sass-middleware/git/blobs/8ee1b067a5f5be4df29220aa392332095aeeb785",
+      "file": "responses/007.json"
+    },
+    {
+      "key": "GET /repos/sass/node-sass-middleware/git/blobs/f9329e0b6ffefd8be85c26b4ccd7503367c48387",
+      "file": "responses/008.json"
+    },
+    {
+      "key": "GET /repos/sass/node-sass-middleware/git/blobs/af4cf7085b67c3673fb3e83df5d24e759f8c6d59",
+      "file": "responses/009.json"
+    },
+    {
+      "key": "GET /repos/sass/node-sass-middleware/git/blobs/76ba372842b7503d591f82ed988b0f8423925b52",
+      "file": "responses/010.json"
+    },
+    {
+      "key": "GET /repos/sass/node-sass-middleware/git/blobs/6856bceae7b64b0fff7574e30d89994694c840d6",
+      "file": "responses/011.json"
+    },
+    {
+      "key": "GET /repos/sass/node-sass-middleware/git/blobs/b6cfdf2803f891dcbdaff75d58cd71c840bb2972",
+      "file": "responses/012.json"
+    },
+    {
+      "key": "GET /repos/sass/node-sass-middleware/actions/runs?branch=master&event=push&exclude_pull_requests=true&per_page=50",
+      "file": "responses/013.json"
+    },
+    {
+      "key": "GET /repos/sass/node-sass-middleware/pulls?direction=desc&per_page=50&sort=updated&state=all",
+      "file": "responses/014.json"
+    },
+    {
+      "key": "GET /repos/sass/node-sass-middleware/issues?direction=desc&per_page=50&sort=updated&state=all",
+      "file": "responses/015.json"
+    }
+  ]
+}

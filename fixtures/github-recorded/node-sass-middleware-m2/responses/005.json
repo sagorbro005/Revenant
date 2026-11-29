@@ -1,0 +1,141 @@
+{
+  "key": "GET /repos/sass/node-sass-middleware/releases?per_page=20",
+  "status": 200,
+  "receivedAt": "2026-11-29T07:13:25.346Z",
+  "link": null,
+  "capturedRateLimit": {
+    "limit": 60,
+    "remaining": 48,
+    "resetAt": "2026-11-29T08:03:37.000Z"
+  },
+  "body": [
+    {
+      "id": 122341228,
+      "tag_name": "v1.1.0",
+      "name": "",
+      "draft": false,
+      "prerelease": false,
+      "published_at": "2023-09-24T08:24:41Z"
+    },
+    {
+      "id": 59732506,
+      "tag_name": "v1.0.1",
+      "name": "",
+      "draft": false,
+      "prerelease": false,
+      "published_at": "2022-02-16T19:24:19Z"
+    },
+    {
+      "id": 59724802,
+      "tag_name": "v0.12.0",
+      "name": "",
+      "draft": false,
+      "prerelease": false,
+      "published_at": "2022-02-16T17:40:42Z"
+    },
+    {
+      "id": 5165537,
+      "tag_name": "v0.11.0",
+      "name": "",
+      "draft": false,
+      "prerelease": false,
+      "published_at": "2017-01-16T00:24:10Z"
+    },
+    {
+      "id": 5070826,
+      "tag_name": "v0.10.1",
+      "name": "",
+      "draft": false,
+      "prerelease": false,
+      "published_at": "2017-01-04T20:56:35Z"
+    },
+    {
+      "id": 4624834,
+      "tag_name": "v0.10.0",
+      "name": "",
+      "draft": false,
+      "prerelease": false,
+      "published_at": "2016-11-10T14:01:29Z"
+    },
+    {
+      "id": 2926222,
+      "tag_name": "v0.9.8",
+      "name": "",
+      "draft": false,
+      "prerelease": false,
+      "published_at": "2016-03-31T16:26:39Z"
+    },
+    {
+      "id": 1993456,
+      "tag_name": "v0.9.7",
+      "name": "",
+      "draft": false,
+      "prerelease": false,
+      "published_at": "2015-10-21T04:09:31Z"
+    },
+    {
+      "id": 1823602,
+      "tag_name": "v0.9.6",
+      "name": "v0.9.6",
+      "draft": false,
+      "prerelease": false,
+      "published_at": "2015-09-16T18:43:21Z"
+    },
+    {
+      "id": 1820408,
+      "tag_name": "v0.9.5",
+      "name": "v0.9.5",
+      "draft": false,
+      "prerelease": false,
+      "published_at": "2015-09-16T08:39:35Z"
+    },
+    {
+      "id": 1399564,
+      "tag_name": "v0.9.0",
+      "name": "",
+      "draft": false,
+      "prerelease": false,
+      "published_at": "2015-06-10T15:22:09Z"
+    },
+    {
+      "id": 1331395,
+      "tag_name": "v0.8.0",
+      "name": "",
+      "draft": false,
+      "prerelease": false,
+      "published_at": "2015-05-24T05:29:06Z"
+    },
+    {
+      "id": 1304337,
+      "tag_name": "v0.7.0",
+      "name": "",
+      "draft": false,
+      "prerelease": false,
+      "published_at": "2015-05-16T21:58:38Z"
+    },
+    {
+      "id": 1293796,
+      "tag_name": "v0.6.0",
+      "name": "v0.6.0",
+      "draft": false,
+      "prerelease": false,
+      "published_at": "2015-05-13T20:43:53Z"
+    },
+    {
+      "id": 601761,
+      "tag_name": "v0.3.1",
+      "name": "v0.3.1",
+      "draft": false,
+      "prerelease": false,
+      "published_at": "2014-10-03T15:25:27Z"
+    },
+    {
+      "id": 359742,
+      "tag_name": "v0.2.0",
+      "name": "v0.2.0",
+      "draft": false,
+      "prerelease": false,
+      "published_at": "2014-06-05T23:30:44Z"
+    }
+  ]
+}

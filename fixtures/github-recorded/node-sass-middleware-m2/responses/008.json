@@ -1,0 +1,17 @@
+{
+  "key": "GET /repos/sass/node-sass-middleware/git/blobs/f9329e0b6ffefd8be85c26b4ccd7503367c48387",
+  "status": 200,
+  "receivedAt": "2026-11-29T07:13:26.978Z",
+  "link": null,
+  "capturedRateLimit": {
+    "limit": 60,
+    "remaining": 45,
+    "resetAt": "2026-11-29T08:03:37.000Z"
+  },
+  "body": {
+    "sha": "f9329e0b6ffefd8be85c26b4ccd7503367c48387",
+    "size": 689,
+    "encoding": "base64",
+    "content": "bmFtZTogTWFpbiBDSSBXb3JrZmxvdwoKb246CiAgcHVsbF9yZXF1ZXN0Ogog\nIHB1c2g6Cgpqb2JzOgogIGJ1aWxkLWFuZC1wdWJsaXNoOgogICAgcnVucy1v\nbjogJHt7IG1hdHJpeC5vcyB9fQoKICAgIHN0cmF0ZWd5OgogICAgICBmYWls\nLWZhc3Q6IGZhbHNlCiAgICAgIG1hdHJpeDoKICAgICAgICBub2RlOgogICAg\nICAgICAgLSAxNgogICAgICAgICAgLSAxOAogICAgICAgICAgLSAxOQogICAg\nICAgICAgLSAyMAoKICAgICAgICBvczoKICAgICAgICAgIC0gdWJ1bnR1LWxh\ndGVzdAogICAgICAgICAgLSB3aW5kb3dzLWxhdGVzdAogICAgICAgICAgLSBt\nYWNvcy1sYXRlc3QKCiAgICBzdGVwczoKICAgICAgLSBuYW1lOiBDaGVja291\ndCBjb2RlCiAgICAgICAgdXNlczogYWN0aW9ucy9jaGVja291dEB2MwoKICAg\nICAgLSBuYW1lOiBTZXR1cCBOb2RlLmpzIGVudmlyb25tZW50CiAgICAgICAg\ndXNlczogYWN0aW9ucy9zZXR1cC1ub2RlQHYzCiAgICAgICAgd2l0aDoKICAg\nICAgICAgIG5vZGUtdmVyc2lvbjogJHt7IG1hdHJpeC5ub2RlIH19CgogICAg\nICAtIG5hbWU6IEluc3RhbGwgcHJlcmVxdWlzaXRlcwogICAgICAgIHJ1bjog\nbnBtIGluc3RhbGwKCiAgICAgIC0gbmFtZTogTGludAogICAgICAgIHJ1bjog\nbnBtIHJ1biBsaW50CgogICAgICAtIG5hbWU6IFRlc3QKICAgICAgICBydW46\nIG5wbSBydW4gdGVzdAo=\n"
+  }
+}

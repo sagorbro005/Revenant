@@ -1,0 +1,487 @@
+{
+  "key": "GET /repos/sass/node-sass-middleware/issues?direction=desc&per_page=50&sort=updated&state=all",
+  "status": 200,
+  "receivedAt": "2026-11-29T07:13:43.779Z",
+  "link": "<https://api.github.com/repositories/18288647/issues?direction=desc&per_page=50&sort=updated&state=all&after=Y3Vyc29yOnYyOpLPAAABY-z4OqjOEO7irw%3D%3D&page=2>; rel=\"next\"",
+  "capturedRateLimit": {
+    "limit": 60,
+    "remaining": 38,
+    "resetAt": "2026-11-29T08:03:37.000Z"
+  },
+  "body": [
+    {
+      "number": 161,
+      "state": "closed",
+      "title": "Bump node-sass version to v9.0.0",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/161",
+      "created_at": "2023-06-11T11:49:03Z",
+      "updated_at": "2024-05-22T17:43:50Z",
+      "closed_at": "2023-09-24T08:16:47Z",
+      "pull_request": {}
+    },
+    {
+      "number": 163,
+      "state": "closed",
+      "title": "Add deprecation notice similar to node-sass",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/163",
+      "created_at": "2024-05-10T12:19:16Z",
+      "updated_at": "2024-05-11T09:13:26Z",
+      "closed_at": "2024-05-11T09:13:24Z",
+      "pull_request": {}
+    },
+    {
+      "number": 159,
+      "state": "closed",
+      "title": "[sass]  error: Incompatible units: 'vh' and 'rem'.",
+      "html_url": "https://github.com/sass/node-sass-middleware/issues/159",
+      "created_at": "2022-10-12T07:21:54Z",
+      "updated_at": "2024-05-11T09:13:25Z",
+      "closed_at": "2024-05-11T09:13:25Z"
+    },
+    {
+      "number": 157,
+      "state": "closed",
+      "title": "Can't install node-sass-middleware with latest node LTS (16.16.0)",
+      "html_url": "https://github.com/sass/node-sass-middleware/issues/157",
+      "created_at": "2022-07-19T03:50:34Z",
+      "updated_at": "2023-07-20T04:57:33Z",
+      "closed_at": "2023-07-20T04:57:33Z"
+    },
+    {
+      "number": 162,
+      "state": "open",
+      "title": "Dependency on a vulnerable version of node-sass /request",
+      "html_url": "https://github.com/sass/node-sass-middleware/issues/162",
+      "created_at": "2023-07-13T21:58:25Z",
+      "updated_at": "2023-07-13T21:58:25Z",
+      "closed_at": null
+    },
+    {
+      "number": 158,
+      "state": "open",
+      "title": "Regular expression denial of service in scss-tokenizer",
+      "html_url": "https://github.com/sass/node-sass-middleware/issues/158",
+      "created_at": "2022-08-26T20:33:07Z",
+      "updated_at": "2023-07-13T21:55:08Z",
+      "closed_at": null
+    },
+    {
+      "number": 160,
+      "state": "open",
+      "title": "node-sass-middleware installation error",
+      "html_url": "https://github.com/sass/node-sass-middleware/issues/160",
+      "created_at": "2023-05-03T11:30:33Z",
+      "updated_at": "2023-05-18T04:49:03Z",
+      "closed_at": null
+    },
+    {
+      "number": 156,
+      "state": "closed",
+      "title": "npm install issues (fix)",
+      "html_url": "https://github.com/sass/node-sass-middleware/issues/156",
+      "created_at": "2022-07-01T04:18:57Z",
+      "updated_at": "2022-07-01T18:52:09Z",
+      "closed_at": "2022-07-01T18:52:09Z"
+    },
+    {
+      "number": 155,
+      "state": "closed",
+      "title": "Migrate to dart-sass",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/155",
+      "created_at": "2022-06-20T00:17:34Z",
+      "updated_at": "2022-06-20T10:01:12Z",
+      "closed_at": "2022-06-20T01:43:28Z",
+      "pull_request": {}
+    },
+    {
+      "number": 148,
+      "state": "closed",
+      "title": "Node v16 compatibility",
+      "html_url": "https://github.com/sass/node-sass-middleware/issues/148",
+      "created_at": "2021-11-11T20:51:46Z",
+      "updated_at": "2022-03-25T04:30:48Z",
+      "closed_at": "2022-03-25T04:30:48Z"
+    },
+    {
+      "number": 149,
+      "state": "closed",
+      "title": "Bump node-sass from 6.0.1 to 7.0.1",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/149",
+      "created_at": "2022-02-16T17:19:17Z",
+      "updated_at": "2022-02-17T01:56:02Z",
+      "closed_at": "2022-02-16T17:38:32Z",
+      "pull_request": {}
+    },
+    {
+      "number": 154,
+      "state": "closed",
+      "title": "chore: fix badges and markdownlint",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/154",
+      "created_at": "2022-02-16T20:57:20Z",
+      "updated_at": "2022-02-16T21:25:27Z",
+      "closed_at": "2022-02-16T21:25:24Z",
+      "pull_request": {}
+    },
+    {
+      "number": 153,
+      "state": "closed",
+      "title": "ChainAlert: npm package release (1.0.0) has no matching tag in this repo",
+      "html_url": "https://github.com/sass/node-sass-middleware/issues/153",
+      "created_at": "2022-02-16T19:41:51Z",
+      "updated_at": "2022-02-16T19:46:17Z",
+      "closed_at": "2022-02-16T19:46:17Z"
+    },
+    {
+      "number": 147,
+      "state": "closed",
+      "title": "feat: v1.0.0 release",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/147",
+      "created_at": "2021-08-26T15:23:57Z",
+      "updated_at": "2022-02-16T19:27:37Z",
+      "closed_at": "2022-01-05T01:08:35Z",
+      "pull_request": {}
+    },
+    {
+      "number": 152,
+      "state": "closed",
+      "title": "Update to 1.0.1",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/152",
+      "created_at": "2022-02-16T19:15:02Z",
+      "updated_at": "2022-02-16T19:19:35Z",
+      "closed_at": "2022-02-16T19:19:31Z",
+      "pull_request": {}
+    },
+    {
+      "number": 151,
+      "state": "closed",
+      "title": "fix: update license property",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/151",
+      "created_at": "2022-02-16T17:54:48Z",
+      "updated_at": "2022-02-16T19:02:00Z",
+      "closed_at": "2022-02-16T19:01:56Z",
+      "pull_request": {}
+    },
+    {
+      "number": 144,
+      "state": "closed",
+      "title": "Vulnerability node-sass-middleware > node-sass > meow > trim-newlines",
+      "html_url": "https://github.com/sass/node-sass-middleware/issues/144",
+      "created_at": "2021-07-28T09:04:30Z",
+      "updated_at": "2022-02-16T17:47:33Z",
+      "closed_at": "2022-02-16T17:47:33Z"
+    },
+    {
+      "number": 146,
+      "state": "closed",
+      "title": "High Vulnerability in node-sass-middleware > node-sass > node-gyp > tar",
+      "html_url": "https://github.com/sass/node-sass-middleware/issues/146",
+      "created_at": "2021-08-26T14:55:15Z",
+      "updated_at": "2022-02-16T17:47:28Z",
+      "closed_at": "2022-02-16T17:47:28Z"
+    },
+    {
+      "number": 143,
+      "state": "closed",
+      "title": "bump node-sass to 6.0.1",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/143",
+      "created_at": "2021-06-29T10:24:12Z",
+      "updated_at": "2022-02-16T17:44:24Z",
+      "closed_at": "2022-02-16T17:44:24Z",
+      "pull_request": {}
+    },
+    {
+      "number": 150,
+      "state": "closed",
+      "title": "Replace `var` keywords with `const` in readme",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/150",
+      "created_at": "2022-02-16T17:27:46Z",
+      "updated_at": "2022-02-16T17:38:01Z",
+      "closed_at": "2022-02-16T17:38:01Z",
+      "pull_request": {}
+    },
+    {
+      "number": 141,
+      "state": "closed",
+      "title": "Bump hosted-git-info from 2.8.8 to 2.8.9",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/141",
+      "created_at": "2021-05-11T05:37:59Z",
+      "updated_at": "2022-01-05T01:09:14Z",
+      "closed_at": "2022-01-05T01:09:13Z",
+      "pull_request": {}
+    },
+    {
+      "number": 140,
+      "state": "closed",
+      "title": "Bump lodash from 4.17.19 to 4.17.21",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/140",
+      "created_at": "2021-05-10T17:50:44Z",
+      "updated_at": "2022-01-05T01:09:14Z",
+      "closed_at": "2022-01-05T01:09:13Z",
+      "pull_request": {}
+    },
+    {
+      "number": 145,
+      "state": "closed",
+      "title": "Bump path-parse from 1.0.6 to 1.0.7",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/145",
+      "created_at": "2021-08-11T14:35:30Z",
+      "updated_at": "2022-01-05T01:09:13Z",
+      "closed_at": "2022-01-05T01:09:12Z",
+      "pull_request": {}
+    },
+    {
+      "number": 142,
+      "state": "closed",
+      "title": "Bump glob-parent from 5.1.0 to 5.1.2",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/142",
+      "created_at": "2021-06-10T12:26:24Z",
+      "updated_at": "2022-01-05T01:09:13Z",
+      "closed_at": "2022-01-05T01:09:12Z",
+      "pull_request": {}
+    },
+    {
+      "number": 138,
+      "state": "closed",
+      "title": "Bump y18n from 4.0.0 to 4.0.1",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/138",
+      "created_at": "2021-03-31T03:35:18Z",
+      "updated_at": "2022-01-05T01:09:12Z",
+      "closed_at": "2022-01-05T01:09:11Z",
+      "pull_request": {}
+    },
+    {
+      "number": 108,
+      "state": "closed",
+      "title": "RangeError: Invalid status code: 1",
+      "html_url": "https://github.com/sass/node-sass-middleware/issues/108",
+      "created_at": "2017-07-14T22:31:35Z",
+      "updated_at": "2021-10-08T17:14:34Z",
+      "closed_at": "2017-07-24T16:32:15Z"
+    },
+    {
+      "number": 137,
+      "state": "open",
+      "title": "The code is half-complete, the project is dead",
+      "html_url": "https://github.com/sass/node-sass-middleware/issues/137",
+      "created_at": "2021-02-19T09:51:02Z",
+      "updated_at": "2021-07-02T10:19:08Z",
+      "closed_at": null
+    },
+    {
+      "number": 134,
+      "state": "closed",
+      "title": "support for dart sass version without native dependencies",
+      "html_url": "https://github.com/sass/node-sass-middleware/issues/134",
+      "created_at": "2020-03-14T21:51:32Z",
+      "updated_at": "2021-05-05T10:22:42Z",
+      "closed_at": "2020-03-15T18:20:55Z"
+    },
+    {
+      "number": 139,
+      "state": "closed",
+      "title": "Update insecure package with 'npm audit fix'",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/139",
+      "created_at": "2021-04-07T08:25:36Z",
+      "updated_at": "2021-04-22T12:58:26Z",
+      "closed_at": "2021-04-22T12:58:26Z",
+      "pull_request": {}
+    },
+    {
+      "number": 104,
+      "state": "closed",
+      "title": "FATAL ERROR: v8::ToLocalChecked Empty MaybeLocal.",
+      "html_url": "https://github.com/sass/node-sass-middleware/issues/104",
+      "created_at": "2017-05-31T16:03:39Z",
+      "updated_at": "2020-10-29T22:05:02Z",
+      "closed_at": "2017-06-12T19:18:44Z"
+    },
+    {
+      "number": 136,
+      "state": "closed",
+      "title": "Node v14 compatibility",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/136",
+      "created_at": "2020-08-14T22:52:45Z",
+      "updated_at": "2020-08-18T18:05:49Z",
+      "closed_at": "2020-08-14T23:07:18Z",
+      "pull_request": {}
+    },
+    {
+      "number": 135,
+      "state": "closed",
+      "title": "Bump lodash from 4.17.15 to 4.17.19",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/135",
+      "created_at": "2020-07-18T14:04:29Z",
+      "updated_at": "2020-07-18T16:18:53Z",
+      "closed_at": "2020-07-18T16:18:50Z",
+      "pull_request": {}
+    },
+    {
+      "number": 129,
+      "state": "closed",
+      "title": "Incorrect path concatenation",
+      "html_url": "https://github.com/sass/node-sass-middleware/issues/129",
+      "created_at": "2019-11-07T15:13:46Z",
+      "updated_at": "2020-04-20T08:15:26Z",
+      "closed_at": "2020-04-20T08:15:26Z"
+    },
+    {
+      "number": 133,
+      "state": "closed",
+      "title": "Bump acorn from 7.1.0 to 7.1.1",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/133",
+      "created_at": "2020-03-14T08:40:37Z",
+      "updated_at": "2020-03-14T22:38:27Z",
+      "closed_at": "2020-03-14T14:18:46Z",
+      "pull_request": {}
+    },
+    {
+      "number": 132,
+      "state": "open",
+      "title": "invalid code loads infinitely",
+      "html_url": "https://github.com/sass/node-sass-middleware/issues/132",
+      "created_at": "2019-12-20T22:08:41Z",
+      "updated_at": "2020-01-22T04:11:54Z",
+      "closed_at": null
+    },
+    {
+      "number": 131,
+      "state": "open",
+      "title": "Pre-existing files in the destination assumes there is a source file for it",
+      "html_url": "https://github.com/sass/node-sass-middleware/issues/131",
+      "created_at": "2019-11-28T16:02:20Z",
+      "updated_at": "2019-11-28T17:56:39Z",
+      "closed_at": null
+    },
+    {
+      "number": 130,
+      "state": "closed",
+      "title": "Extend the src field so that it can take multiple directory locations",
+      "html_url": "https://github.com/sass/node-sass-middleware/issues/130",
+      "created_at": "2019-11-11T13:27:39Z",
+      "updated_at": "2019-11-12T10:37:41Z",
+      "closed_at": "2019-11-12T10:37:41Z"
+    },
+    {
+      "number": 125,
+      "state": "closed",
+      "title": "Confusing documentation ",
+      "html_url": "https://github.com/sass/node-sass-middleware/issues/125",
+      "created_at": "2019-10-05T21:37:02Z",
+      "updated_at": "2019-10-20T17:57:11Z",
+      "closed_at": "2019-10-20T13:56:20Z"
+    },
+    {
+      "number": 128,
+      "state": "closed",
+      "title": "Improved README for custom logging function",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/128",
+      "created_at": "2019-10-20T14:43:05Z",
+      "updated_at": "2019-10-20T14:48:45Z",
+      "closed_at": "2019-10-20T14:48:45Z",
+      "pull_request": {}
+    },
+    {
+      "number": 127,
+      "state": "closed",
+      "title": "Updated dependencies, tweaked documentation and more",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/127",
+      "created_at": "2019-10-20T13:47:22Z",
+      "updated_at": "2019-10-20T13:55:58Z",
+      "closed_at": "2019-10-20T13:55:58Z",
+      "pull_request": {}
+    },
+    {
+      "number": 126,
+      "state": "closed",
+      "title": "Updated dependencies",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/126",
+      "created_at": "2019-10-20T13:41:21Z",
+      "updated_at": "2019-10-20T13:49:14Z",
+      "closed_at": "2019-10-20T13:45:20Z",
+      "pull_request": {}
+    },
+    {
+      "number": 124,
+      "state": "closed",
+      "title": "Publish release 0.12.0 to npm",
+      "html_url": "https://github.com/sass/node-sass-middleware/issues/124",
+      "created_at": "2019-08-18T13:05:34Z",
+      "updated_at": "2019-08-18T14:25:59Z",
+      "closed_at": "2019-08-18T14:25:58Z"
+    },
+    {
+      "number": 123,
+      "state": "closed",
+      "title": "Sass is compiling in public directory and Sass directory",
+      "html_url": "https://github.com/sass/node-sass-middleware/issues/123",
+      "created_at": "2019-08-04T06:12:57Z",
+      "updated_at": "2019-08-05T17:51:24Z",
+      "closed_at": "2019-08-05T17:51:08Z"
+    },
+    {
+      "number": 122,
+      "state": "closed",
+      "title": "Fix markdown syntax on \"Options\" part",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/122",
+      "created_at": "2019-07-14T06:45:40Z",
+      "updated_at": "2019-07-17T17:58:45Z",
+      "closed_at": "2019-07-17T17:58:45Z",
+      "pull_request": {}
+    },
+    {
+      "number": 121,
+      "state": "closed",
+      "title": "Security vulnerability",
+      "html_url": "https://github.com/sass/node-sass-middleware/issues/121",
+      "created_at": "2019-04-29T08:59:01Z",
+      "updated_at": "2019-04-29T18:40:53Z",
+      "closed_at": "2019-04-29T18:40:52Z"
+    },
+    {
+      "number": 120,
+      "state": "closed",
+      "title": "Upgrade to latest version of node-sass",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/120",
+      "created_at": "2019-04-02T16:06:44Z",
+      "updated_at": "2019-04-26T22:12:05Z",
+      "closed_at": "2019-04-26T22:12:05Z",
+      "pull_request": {}
+    },
+    {
+      "number": 119,
+      "state": "open",
+      "title": "Writing to response changes the path",
+      "html_url": "https://github.com/sass/node-sass-middleware/issues/119",
+      "created_at": "2019-02-15T13:39:17Z",
+      "updated_at": "2019-04-18T12:40:38Z",
+      "closed_at": null
+    },
+    {
+      "number": 118,
+      "state": "closed",
+      "title": "Any plans to release with Node-Sass@4.11.0?",
+      "html_url": "https://github.com/sass/node-sass-middleware/issues/118",
+      "created_at": "2018-12-19T18:53:25Z",
+      "updated_at": "2018-12-19T19:47:04Z",
+      "closed_at": "2018-12-19T19:47:04Z"
+    },
+    {
+      "number": 115,
+      "state": "closed",
+      "title": "scss file is not compiled.",
+      "html_url": "https://github.com/sass/node-sass-middleware/issues/115",
+      "created_at": "2018-05-23T13:25:47Z",
+      "updated_at": "2018-06-11T03:52:20Z",
+      "closed_at": "2018-06-11T03:52:20Z"
+    },
+    {
+      "number": 110,
+      "state": "closed",
+      "title": "node-sass-middleware not working with server.js",
+      "html_url": "https://github.com/sass/node-sass-middleware/issues/110",
+      "created_at": "2017-12-22T07:22:06Z",
+      "updated_at": "2018-06-11T03:51:21Z",
+      "closed_at": "2018-06-11T03:51:21Z"
+    }
+  ]
+}

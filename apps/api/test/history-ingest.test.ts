@@ -126,7 +126,7 @@ describe('CI runs and job details (SYNTHETIC)', () => {
     const view = await runImport(db, github);
     assert.equal(count(db, 'collection_ci_runs'), 0);
     assert.equal(cov(view, 'ci_runs').state, 'partial');
-    assert.match(cov(view, 'ci_runs').note, /1 run with an unexpected URL were not stored/);
+    assert.match(cov(view, 'ci_runs').note, /1 run with an unexpected URL or no attempt number were not stored/);
   });
 
   it('a job list with a foreign job URL is marked failed and cannot qualify', async () => {

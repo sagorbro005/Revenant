@@ -123,7 +123,8 @@ export async function collectHistory(input: HistoryInput): Promise<HistoryPhase>
       const prefix = `https://github.com/${fullName}/actions/runs/`.toLowerCase();
       let dropped = 0;
       for (const r of page.data.workflow_runs) {
-        if (r.html_url.toLowerCase() !== `${prefix}${r.id}`) {
+        // A run is stored only with this repository's run URL and a reported attempt number. Nothing is guessed.
+        if (r.html_url.toLowerCase() !== `${prefix}${r.id}` || r.run_attempt === undefined) {
           dropped += 1;
           continue;
         }
@@ -155,7 +156,7 @@ export async function collectHistory(input: HistoryInput): Promise<HistoryPhase>
         note:
           `${runs.length} push ${runs.length === 1 ? 'run' : 'runs'} on ${defaultBranch} stored (GitHub reported ${page.data.total_count}); created ${range(runs.map((x) => x.run.createdAt))}.` +
           (more ? ' Older runs exist beyond this page.' : '') +
-          (dropped > 0 ? ` ${dropped} ${dropped === 1 ? 'run' : 'runs'} with an unexpected URL were not stored.` : ''),
+          (dropped > 0 ? ` ${dropped} ${dropped === 1 ? 'run' : 'runs'} with an unexpected URL or no attempt number were not stored.` : ''),
         errorCode: null,
       });
     } catch (error) {

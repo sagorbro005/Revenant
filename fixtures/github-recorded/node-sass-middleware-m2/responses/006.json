@@ -1,0 +1,181 @@
+{
+  "key": "GET /repos/sass/node-sass-middleware/git/trees/6446a2e17abe255433918fec34303ba3e65805a0?recursive=1",
+  "status": 200,
+  "receivedAt": "2026-11-29T07:13:25.763Z",
+  "link": null,
+  "capturedRateLimit": {
+    "limit": 60,
+    "remaining": 47,
+    "resetAt": "2026-11-29T08:03:37.000Z"
+  },
+  "body": {
+    "sha": "6446a2e17abe255433918fec34303ba3e65805a0",
+    "truncated": false,
+    "tree": [
+      {
+        "path": ".editorconfig",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "2d0fbc0d8ad750e4887920f359f207e363806717",
+        "size": 243
+      },
+      {
+        "path": ".eslintrc.json",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "26cd28049526e86ed2f8f773b27e699dfb481a60",
+        "size": 867
+      },
+      {
+        "path": ".gitattributes",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "f1804a6c5d8cce71cf182863525799b7786f2edc",
+        "size": 489
+      },
+      {
+        "path": ".github",
+        "mode": "040000",
+        "type": "tree",
+        "sha": "3082bdd897f2674743a1bd7ae8ba02aa6a08a6fa"
+      },
+      {
+        "path": ".github/workflows",
+        "mode": "040000",
+        "type": "tree",
+        "sha": "af0e397ec667b23f9a2c881f94be517c8085bec8"
+      },
+      {
+        "path": ".github/workflows/ci.yml",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "f9329e0b6ffefd8be85c26b4ccd7503367c48387",
+        "size": 689
+      },
+      {
+        "path": ".github/workflows/publish.yml",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "af4cf7085b67c3673fb3e83df5d24e759f8c6d59",
+        "size": 858
+      },
+      {
+        "path": ".gitignore",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "07b420e39b9eed74811bb62c23613b954b36cdad",
+        "size": 189
+      },
+      {
+        "path": "CODE_OF_CONDUCT.md",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "dfc4c84a742926353507be5a14616a3378bc46f2",
+        "size": 536
+      },
+      {
+        "path": "LICENSE",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "6856bceae7b64b0fff7574e30d89994694c840d6",
+        "size": 1058
+      },
+      {
+        "path": "README.md",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "76ba372842b7503d591f82ed988b0f8423925b52",
+        "size": 5809
+      },
+      {
+        "path": "middleware.js",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b6cfdf2803f891dcbdaff75d58cd71c840bb2972",
+        "size": 9978
+      },
+      {
+        "path": "package.json",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8ee1b067a5f5be4df29220aa392332095aeeb785",
+        "size": 888
+      },
+      {
+        "path": "test",
+        "mode": "040000",
+        "type": "tree",
+        "sha": "d2a0a957893d1cac1273fbedbcf40944ad3a3bac"
+      },
+      {
+        "path": "test/fixtures",
+        "mode": "040000",
+        "type": "tree",
+        "sha": "d2a10af1ebafdf982d0cc8730518bbb5d95587ab"
+      },
+      {
+        "path": "test/fixtures/index.sass",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "1f40e3d3e776bf7151c6c783bcd82b93948c35a6",
+        "size": 20
+      },
+      {
+        "path": "test/fixtures/index.scss",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d341047ef8d8992d330757d724edeb6c8c6f8ba8",
+        "size": 21
+      },
+      {
+        "path": "test/fixtures/test-server.js",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "1e9e8351f9ff0171824554caac052185ddfd54aa",
+        "size": 940
+      },
+      {
+        "path": "test/fixtures/test.sass",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "3de6b79901a975a5a89973e07bd633429894cb1f",
+        "size": 200
+      },
+      {
+        "path": "test/fixtures/test.scss",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "9c32335b38b62246e462af98639b0c5e8ed146d2",
+        "size": 243
+      },
+      {
+        "path": "test/middleware.js",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "272742ff8bd8e4fa7f40b8f64f35e0684ccacd7c",
+        "size": 5743
+      },
+      {
+        "path": "test/sassTests.js",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "f3ee1e7bb7035732f2fff36a58db05f1c6698d1b",
+        "size": 8372
+      },
+      {
+        "path": "test/scssTests.js",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "a97ee9281cc1f53e26786aa1587bdbb5223245b0",
+        "size": 8390
+      },
+      {
+        "path": "test/testUtils.js",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "2314bc384012ecae98f9efb2e06529b2b2a3b609",
+        "size": 558
+      }
+    ]
+  }
+}

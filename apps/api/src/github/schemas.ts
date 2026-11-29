@@ -88,7 +88,8 @@ export const WorkflowRunListSchema = z.object({
   workflow_runs: z.array(
     z.object({
       id: z.number().int().positive(),
-      run_attempt: z.number().int().positive(),
+      // Optional in GitHub's REST reference (2022-11-28). A run without it is not stored (see collect).
+      run_attempt: z.number().int().positive().optional(),
       name: z.string().max(4096).nullish(),
       path: z.string().max(4096),
       head_sha: SHA,

@@ -1,0 +1,1885 @@
+{
+  "key": "GET /repos/sass/node-sass-middleware/commits?per_page=100&sha=f6c19edc966b73805c16755aabd201eef4fcc377",
+  "status": 200,
+  "receivedAt": "2026-11-29T07:13:24.495Z",
+  "link": "<https://api.github.com/repositories/18288647/commits?per_page=100&sha=f6c19edc966b73805c16755aabd201eef4fcc377&page=2>; rel=\"next\", <https://api.github.com/repositories/18288647/commits?per_page=100&sha=f6c19edc966b73805c16755aabd201eef4fcc377&page=3>; rel=\"last\"",
+  "capturedRateLimit": {
+    "limit": 60,
+    "remaining": 50,
+    "resetAt": "2026-11-29T08:03:37.000Z"
+  },
+  "body": [
+    {
+      "sha": "f6c19edc966b73805c16755aabd201eef4fcc377",
+      "parents": [
+        {
+          "sha": "5d2559ddab22fbe45a77c07ff7061711e7445b3a"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Natalie Weizenbaum",
+          "date": "2025-10-24T23:20:05Z"
+        },
+        "committer": {
+          "date": "2025-10-24T23:20:05Z"
+        },
+        "message": "Update README.md"
+      }
+    },
+    {
+      "sha": "5d2559ddab22fbe45a77c07ff7061711e7445b3a",
+      "parents": [
+        {
+          "sha": "6140544f30013ba5910f3e9eb60880dea7a14bef"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Adeel Mujahid",
+          "date": "2024-05-11T09:13:24Z"
+        },
+        "committer": {
+          "date": "2024-05-11T09:13:24Z"
+        },
+        "message": "Add deprecation notice similar to node-sass (#163)"
+      }
+    },
+    {
+      "sha": "6140544f30013ba5910f3e9eb60880dea7a14bef",
+      "parents": [
+        {
+          "sha": "0dfea8191d741f84e5a1f9915fc4887e57c40b62"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Adeel Mujahid",
+          "date": "2023-09-24T08:24:04Z"
+        },
+        "committer": {
+          "date": "2023-09-24T08:24:04Z"
+        },
+        "message": "Rev version to 1.1.0"
+      }
+    },
+    {
+      "sha": "0dfea8191d741f84e5a1f9915fc4887e57c40b62",
+      "parents": [
+        {
+          "sha": "6c28214497f4b5c3bf16c2e57bd0b29fed92683b"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "double beep",
+          "date": "2023-09-24T08:16:47Z"
+        },
+        "committer": {
+          "date": "2023-09-24T08:16:47Z"
+        },
+        "message": "Bump node-sass version to v9.0.0 (#161)\n\n* Upgrade node-sass to v9\r\n\r\n* Test against supported Node versions\r\n\r\n* Upgrade all `devDependencies` as well"
+      }
+    },
+    {
+      "sha": "6c28214497f4b5c3bf16c2e57bd0b29fed92683b",
+      "parents": [
+        {
+          "sha": "59091f00322e5e69302a49c841453e854613315b"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Nick Schonning",
+          "date": "2022-02-16T20:55:58Z"
+        },
+        "committer": {
+          "date": "2022-02-16T21:25:23Z"
+        },
+        "message": "chore: fix badges and markdownlint"
+      }
+    },
+    {
+      "sha": "59091f00322e5e69302a49c841453e854613315b",
+      "parents": [
+        {
+          "sha": "ef36324715a7b5e39880cc989ee84c6a506a4fb6"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Adeel Mujahid",
+          "date": "2022-02-16T19:19:31Z"
+        },
+        "committer": {
+          "date": "2022-02-16T19:19:31Z"
+        },
+        "message": "Update to 1.0.1 (#152)"
+      }
+    },
+    {
+      "sha": "ef36324715a7b5e39880cc989ee84c6a506a4fb6",
+      "parents": [
+        {
+          "sha": "ccb8d999607ba4cff8143f68e14ad999fec5d2ec"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Nick Schonning",
+          "date": "2022-02-16T17:53:54Z"
+        },
+        "committer": {
+          "date": "2022-02-16T19:01:56Z"
+        },
+        "message": "fix: update license property"
+      }
+    },
+    {
+      "sha": "ccb8d999607ba4cff8143f68e14ad999fec5d2ec",
+      "parents": [
+        {
+          "sha": "6edba5f68d2faa93392fc7bf63f9ddca147acdbf"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Dinindu",
+          "date": "2022-02-16T17:38:32Z"
+        },
+        "committer": {
+          "date": "2022-02-16T17:38:32Z"
+        },
+        "message": "Bump node-sass version to v7.0.1 (#149)"
+      }
+    },
+    {
+      "sha": "6edba5f68d2faa93392fc7bf63f9ddca147acdbf",
+      "parents": [
+        {
+          "sha": "b6a78e0b7824884ccf3c731cb113fb3ed5b5c411"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Dinindu",
+          "date": "2022-02-16T17:38:01Z"
+        },
+        "committer": {
+          "date": "2022-02-16T17:38:01Z"
+        },
+        "message": "Replace `var` keywords with `const` (#150)"
+      }
+    },
+    {
+      "sha": "b6a78e0b7824884ccf3c731cb113fb3ed5b5c411",
+      "parents": [
+        {
+          "sha": "6f12a45d01bc0f859343546d3b670a94f3196e08"
+        },
+        {
+          "sha": "85de4cf3418f5c499f1ab894e92dcd1f530d72e6"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Nick Schonning",
+          "date": "2022-01-05T01:08:35Z"
+        },
+        "committer": {
+          "date": "2022-01-05T01:08:35Z"
+        },
+        "message": "Merge pull request #147 from nschonni/remove-lock\n\nfeat: v1.0.0 release"
+      }
+    },
+    {
+      "sha": "85de4cf3418f5c499f1ab894e92dcd1f530d72e6",
+      "parents": [
+        {
+          "sha": "d35f1dbf8aeb49790f562aa15ef3c71139b342a3"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Nick Schonning",
+          "date": "2021-08-27T02:43:59Z"
+        },
+        "committer": {
+          "date": "2021-08-27T02:43:59Z"
+        },
+        "message": "chore: Ad NPM publish Action"
+      }
+    },
+    {
+      "sha": "d35f1dbf8aeb49790f562aa15ef3c71139b342a3",
+      "parents": [
+        {
+          "sha": "8253c24428bf604e8cc44012f332af9258551aad"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Nick Schonning",
+          "date": "2021-08-26T17:33:07Z"
+        },
+        "committer": {
+          "date": "2021-08-26T17:33:07Z"
+        },
+        "message": "chore: Replace Travis-CI with GitHub Actions"
+      }
+    },
+    {
+      "sha": "8253c24428bf604e8cc44012f332af9258551aad",
+      "parents": [
+        {
+          "sha": "67d90faf6cc78eec8c85e920231b91f06b35e3d3"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Nick Schonning",
+          "date": "2021-08-26T15:20:43Z"
+        },
+        "committer": {
+          "date": "2021-08-26T15:20:43Z"
+        },
+        "message": "feat: v1.0.0 release"
+      }
+    },
+    {
+      "sha": "67d90faf6cc78eec8c85e920231b91f06b35e3d3",
+      "parents": [
+        {
+          "sha": "9bc529fd799a600d08f74b9a11c0e5df1c8c43a3"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Nick Schonning",
+          "date": "2021-08-26T15:20:04Z"
+        },
+        "committer": {
+          "date": "2021-08-26T15:20:04Z"
+        },
+        "message": "feat: Set minimum support Node at 12"
+      }
+    },
+    {
+      "sha": "9bc529fd799a600d08f74b9a11c0e5df1c8c43a3",
+      "parents": [
+        {
+          "sha": "6b9f668fab0fc639d55db1adf45f379d510d868a"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Nick Schonning",
+          "date": "2021-08-26T15:19:07Z"
+        },
+        "committer": {
+          "date": "2021-08-26T15:19:07Z"
+        },
+        "message": "typo: supportend -> supported"
+      }
+    },
+    {
+      "sha": "6b9f668fab0fc639d55db1adf45f379d510d868a",
+      "parents": [
+        {
+          "sha": "f5ab63b3c97b015a748f9ea54dbdc964384f8324"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Nick Schonning",
+          "date": "2021-08-26T15:17:51Z"
+        },
+        "committer": {
+          "date": "2021-08-26T15:17:51Z"
+        },
+        "message": "chore: Drop EOL Node versions from CI"
+      }
+    },
+    {
+      "sha": "f5ab63b3c97b015a748f9ea54dbdc964384f8324",
+      "parents": [
+        {
+          "sha": "f956e4ba11c4201cf096a6174a65408b6d4c09f2"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Nick Schonning",
+          "date": "2021-08-26T15:17:24Z"
+        },
+        "committer": {
+          "date": "2021-08-26T15:17:24Z"
+        },
+        "message": "feat: Use node-sass v6"
+      }
+    },
+    {
+      "sha": "f956e4ba11c4201cf096a6174a65408b6d4c09f2",
+      "parents": [
+        {
+          "sha": "ec2b4f4fd88a35079761c37366bd3a8b028c7fba"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Nick Schonning",
+          "date": "2021-08-26T15:16:34Z"
+        },
+        "committer": {
+          "date": "2021-08-26T15:16:34Z"
+        },
+        "message": "chore: Upgrade supertest to latest"
+      }
+    },
+    {
+      "sha": "ec2b4f4fd88a35079761c37366bd3a8b028c7fba",
+      "parents": [
+        {
+          "sha": "4c49ee0381304ab86baaa1eac24e55f6accc800a"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Nick Schonning",
+          "date": "2021-08-26T15:15:31Z"
+        },
+        "committer": {
+          "date": "2021-08-26T15:15:31Z"
+        },
+        "message": "feat: Drop mkdirp for native fs.mkdir"
+      }
+    },
+    {
+      "sha": "4c49ee0381304ab86baaa1eac24e55f6accc800a",
+      "parents": [
+        {
+          "sha": "e9f06f363f92cc938097d1eef72b9f79b61276a9"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Nick Schonning",
+          "date": "2021-08-26T15:09:59Z"
+        },
+        "committer": {
+          "date": "2021-08-26T15:09:59Z"
+        },
+        "message": "chore: Upgrade Mocha to latest"
+      }
+    },
+    {
+      "sha": "e9f06f363f92cc938097d1eef72b9f79b61276a9",
+      "parents": [
+        {
+          "sha": "7d9cebb395f43d7564eee677ffe01d171ac7824a"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Nick Schonning",
+          "date": "2021-08-26T15:09:04Z"
+        },
+        "committer": {
+          "date": "2021-08-26T15:09:04Z"
+        },
+        "message": "chore: update ESLint to latest"
+      }
+    },
+    {
+      "sha": "7d9cebb395f43d7564eee677ffe01d171ac7824a",
+      "parents": [
+        {
+          "sha": "6f12a45d01bc0f859343546d3b670a94f3196e08"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Nick Schonning",
+          "date": "2021-08-26T15:04:04Z"
+        },
+        "committer": {
+          "date": "2021-08-26T15:04:04Z"
+        },
+        "message": "chore: Remove package-lock.json\n\nAs with the upstream library, this causes security warnings that are better not pinned to specific versions"
+      }
+    },
+    {
+      "sha": "6f12a45d01bc0f859343546d3b670a94f3196e08",
+      "parents": [
+        {
+          "sha": "0d29f1ce695e15bb44feb1ff527469bec3080f16"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Geoffrey Plitt",
+          "date": "2020-08-14T23:07:17Z"
+        },
+        "committer": {
+          "date": "2020-08-14T23:07:17Z"
+        },
+        "message": "Node v14 compatibility (#136)\n\n* upgrading node-sass to 4.14.1 for compatibility with Node v14\r\n\r\n* bumping package version\r\n\r\n* Adding Node v14 to testing matrix\r\n\r\n* updating package-lock.json"
+      }
+    },
+    {
+      "sha": "0d29f1ce695e15bb44feb1ff527469bec3080f16",
+      "parents": [
+        {
+          "sha": "cfabcffbc7252069548242cfe75cc651558a1a53"
+        },
+        {
+          "sha": "08e09ffed99ef444910f05f36f76a2922ca26541"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Adeel Mujahid",
+          "date": "2020-07-18T16:18:49Z"
+        },
+        "committer": {
+          "date": "2020-07-18T16:18:49Z"
+        },
+        "message": "Merge pull request #135 from sass/dependabot/npm_and_yarn/lodash-4.17.19\n\nBump lodash from 4.17.15 to 4.17.19"
+      }
+    },
+    {
+      "sha": "08e09ffed99ef444910f05f36f76a2922ca26541",
+      "parents": [
+        {
+          "sha": "cfabcffbc7252069548242cfe75cc651558a1a53"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "dependabot[bot]",
+          "date": "2020-07-18T14:04:28Z"
+        },
+        "committer": {
+          "date": "2020-07-18T14:04:28Z"
+        },
+        "message": "Bump lodash from 4.17.15 to 4.17.19\n\nBumps [lodash](https://github.com/lodash/lodash) from 4.17.15 to 4.17.19.\n- [Release notes](https://github.com/lodash/lodash/releases)\n- [Commits](https://github.com/lodash/lodash/compare/4.17.15...4.17.19)\n\nSigned-off-by: dependabot[bot] <support@github.com>"
+      }
+    },
+    {
+      "sha": "cfabcffbc7252069548242cfe75cc651558a1a53",
+      "parents": [
+        {
+          "sha": "6f313a2da500ba19af402bb9965a041da81f5b02"
+        },
+        {
+          "sha": "33694dfb2c693ba4fb72171021501df744d0b71d"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Adeel Mujahid",
+          "date": "2020-03-14T14:18:46Z"
+        },
+        "committer": {
+          "date": "2020-03-14T14:18:46Z"
+        },
+        "message": "Merge pull request #133 from sass/dependabot/npm_and_yarn/acorn-7.1.1\n\nBump acorn from 7.1.0 to 7.1.1"
+      }
+    },
+    {
+      "sha": "33694dfb2c693ba4fb72171021501df744d0b71d",
+      "parents": [
+        {
+          "sha": "a82780489ede2b23c5d41b87bd67aef8ca589a32"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Adeel",
+          "date": "2020-03-14T13:36:22Z"
+        },
+        "committer": {
+          "date": "2020-03-14T14:03:03Z"
+        },
+        "message": "Update packages to latest stable"
+      }
+    },
+    {
+      "sha": "a82780489ede2b23c5d41b87bd67aef8ca589a32",
+      "parents": [
+        {
+          "sha": "6f313a2da500ba19af402bb9965a041da81f5b02"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "dependabot[bot]",
+          "date": "2020-03-14T08:40:35Z"
+        },
+        "committer": {
+          "date": "2020-03-14T08:40:35Z"
+        },
+        "message": "Bump acorn from 7.1.0 to 7.1.1\n\nBumps [acorn](https://github.com/acornjs/acorn) from 7.1.0 to 7.1.1.\n- [Release notes](https://github.com/acornjs/acorn/releases)\n- [Commits](https://github.com/acornjs/acorn/compare/7.1.0...7.1.1)\n\nSigned-off-by: dependabot[bot] <support@github.com>"
+      }
+    },
+    {
+      "sha": "6f313a2da500ba19af402bb9965a041da81f5b02",
+      "parents": [
+        {
+          "sha": "0da3eaa7c9b11e56098585d0737b113a05028ec1"
+        },
+        {
+          "sha": "0dc82b7844fa8c99a601c4ac3a85e24c49a20f73"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Adeel Mujahid",
+          "date": "2019-10-20T14:48:45Z"
+        },
+        "committer": {
+          "date": "2019-10-20T14:48:45Z"
+        },
+        "message": "Merge pull request #128 from larvit/master\n\nImproved README for custom logging function"
+      }
+    },
+    {
+      "sha": "0dc82b7844fa8c99a601c4ac3a85e24c49a20f73",
+      "parents": [
+        {
+          "sha": "405982be0545ea0a7bdb3e4d4c3f3da66501f113"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Lilleman",
+          "date": "2019-10-20T14:42:31Z"
+        },
+        "committer": {
+          "date": "2019-10-20T14:42:31Z"
+        },
+        "message": "Improved README for custom logging function"
+      }
+    },
+    {
+      "sha": "0da3eaa7c9b11e56098585d0737b113a05028ec1",
+      "parents": [
+        {
+          "sha": "3e10a3c33eed68d1eb8c13d7437506c61c112a00"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Adeel",
+          "date": "2019-10-20T14:39:22Z"
+        },
+        "committer": {
+          "date": "2019-10-20T14:41:10Z"
+        },
+        "message": "Update all dependencies to latest stable"
+      }
+    },
+    {
+      "sha": "3e10a3c33eed68d1eb8c13d7437506c61c112a00",
+      "parents": [
+        {
+          "sha": "fcaf74af0f68e51edec19c57ee26eccd9419cb0c"
+        },
+        {
+          "sha": "405982be0545ea0a7bdb3e4d4c3f3da66501f113"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Adeel Mujahid",
+          "date": "2019-10-20T13:55:57Z"
+        },
+        "committer": {
+          "date": "2019-10-20T13:55:57Z"
+        },
+        "message": "Merge pull request #127 from larvit/master\n\nUpdated dependencies, tweaked documentation and more"
+      }
+    },
+    {
+      "sha": "405982be0545ea0a7bdb3e4d4c3f3da66501f113",
+      "parents": [
+        {
+          "sha": "2a26b7452df3db169d69a25cf8859ead23c9673c"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Lilleman",
+          "date": "2019-10-20T13:46:30Z"
+        },
+        "committer": {
+          "date": "2019-10-20T13:46:30Z"
+        },
+        "message": "Added package-lock file"
+      }
+    },
+    {
+      "sha": "2a26b7452df3db169d69a25cf8859ead23c9673c",
+      "parents": [
+        {
+          "sha": "48791c5466223e30d7269c0caffa14a81575c29e"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Lilleman",
+          "date": "2019-10-20T13:46:23Z"
+        },
+        "committer": {
+          "date": "2019-10-20T13:46:23Z"
+        },
+        "message": "Changed required engines in package.json to reflect Travis tests"
+      }
+    },
+    {
+      "sha": "48791c5466223e30d7269c0caffa14a81575c29e",
+      "parents": [
+        {
+          "sha": "9aa54bc124da0919f8cee8b5e359fe43896c35a9"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Lilleman",
+          "date": "2019-10-20T13:45:54Z"
+        },
+        "committer": {
+          "date": "2019-10-20T13:45:54Z"
+        },
+        "message": "Dropped support for node v6, since it is not in active LTS anyways"
+      }
+    },
+    {
+      "sha": "9aa54bc124da0919f8cee8b5e359fe43896c35a9",
+      "parents": [
+        {
+          "sha": "39b4bee53d21f78a25f85244af6d888a43faeec5"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Lilleman",
+          "date": "2019-10-20T13:42:50Z"
+        },
+        "committer": {
+          "date": "2019-10-20T13:42:50Z"
+        },
+        "message": "Issue #125"
+      }
+    },
+    {
+      "sha": "39b4bee53d21f78a25f85244af6d888a43faeec5",
+      "parents": [
+        {
+          "sha": "fcaf74af0f68e51edec19c57ee26eccd9419cb0c"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Lilleman",
+          "date": "2019-10-20T13:40:07Z"
+        },
+        "committer": {
+          "date": "2019-10-20T13:40:07Z"
+        },
+        "message": "Updated dependencies"
+      }
+    },
+    {
+      "sha": "fcaf74af0f68e51edec19c57ee26eccd9419cb0c",
+      "parents": [
+        {
+          "sha": "17582231b640a1fc55e19bdc6490dd890219d731"
+        },
+        {
+          "sha": "a018a707f38cc6c7257ffcf2d2e87d7a27cea344"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Adeel Mujahid",
+          "date": "2019-07-17T17:58:45Z"
+        },
+        "committer": {
+          "date": "2019-07-17T17:58:45Z"
+        },
+        "message": "Merge pull request #122 from A-312/patch-1\n\nFix markdown syntax on \"Options\" part"
+      }
+    },
+    {
+      "sha": "a018a707f38cc6c7257ffcf2d2e87d7a27cea344",
+      "parents": [
+        {
+          "sha": "17582231b640a1fc55e19bdc6490dd890219d731"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "A-312",
+          "date": "2019-07-14T06:44:59Z"
+        },
+        "committer": {
+          "date": "2019-07-14T06:44:59Z"
+        },
+        "message": "Fix markdown syntax on \"Options\" part"
+      }
+    },
+    {
+      "sha": "17582231b640a1fc55e19bdc6490dd890219d731",
+      "parents": [
+        {
+          "sha": "15323b84f05fb6ad3eeb0b46827bd40cc119a371"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Nick Schonning",
+          "date": "2018-06-26T01:26:52Z"
+        },
+        "committer": {
+          "date": "2018-06-26T01:26:52Z"
+        },
+        "message": "Create CODE_OF_CONDUCT.md\n\nCopied from Ruby-Sass"
+      }
+    },
+    {
+      "sha": "15323b84f05fb6ad3eeb0b46827bd40cc119a371",
+      "parents": [
+        {
+          "sha": "49b3712c27990b0071c8089fdb1600b3e38a104e"
+        },
+        {
+          "sha": "5c1db2889a09f2137224e9c78ffd9c5c74e4fefd"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Adeel Mujahid",
+          "date": "2018-05-01T14:41:15Z"
+        },
+        "committer": {
+          "date": "2018-05-01T14:41:15Z"
+        },
+        "message": "Merge pull request #114 from am11/master\n\nMiscallenous test improvements"
+      }
+    },
+    {
+      "sha": "5c1db2889a09f2137224e9c78ffd9c5c74e4fefd",
+      "parents": [
+        {
+          "sha": "440d951b97e6896d26f054371cbc919564fd29ca"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Adeel",
+          "date": "2018-05-01T14:38:05Z"
+        },
+        "committer": {
+          "date": "2018-05-01T14:38:08Z"
+        },
+        "message": "Add node v10 and remove v4 in .travis.yml"
+      }
+    },
+    {
+      "sha": "440d951b97e6896d26f054371cbc919564fd29ca",
+      "parents": [
+        {
+          "sha": "96bbb11703ae8bbdd5ad47704dd5df6bd8654cbb"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Adeel",
+          "date": "2018-05-01T11:43:12Z"
+        },
+        "committer": {
+          "date": "2018-05-01T11:43:12Z"
+        },
+        "message": "Add optional static middleware in test server"
+      }
+    },
+    {
+      "sha": "96bbb11703ae8bbdd5ad47704dd5df6bd8654cbb",
+      "parents": [
+        {
+          "sha": "7c67bc9d8953c7e2e031843be8319142039acd94"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Adeel",
+          "date": "2018-05-01T11:06:48Z"
+        },
+        "committer": {
+          "date": "2018-05-01T11:42:40Z"
+        },
+        "message": "gitignore *.css files in test/fixtures/"
+      }
+    },
+    {
+      "sha": "7c67bc9d8953c7e2e031843be8319142039acd94",
+      "parents": [
+        {
+          "sha": "31a755242f942f6f4897977af8e4852a9a68353e"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Adeel",
+          "date": "2018-05-01T11:05:17Z"
+        },
+        "committer": {
+          "date": "2018-05-01T11:42:40Z"
+        },
+        "message": "Use stdout to assert success case"
+      }
+    },
+    {
+      "sha": "31a755242f942f6f4897977af8e4852a9a68353e",
+      "parents": [
+        {
+          "sha": "dd172593b4c6cbdecc4631b8f0d8dfa8001301e4"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Adeel",
+          "date": "2018-05-01T11:03:43Z"
+        },
+        "committer": {
+          "date": "2018-05-01T11:10:43Z"
+        },
+        "message": "Use LTS versions in CI and fix deprecate warnings"
+      }
+    },
+    {
+      "sha": "dd172593b4c6cbdecc4631b8f0d8dfa8001301e4",
+      "parents": [
+        {
+          "sha": "44edafebdc0fefdf177203a39fa018dd9b378c69"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Adeel",
+          "date": "2018-05-01T11:00:04Z"
+        },
+        "committer": {
+          "date": "2018-05-01T11:00:27Z"
+        },
+        "message": "Make file imports irrelative to cwd"
+      }
+    },
+    {
+      "sha": "44edafebdc0fefdf177203a39fa018dd9b378c69",
+      "parents": [
+        {
+          "sha": "3269a497987cd5fafec9ee7ce1051b310e037622"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Adeel",
+          "date": "2018-05-01T10:55:23Z"
+        },
+        "committer": {
+          "date": "2018-05-01T10:55:41Z"
+        },
+        "message": "Use console.log instead of console.debug\nSee https://stackoverflow.com/a/47785668 for details."
+      }
+    },
+    {
+      "sha": "3269a497987cd5fafec9ee7ce1051b310e037622",
+      "parents": [
+        {
+          "sha": "9acd19fd527e29e6c58e98ed07b8b3d9dda72a30"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Adeel",
+          "date": "2018-05-01T07:56:48Z"
+        },
+        "committer": {
+          "date": "2018-05-01T07:56:48Z"
+        },
+        "message": "Fix indentation reported by eslint"
+      }
+    },
+    {
+      "sha": "9acd19fd527e29e6c58e98ed07b8b3d9dda72a30",
+      "parents": [
+        {
+          "sha": "b37b8455f6e6c7657a947578bb014b91a112ec41"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Adeel",
+          "date": "2018-05-01T07:42:17Z"
+        },
+        "committer": {
+          "date": "2018-05-01T07:45:15Z"
+        },
+        "message": "Update dependencies"
+      }
+    },
+    {
+      "sha": "b37b8455f6e6c7657a947578bb014b91a112ec41",
+      "parents": [
+        {
+          "sha": "37fe7883eba07c393d281423e89145c012df6de6"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Adeel",
+          "date": "2018-05-01T07:24:25Z"
+        },
+        "committer": {
+          "date": "2018-05-01T07:30:21Z"
+        },
+        "message": "Remove unnecessary requirements from CI"
+      }
+    },
+    {
+      "sha": "37fe7883eba07c393d281423e89145c012df6de6",
+      "parents": [
+        {
+          "sha": "49b3712c27990b0071c8089fdb1600b3e38a104e"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Adeel",
+          "date": "2018-05-01T07:10:50Z"
+        },
+        "committer": {
+          "date": "2018-05-01T07:10:50Z"
+        },
+        "message": "Add missing markup tag in test assert"
+      }
+    },
+    {
+      "sha": "49b3712c27990b0071c8089fdb1600b3e38a104e",
+      "parents": [
+        {
+          "sha": "42c83dd374c6868ebde723ae7ef7e916c239f595"
+        },
+        {
+          "sha": "4331ff91582961304bc66e2d59efe6601ec143a5"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Nick Schonning",
+          "date": "2017-06-15T04:46:02Z"
+        },
+        "committer": {
+          "date": "2017-06-15T04:46:02Z"
+        },
+        "message": "Merge pull request #105 from iwaldman/patch-1\n\nTypo in README.md"
+      }
+    },
+    {
+      "sha": "4331ff91582961304bc66e2d59efe6601ec143a5",
+      "parents": [
+        {
+          "sha": "42c83dd374c6868ebde723ae7ef7e916c239f595"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Irvin Waldman",
+          "date": "2017-06-15T02:02:27Z"
+        },
+        "committer": {
+          "date": "2017-06-15T02:02:27Z"
+        },
+        "message": "Create README.md"
+      }
+    },
+    {
+      "sha": "42c83dd374c6868ebde723ae7ef7e916c239f595",
+      "parents": [
+        {
+          "sha": "35a9ddc2ea1d22cb1f774193a7ad74d46745ef0b"
+        },
+        {
+          "sha": "c7711d9304b03d7e31c2f1915404d9c093037574"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Adeel Mujahid",
+          "date": "2017-04-17T07:25:45Z"
+        },
+        "committer": {
+          "date": "2017-04-17T07:25:45Z"
+        },
+        "message": "Merge pull request #101 from bryant1410/master\n\nFix broken headings in Markdown files"
+      }
+    },
+    {
+      "sha": "c7711d9304b03d7e31c2f1915404d9c093037574",
+      "parents": [
+        {
+          "sha": "35a9ddc2ea1d22cb1f774193a7ad74d46745ef0b"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Santiago Castro",
+          "date": "2017-04-17T00:42:26Z"
+        },
+        "committer": {
+          "date": "2017-04-17T00:42:26Z"
+        },
+        "message": "Fix broken Markdown headings"
+      }
+    },
+    {
+      "sha": "35a9ddc2ea1d22cb1f774193a7ad74d46745ef0b",
+      "parents": [
+        {
+          "sha": "91041cc636544a9dce3481a348e903072ba31b71"
+        },
+        {
+          "sha": "1ef81ad45f6a061b420ea3d671b44461fd255f38"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Adeel Mujahid",
+          "date": "2017-03-06T21:51:13Z"
+        },
+        "committer": {
+          "date": "2017-03-06T21:51:13Z"
+        },
+        "message": "Merge pull request #100 from briman0094/master\n\nDisable beeping on error by default and add option to enable it"
+      }
+    },
+    {
+      "sha": "1ef81ad45f6a061b420ea3d671b44461fd255f38",
+      "parents": [
+        {
+          "sha": "bda8b5a55b2e15357ecb1fe68be5a84705fb1e1a"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Adeel",
+          "date": "2017-03-06T18:35:27Z"
+        },
+        "committer": {
+          "date": "2017-03-06T21:40:12Z"
+        },
+        "message": "Add test for beepOnError"
+      }
+    },
+    {
+      "sha": "bda8b5a55b2e15357ecb1fe68be5a84705fb1e1a",
+      "parents": [
+        {
+          "sha": "6e8ae7565bc1c64df8c6b53d1c21390d5bb30271"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Adeel",
+          "date": "2017-03-06T12:20:55Z"
+        },
+        "committer": {
+          "date": "2017-03-06T18:42:16Z"
+        },
+        "message": "Update docs for new option beepOnError"
+      }
+    },
+    {
+      "sha": "6e8ae7565bc1c64df8c6b53d1c21390d5bb30271",
+      "parents": [
+        {
+          "sha": "ae8acc5a1692866a605ac850e6e29e35042dd6e9"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Adeel",
+          "date": "2017-03-06T12:12:55Z"
+        },
+        "committer": {
+          "date": "2017-03-06T12:12:55Z"
+        },
+        "message": "Fix 404 response assertion\nAlso updated deps versions."
+      }
+    },
+    {
+      "sha": "ae8acc5a1692866a605ac850e6e29e35042dd6e9",
+      "parents": [
+        {
+          "sha": "91041cc636544a9dce3481a348e903072ba31b71"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Brian Ricketts",
+          "date": "2017-03-06T05:38:05Z"
+        },
+        "committer": {
+          "date": "2017-03-06T05:38:05Z"
+        },
+        "message": "Disable beeping on error by default and add option to enable it"
+      }
+    },
+    {
+      "sha": "91041cc636544a9dce3481a348e903072ba31b71",
+      "parents": [
+        {
+          "sha": "a373cf61373363b01efc84b95398f5c49dea23e4"
+        },
+        {
+          "sha": "1544592af8a8a3b8d0893fc93514020a559181f8"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Adeel Mujahid",
+          "date": "2017-01-17T03:33:11Z"
+        },
+        "committer": {
+          "date": "2017-01-17T03:33:11Z"
+        },
+        "message": "Merge pull request #97 from sass/feature/tests-refactoring\n\nTests refactoring"
+      }
+    },
+    {
+      "sha": "1544592af8a8a3b8d0893fc93514020a559181f8",
+      "parents": [
+        {
+          "sha": "677c5183010fb1e5b95e61dd94d9b00569c24eb4"
+        },
+        {
+          "sha": "efb711ffdabbcf7252ea8381275bc005fa97862f"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Adeel Mujahid",
+          "date": "2017-01-17T03:24:36Z"
+        },
+        "committer": {
+          "date": "2017-01-17T03:24:36Z"
+        },
+        "message": "Merge pull request #98 from sass/feature/jscs-code-formatting\n\nAdd ESLint code style checking"
+      }
+    },
+    {
+      "sha": "efb711ffdabbcf7252ea8381275bc005fa97862f",
+      "parents": [
+        {
+          "sha": "677c5183010fb1e5b95e61dd94d9b00569c24eb4"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Adeel",
+          "date": "2017-01-17T00:23:44Z"
+        },
+        "committer": {
+          "date": "2017-01-17T03:23:14Z"
+        },
+        "message": "Add ESLint code style checking\n\n* Add `.eslintrc.json` with rules matching the existing code.\n  * Full list can be found at http://eslint.org/docs/rules/\n* Reconcile the formatting in source and tests based on rules.\n* Make CI to test formattings."
+      }
+    },
+    {
+      "sha": "677c5183010fb1e5b95e61dd94d9b00569c24eb4",
+      "parents": [
+        {
+          "sha": "4710c1ec00c4b3d2e3372b3683b2eb43e64f5d75"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Adeel",
+          "date": "2017-01-16T23:07:53Z"
+        },
+        "committer": {
+          "date": "2017-01-16T23:10:34Z"
+        },
+        "message": "Move .sass and .scss into their own files"
+      }
+    },
+    {
+      "sha": "4710c1ec00c4b3d2e3372b3683b2eb43e64f5d75",
+      "parents": [
+        {
+          "sha": "a373cf61373363b01efc84b95398f5c49dea23e4"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Adeel",
+          "date": "2017-01-16T23:06:59Z"
+        },
+        "committer": {
+          "date": "2017-01-16T23:07:01Z"
+        },
+        "message": "Add missing test from .sass describe() block"
+      }
+    },
+    {
+      "sha": "a373cf61373363b01efc84b95398f5c49dea23e4",
+      "parents": [
+        {
+          "sha": "3ecbe9f65500f9db6ac9c9b7c977720c5dcb4b2c"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Adeel",
+          "date": "2017-01-16T00:03:21Z"
+        },
+        "committer": {
+          "date": "2017-01-16T00:03:21Z"
+        },
+        "message": "0.11.0"
+      }
+    },
+    {
+      "sha": "3ecbe9f65500f9db6ac9c9b7c977720c5dcb4b2c",
+      "parents": [
+        {
+          "sha": "3ef07756ded5d8f1002ff3bc09d2d521a2fc2796"
+        },
+        {
+          "sha": "c3b12a207c6fd6ff1b4388d571aaa17aed6ce71c"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Adeel Mujahid",
+          "date": "2017-01-16T00:00:02Z"
+        },
+        "committer": {
+          "date": "2017-01-16T00:00:02Z"
+        },
+        "message": "Merge pull request #96 from sass/feature/gh-88-skip-logs\n\nSkip early and log when prefix mismatches"
+      }
+    },
+    {
+      "sha": "c3b12a207c6fd6ff1b4388d571aaa17aed6ce71c",
+      "parents": [
+        {
+          "sha": "a3edb698b44bbcfafaedb5f7cc1bd0efd9cf3653"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Adeel",
+          "date": "2017-01-15T23:34:34Z"
+        },
+        "committer": {
+          "date": "2017-01-15T23:35:51Z"
+        },
+        "message": "Update readme with build and test instructions"
+      }
+    },
+    {
+      "sha": "a3edb698b44bbcfafaedb5f7cc1bd0efd9cf3653",
+      "parents": [
+        {
+          "sha": "3ef07756ded5d8f1002ff3bc09d2d521a2fc2796"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Adeel",
+          "date": "2017-01-15T18:38:11Z"
+        },
+        "committer": {
+          "date": "2017-01-15T23:35:50Z"
+        },
+        "message": "Skip early and log when prefix mismatches\n* If the requested file is not .css, log and skip (new: log, we were already skipping here)\n* If the requested file does not starts with provided prefix, log and prefix (new)\n* Provide reason for compile logs (new)\n* Add more logger tests\n\nFixes #88"
+      }
+    },
+    {
+      "sha": "3ef07756ded5d8f1002ff3bc09d2d521a2fc2796",
+      "parents": [
+        {
+          "sha": "4b807d70cb3020d68bbbd00eb66536f7e8bd5238"
+        },
+        {
+          "sha": "d0ed31b8e05500ecaf19f4619a64b8f2281e0fb1"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Adeel Mujahid",
+          "date": "2017-01-15T12:11:47Z"
+        },
+        "committer": {
+          "date": "2017-01-15T12:11:47Z"
+        },
+        "message": "Merge pull request #95 from jacekkopecky/error-handling\n\nError handling"
+      }
+    },
+    {
+      "sha": "d0ed31b8e05500ecaf19f4619a64b8f2281e0fb1",
+      "parents": [
+        {
+          "sha": "854f22e6b0e2d74c993aeb3e911b63353ab5c58b"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Jacek Kopecky",
+          "date": "2017-01-14T15:17:04Z"
+        },
+        "committer": {
+          "date": "2017-01-14T15:17:04Z"
+        },
+        "message": "don't expect no exit code in the test stopping the server"
+      }
+    },
+    {
+      "sha": "854f22e6b0e2d74c993aeb3e911b63353ab5c58b",
+      "parents": [
+        {
+          "sha": "c8d32626cb10dc48bc524825da89af61e939f22f"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Jacek Kopecky",
+          "date": "2017-01-14T15:04:41Z"
+        },
+        "committer": {
+          "date": "2017-01-14T15:04:41Z"
+        },
+        "message": "error handling revamp"
+      }
+    },
+    {
+      "sha": "c8d32626cb10dc48bc524825da89af61e939f22f",
+      "parents": [
+        {
+          "sha": "4b807d70cb3020d68bbbd00eb66536f7e8bd5238"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Jacek Kopecky",
+          "date": "2017-01-13T17:26:05Z"
+        },
+        "committer": {
+          "date": "2017-01-13T17:26:05Z"
+        },
+        "message": "spawn and kill the server in tests"
+      }
+    },
+    {
+      "sha": "4b807d70cb3020d68bbbd00eb66536f7e8bd5238",
+      "parents": [
+        {
+          "sha": "3d58cb4379b9b43c4597968516f56e7954261346"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Adeel",
+          "date": "2017-01-04T20:51:12Z"
+        },
+        "committer": {
+          "date": "2017-01-04T20:51:12Z"
+        },
+        "message": "0.10.1"
+      }
+    },
+    {
+      "sha": "3d58cb4379b9b43c4597968516f56e7954261346",
+      "parents": [
+        {
+          "sha": "8da985030c5655391b595fa551e03420335c2ab1"
+        },
+        {
+          "sha": "c9698ae71332f81f10d1fb0391bb1bc527731505"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Adeel Mujahid",
+          "date": "2017-01-04T20:14:20Z"
+        },
+        "committer": {
+          "date": "2017-01-04T20:14:20Z"
+        },
+        "message": "Merge pull request #91 from sass/test/timeout\n\nIncrease the logger test timeout and fix a bug"
+      }
+    },
+    {
+      "sha": "c9698ae71332f81f10d1fb0391bb1bc527731505",
+      "parents": [
+        {
+          "sha": "8da985030c5655391b595fa551e03420335c2ab1"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Adeel",
+          "date": "2017-01-04T18:13:35Z"
+        },
+        "committer": {
+          "date": "2017-01-04T20:08:18Z"
+        },
+        "message": "Increase the logger test timeout and fix a bug\n\nWhen we capture the log messages, sometimes there are more than a\nsingle lines. We need to only test the beginning of batch (i.e. the\nfirst line)."
+      }
+    },
+    {
+      "sha": "8da985030c5655391b595fa551e03420335c2ab1",
+      "parents": [
+        {
+          "sha": "5cfc6786a1c8f036fe00d5a527349175a5f68276"
+        },
+        {
+          "sha": "d6ae05de4827498bac5b5579a0dd57d44256a699"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Adeel Mujahid",
+          "date": "2016-12-23T10:08:36Z"
+        },
+        "committer": {
+          "date": "2016-12-23T10:08:36Z"
+        },
+        "message": "Merge pull request #90 from robertfall/patch-2\n\nBump node-sass version - Provides Alpine support"
+      }
+    },
+    {
+      "sha": "d6ae05de4827498bac5b5579a0dd57d44256a699",
+      "parents": [
+        {
+          "sha": "5cfc6786a1c8f036fe00d5a527349175a5f68276"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Robert Fall",
+          "date": "2016-12-23T09:29:56Z"
+        },
+        "committer": {
+          "date": "2016-12-23T09:29:56Z"
+        },
+        "message": "Bump node-sass version - Provides Alpine support\n\nThe node-sass project provided Alpine support in 4.1.0. \r\nThis change enables the use of node-sass-middleware on Alpine linux as well."
+      }
+    },
+    {
+      "sha": "5cfc6786a1c8f036fe00d5a527349175a5f68276",
+      "parents": [
+        {
+          "sha": "115e075ad5e1865ea96045966c90c7e05e6fed15"
+        },
+        {
+          "sha": "7887dadd1c9865bad55d96b1a4233ed2417a0749"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Adeel Mujahid",
+          "date": "2016-12-06T18:19:22Z"
+        },
+        "committer": {
+          "date": "2016-12-06T18:19:22Z"
+        },
+        "message": "Merge pull request #89 from torfsen/49-fix-express-example\n\n[#49] Fix Express example in README"
+      }
+    },
+    {
+      "sha": "7887dadd1c9865bad55d96b1a4233ed2417a0749",
+      "parents": [
+        {
+          "sha": "115e075ad5e1865ea96045966c90c7e05e6fed15"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Torf",
+          "date": "2016-12-06T16:07:30Z"
+        },
+        "committer": {
+          "date": "2016-12-06T16:07:30Z"
+        },
+        "message": "[#49] Fix Express example in README"
+      }
+    },
+    {
+      "sha": "115e075ad5e1865ea96045966c90c7e05e6fed15",
+      "parents": [
+        {
+          "sha": "5e7b4eee0d4148fa691900fc276c3e745da97a90"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Adeel",
+          "date": "2016-11-10T13:45:25Z"
+        },
+        "committer": {
+          "date": "2016-11-10T13:57:03Z"
+        },
+        "message": "0.10.0"
+      }
+    },
+    {
+      "sha": "5e7b4eee0d4148fa691900fc276c3e745da97a90",
+      "parents": [
+        {
+          "sha": "fccf9b0a81c41447ffd3681fdf01747208d9ce11"
+        },
+        {
+          "sha": "19e6ed54fdc6667f076e618a7a6d29ff72c43232"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Adeel Mujahid",
+          "date": "2016-11-10T13:34:08Z"
+        },
+        "committer": {
+          "date": "2016-11-10T13:34:08Z"
+        },
+        "message": "Merge pull request #87 from sass/test/logger\n\nAdd tests for logger"
+      }
+    },
+    {
+      "sha": "19e6ed54fdc6667f076e618a7a6d29ff72c43232",
+      "parents": [
+        {
+          "sha": "24038ba1ee6abac34d053282b165f8d8a4dac602"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Adeel",
+          "date": "2016-11-10T13:04:41Z"
+        },
+        "committer": {
+          "date": "2016-11-10T13:18:07Z"
+        },
+        "message": "Add tests for logger"
+      }
+    },
+    {
+      "sha": "fccf9b0a81c41447ffd3681fdf01747208d9ce11",
+      "parents": [
+        {
+          "sha": "28c9865d5862d8848724989db554dfaf50a9fd7f"
+        },
+        {
+          "sha": "24038ba1ee6abac34d053282b165f8d8a4dac602"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Adeel Mujahid",
+          "date": "2016-11-10T13:07:43Z"
+        },
+        "committer": {
+          "date": "2016-11-10T13:07:43Z"
+        },
+        "message": "Merge pull request #86 from sass/code-formatting\n\nCode formatting and reorganizing fixtures"
+      }
+    },
+    {
+      "sha": "24038ba1ee6abac34d053282b165f8d8a4dac602",
+      "parents": [
+        {
+          "sha": "28c9865d5862d8848724989db554dfaf50a9fd7f"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Adeel",
+          "date": "2016-11-10T12:43:54Z"
+        },
+        "committer": {
+          "date": "2016-11-10T13:02:02Z"
+        },
+        "message": "Code formatting and reorganizing fixtures\nFormatting is based on .editorconfig rules."
+      }
+    },
+    {
+      "sha": "28c9865d5862d8848724989db554dfaf50a9fd7f",
+      "parents": [
+        {
+          "sha": "62ab0ffed7ad7ce83cd2074ee5e858a61dda368d"
+        },
+        {
+          "sha": "14cefb29019ce2cac09d7a9eb20cbe6bbdf84aa0"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Adeel Mujahid",
+          "date": "2016-11-08T19:36:30Z"
+        },
+        "committer": {
+          "date": "2016-11-08T19:36:30Z"
+        },
+        "message": "Merge pull request #85 from sass/feature/test-on-windOS\n\nMake test runner work on Windows"
+      }
+    },
+    {
+      "sha": "14cefb29019ce2cac09d7a9eb20cbe6bbdf84aa0",
+      "parents": [
+        {
+          "sha": "62ab0ffed7ad7ce83cd2074ee5e858a61dda368d"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Adeel",
+          "date": "2016-11-08T19:33:23Z"
+        },
+        "committer": {
+          "date": "2016-11-08T19:33:30Z"
+        },
+        "message": "Make test runner work on Windows"
+      }
+    },
+    {
+      "sha": "62ab0ffed7ad7ce83cd2074ee5e858a61dda368d",
+      "parents": [
+        {
+          "sha": "39be9e999552d61265d4997254ce120d281a3169"
+        },
+        {
+          "sha": "fac93a133801622f8419833f03d55c1b9b157d35"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Adeel Mujahid",
+          "date": "2016-11-08T17:42:36Z"
+        },
+        "committer": {
+          "date": "2016-11-08T17:42:36Z"
+        },
+        "message": "Merge pull request #84 from sass/feature/update-deps\n\nBump deps to latest versions"
+      }
+    },
+    {
+      "sha": "39be9e999552d61265d4997254ce120d281a3169",
+      "parents": [
+        {
+          "sha": "f7243849bf016856a7b603eda65e9dfba6aaed47"
+        },
+        {
+          "sha": "9df0b97ae468d8ea02060d10667f01567eb994ab"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Adeel Mujahid",
+          "date": "2016-11-08T17:39:57Z"
+        },
+        "committer": {
+          "date": "2016-11-08T17:39:57Z"
+        },
+        "message": "Merge pull request #83 from sass/feature/opt-for-cpp11-compiler-CI\n\nUse C++11 compiler to fix TravisCI warning"
+      }
+    },
+    {
+      "sha": "fac93a133801622f8419833f03d55c1b9b157d35",
+      "parents": [
+        {
+          "sha": "f7243849bf016856a7b603eda65e9dfba6aaed47"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Adeel",
+          "date": "2016-11-08T17:39:13Z"
+        },
+        "committer": {
+          "date": "2016-11-08T17:39:13Z"
+        },
+        "message": "Bump deps to latest versions"
+      }
+    },
+    {
+      "sha": "9df0b97ae468d8ea02060d10667f01567eb994ab",
+      "parents": [
+        {
+          "sha": "f7243849bf016856a7b603eda65e9dfba6aaed47"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Adeel",
+          "date": "2016-11-08T17:29:08Z"
+        },
+        "committer": {
+          "date": "2016-11-08T17:32:29Z"
+        },
+        "message": "Use C++11 compiler to fix TravisCI warning\nWarning message (https://travis-ci.org/sass/node-sass-middleware/jobs/174273068):\n\n> Starting with io.js 3 and Node.js 4, building native extensions\nrequires C++11-compatible compiler, which seems unavailable on this VM.\nPlease read https://docs.travis-ci.com/user/languages/javascript-with-nodejs#Node.js-v4-(or-io.js-v3)-compiler-requirements."
+      }
+    },
+    {
+      "sha": "f7243849bf016856a7b603eda65e9dfba6aaed47",
+      "parents": [
+        {
+          "sha": "abeb9fcd5c424814d4bee75960eef1b63c359de1"
+        },
+        {
+          "sha": "06a87f6ba8d5dbf95080b2cbe2120ed3767c63f5"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Adeel Mujahid",
+          "date": "2016-11-08T17:18:14Z"
+        },
+        "committer": {
+          "date": "2016-11-08T17:18:14Z"
+        },
+        "message": "Merge pull request #82 from lightchpa/master\n\nAdd custom optional log function using options object"
+      }
+    },
+    {
+      "sha": "06a87f6ba8d5dbf95080b2cbe2120ed3767c63f5",
+      "parents": [
+        {
+          "sha": "e1a5d3af432d2f0eda2400670c9d62136a2724cb"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "lightchpa",
+          "date": "2016-11-08T12:09:21Z"
+        },
+        "committer": {
+          "date": "2016-11-08T12:09:21Z"
+        },
+        "message": "Removing extra blank line"
+      }
+    },
+    {
+      "sha": "e1a5d3af432d2f0eda2400670c9d62136a2724cb",
+      "parents": [
+        {
+          "sha": "0ae0bc1fa623c68a4d4220b18379e32d55566321"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "lightchpa",
+          "date": "2016-11-08T12:03:59Z"
+        },
+        "committer": {
+          "date": "2016-11-08T12:03:59Z"
+        },
+        "message": "severity change on on log call"
+      }
+    },
+    {
+      "sha": "0ae0bc1fa623c68a4d4220b18379e32d55566321",
+      "parents": [
+        {
+          "sha": "5f5bf91d102c3f59a283adc68cb93bca8b016de7"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "lightchpa",
+          "date": "2016-11-08T11:55:39Z"
+        },
+        "committer": {
+          "date": "2016-11-08T11:55:39Z"
+        },
+        "message": "updated custom and default log function signature function (severity, key, val)\nupdated default log function implementation\nupdated code with this new implementation\nupdated sample code in readme"
+      }
+    },
+    {
+      "sha": "5f5bf91d102c3f59a283adc68cb93bca8b016de7",
+      "parents": [
+        {
+          "sha": "6f3ebce29fad207b71b0d36f01eac69960ef7056"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "lightchpa",
+          "date": "2016-11-07T13:32:51Z"
+        },
+        "committer": {
+          "date": "2016-11-07T13:32:51Z"
+        },
+        "message": "Minor readme fix"
+      }
+    },
+    {
+      "sha": "6f3ebce29fad207b71b0d36f01eac69960ef7056",
+      "parents": [
+        {
+          "sha": "6f9afbd4858eaf7b4a502d4a5ed3791938d5cdb9"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "lightchpa",
+          "date": "2016-11-07T13:30:25Z"
+        },
+        "committer": {
+          "date": "2016-11-07T13:30:25Z"
+        },
+        "message": "Fixing Readme options definition"
+      }
+    },
+    {
+      "sha": "6f9afbd4858eaf7b4a502d4a5ed3791938d5cdb9",
+      "parents": [
+        {
+          "sha": "abeb9fcd5c424814d4bee75960eef1b63c359de1"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "lightchpa",
+          "date": "2016-11-07T13:26:14Z"
+        },
+        "committer": {
+          "date": "2016-11-07T13:26:14Z"
+        },
+        "message": "optional custom log function\nupdate readme with sample usage"
+      }
+    },
+    {
+      "sha": "abeb9fcd5c424814d4bee75960eef1b63c359de1",
+      "parents": [
+        {
+          "sha": "c091893c86949125876b87f3b1137aa039ee06e3"
+        },
+        {
+          "sha": "1c784145d6a9e706776f977e05b091961f00bb33"
+        }
+      ],
+      "commit": {
+        "author": {
+          "name": "Adeel Mujahid",
+          "date": "2016-05-02T19:03:58Z"
+        },
+        "committer": {
+          "date": "2016-05-02T19:03:58Z"
+        },
+        "message": "Merge pull request #73 from danawoodman/patch-1\n\nWarn user of import order in example"
+      }
+    }
+  ]
+}

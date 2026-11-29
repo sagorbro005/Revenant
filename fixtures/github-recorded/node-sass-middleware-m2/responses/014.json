@@ -1,0 +1,913 @@
+{
+  "key": "GET /repos/sass/node-sass-middleware/pulls?direction=desc&per_page=50&sort=updated&state=all",
+  "status": 200,
+  "receivedAt": "2026-11-29T07:13:42.550Z",
+  "link": "<https://api.github.com/repositories/18288647/pulls?direction=desc&per_page=50&sort=updated&state=all&page=2>; rel=\"next\", <https://api.github.com/repositories/18288647/pulls?direction=desc&per_page=50&sort=updated&state=all&page=2>; rel=\"last\"",
+  "capturedRateLimit": {
+    "limit": 60,
+    "remaining": 39,
+    "resetAt": "2026-11-29T08:03:37.000Z"
+  },
+  "body": [
+    {
+      "number": 161,
+      "state": "closed",
+      "draft": false,
+      "title": "Bump node-sass version to v9.0.0",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/161",
+      "created_at": "2023-06-11T11:49:03Z",
+      "updated_at": "2024-05-22T17:43:50Z",
+      "closed_at": "2023-09-24T08:16:47Z",
+      "merged_at": "2023-09-24T08:16:47Z",
+      "merge_commit_sha": "0dfea8191d741f84e5a1f9915fc4887e57c40b62",
+      "head": {
+        "sha": "5e94a3d6ffcfd9bbc4df907c1ead53bcc502d399"
+      },
+      "base": {
+        "ref": "master"
+      }
+    },
+    {
+      "number": 163,
+      "state": "closed",
+      "draft": false,
+      "title": "Add deprecation notice similar to node-sass",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/163",
+      "created_at": "2024-05-10T12:19:16Z",
+      "updated_at": "2024-05-11T09:13:26Z",
+      "closed_at": "2024-05-11T09:13:24Z",
+      "merged_at": "2024-05-11T09:13:24Z",
+      "merge_commit_sha": "5d2559ddab22fbe45a77c07ff7061711e7445b3a",
+      "head": {
+        "sha": "c36fbed347bc57b5869341528265ecabb02c3be7"
+      },
+      "base": {
+        "ref": "master"
+      }
+    },
+    {
+      "number": 155,
+      "state": "closed",
+      "draft": false,
+      "title": "Migrate to dart-sass",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/155",
+      "created_at": "2022-06-20T00:17:34Z",
+      "updated_at": "2022-06-20T10:01:12Z",
+      "closed_at": "2022-06-20T01:43:28Z",
+      "merged_at": null,
+      "merge_commit_sha": "bcbb00bb9af2325096accee48df237526716b2da",
+      "head": {
+        "sha": "759106d8dc7320d9c11a15d949ee12bf317dbfc9"
+      },
+      "base": {
+        "ref": "master"
+      }
+    },
+    {
+      "number": 149,
+      "state": "closed",
+      "draft": false,
+      "title": "Bump node-sass from 6.0.1 to 7.0.1",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/149",
+      "created_at": "2022-02-16T17:19:17Z",
+      "updated_at": "2022-02-17T01:56:02Z",
+      "closed_at": "2022-02-16T17:38:32Z",
+      "merged_at": "2022-02-16T17:38:32Z",
+      "merge_commit_sha": "ccb8d999607ba4cff8143f68e14ad999fec5d2ec",
+      "head": {
+        "sha": "926b3d951de2ce7f46dbec893e28ae354c701577"
+      },
+      "base": {
+        "ref": "master"
+      }
+    },
+    {
+      "number": 154,
+      "state": "closed",
+      "draft": false,
+      "title": "chore: fix badges and markdownlint",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/154",
+      "created_at": "2022-02-16T20:57:20Z",
+      "updated_at": "2022-02-16T21:25:27Z",
+      "closed_at": "2022-02-16T21:25:24Z",
+      "merged_at": "2022-02-16T21:25:24Z",
+      "merge_commit_sha": "6c28214497f4b5c3bf16c2e57bd0b29fed92683b",
+      "head": {
+        "sha": "0764acaba91280fa82ad31b3884e2815d98887bd"
+      },
+      "base": {
+        "ref": "master"
+      }
+    },
+    {
+      "number": 147,
+      "state": "closed",
+      "draft": false,
+      "title": "feat: v1.0.0 release",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/147",
+      "created_at": "2021-08-26T15:23:57Z",
+      "updated_at": "2022-02-16T19:27:37Z",
+      "closed_at": "2022-01-05T01:08:35Z",
+      "merged_at": "2022-01-05T01:08:35Z",
+      "merge_commit_sha": "b6a78e0b7824884ccf3c731cb113fb3ed5b5c411",
+      "head": {
+        "sha": "85de4cf3418f5c499f1ab894e92dcd1f530d72e6"
+      },
+      "base": {
+        "ref": "master"
+      }
+    },
+    {
+      "number": 152,
+      "state": "closed",
+      "draft": false,
+      "title": "Update to 1.0.1",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/152",
+      "created_at": "2022-02-16T19:15:02Z",
+      "updated_at": "2022-02-16T19:19:35Z",
+      "closed_at": "2022-02-16T19:19:31Z",
+      "merged_at": "2022-02-16T19:19:31Z",
+      "merge_commit_sha": "59091f00322e5e69302a49c841453e854613315b",
+      "head": {
+        "sha": "0aa166cd3adcc34e5f3d0b2d069b5adce54ee19e"
+      },
+      "base": {
+        "ref": "master"
+      }
+    },
+    {
+      "number": 151,
+      "state": "closed",
+      "draft": false,
+      "title": "fix: update license property",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/151",
+      "created_at": "2022-02-16T17:54:48Z",
+      "updated_at": "2022-02-16T19:02:00Z",
+      "closed_at": "2022-02-16T19:01:56Z",
+      "merged_at": "2022-02-16T19:01:56Z",
+      "merge_commit_sha": "ef36324715a7b5e39880cc989ee84c6a506a4fb6",
+      "head": {
+        "sha": "c25141e9e72729b891e1778989e83f52775039a2"
+      },
+      "base": {
+        "ref": "master"
+      }
+    },
+    {
+      "number": 143,
+      "state": "closed",
+      "draft": false,
+      "title": "bump node-sass to 6.0.1",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/143",
+      "created_at": "2021-06-29T10:24:12Z",
+      "updated_at": "2022-02-16T17:44:24Z",
+      "closed_at": "2022-02-16T17:44:24Z",
+      "merged_at": null,
+      "merge_commit_sha": "c256d94fcd2132120adf1ffe7d47e958a628f332",
+      "head": {
+        "sha": "2c50259e57cf4e590a67e6b36abffa2b3d119c8e"
+      },
+      "base": {
+        "ref": "master"
+      }
+    },
+    {
+      "number": 150,
+      "state": "closed",
+      "draft": false,
+      "title": "Replace `var` keywords with `const` in readme",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/150",
+      "created_at": "2022-02-16T17:27:46Z",
+      "updated_at": "2022-02-16T17:38:01Z",
+      "closed_at": "2022-02-16T17:38:01Z",
+      "merged_at": "2022-02-16T17:38:01Z",
+      "merge_commit_sha": "6edba5f68d2faa93392fc7bf63f9ddca147acdbf",
+      "head": {
+        "sha": "71cb9d95a42d78f7e043711d86760f7f74cc4a97"
+      },
+      "base": {
+        "ref": "master"
+      }
+    },
+    {
+      "number": 141,
+      "state": "closed",
+      "draft": false,
+      "title": "Bump hosted-git-info from 2.8.8 to 2.8.9",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/141",
+      "created_at": "2021-05-11T05:37:59Z",
+      "updated_at": "2022-01-05T01:09:14Z",
+      "closed_at": "2022-01-05T01:09:13Z",
+      "merged_at": null,
+      "merge_commit_sha": "66d7a94015f8040e0cfd9fc4ac607f6fe4d1fc27",
+      "head": {
+        "sha": "d64aebe6653082ffdf0841f22a4185c31c8e07d6"
+      },
+      "base": {
+        "ref": "master"
+      }
+    },
+    {
+      "number": 140,
+      "state": "closed",
+      "draft": false,
+      "title": "Bump lodash from 4.17.19 to 4.17.21",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/140",
+      "created_at": "2021-05-10T17:50:44Z",
+      "updated_at": "2022-01-05T01:09:14Z",
+      "closed_at": "2022-01-05T01:09:13Z",
+      "merged_at": null,
+      "merge_commit_sha": "a27d380177107a7c33cb2a0e4cc41a46717d9e0b",
+      "head": {
+        "sha": "520816e7f04c9fcf53f8ac8b42b45529cdb88db9"
+      },
+      "base": {
+        "ref": "master"
+      }
+    },
+    {
+      "number": 145,
+      "state": "closed",
+      "draft": false,
+      "title": "Bump path-parse from 1.0.6 to 1.0.7",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/145",
+      "created_at": "2021-08-11T14:35:30Z",
+      "updated_at": "2022-01-05T01:09:13Z",
+      "closed_at": "2022-01-05T01:09:12Z",
+      "merged_at": null,
+      "merge_commit_sha": "5aebce734d72cad6af4fd2a2b54e1580e7bcf43d",
+      "head": {
+        "sha": "4cc9f103572fab544dc981f2c7a20ead85fdd33a"
+      },
+      "base": {
+        "ref": "master"
+      }
+    },
+    {
+      "number": 142,
+      "state": "closed",
+      "draft": false,
+      "title": "Bump glob-parent from 5.1.0 to 5.1.2",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/142",
+      "created_at": "2021-06-10T12:26:24Z",
+      "updated_at": "2022-01-05T01:09:13Z",
+      "closed_at": "2022-01-05T01:09:12Z",
+      "merged_at": null,
+      "merge_commit_sha": "baaab19c790493c234286a2aefeec7147e256327",
+      "head": {
+        "sha": "8ee7c81201e60ba9acb1d9ed03f6cbd9077e4890"
+      },
+      "base": {
+        "ref": "master"
+      }
+    },
+    {
+      "number": 138,
+      "state": "closed",
+      "draft": false,
+      "title": "Bump y18n from 4.0.0 to 4.0.1",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/138",
+      "created_at": "2021-03-31T03:35:18Z",
+      "updated_at": "2022-01-05T01:09:12Z",
+      "closed_at": "2022-01-05T01:09:11Z",
+      "merged_at": null,
+      "merge_commit_sha": "3300996aa1263f3e32f0092d7dd434d788591bbc",
+      "head": {
+        "sha": "cfdeabe91de28ff2e1ecb827598eee0b1ebd69a7"
+      },
+      "base": {
+        "ref": "master"
+      }
+    },
+    {
+      "number": 139,
+      "state": "closed",
+      "draft": false,
+      "title": "Update insecure package with 'npm audit fix'",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/139",
+      "created_at": "2021-04-07T08:25:36Z",
+      "updated_at": "2021-04-22T12:58:26Z",
+      "closed_at": "2021-04-22T12:58:26Z",
+      "merged_at": null,
+      "merge_commit_sha": "69a08340af3f549ea6e74421827977d6b93ffd44",
+      "head": {
+        "sha": "59d8c7671baeec539a7ada5f43d183439a9cbbaf"
+      },
+      "base": {
+        "ref": "master"
+      }
+    },
+    {
+      "number": 136,
+      "state": "closed",
+      "draft": false,
+      "title": "Node v14 compatibility",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/136",
+      "created_at": "2020-08-14T22:52:45Z",
+      "updated_at": "2020-08-18T18:05:49Z",
+      "closed_at": "2020-08-14T23:07:18Z",
+      "merged_at": "2020-08-14T23:07:18Z",
+      "merge_commit_sha": "6f12a45d01bc0f859343546d3b670a94f3196e08",
+      "head": {
+        "sha": "6ef0925287396e7b5649a98a6473670d1dab5a14"
+      },
+      "base": {
+        "ref": "master"
+      }
+    },
+    {
+      "number": 135,
+      "state": "closed",
+      "draft": false,
+      "title": "Bump lodash from 4.17.15 to 4.17.19",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/135",
+      "created_at": "2020-07-18T14:04:29Z",
+      "updated_at": "2020-07-18T16:18:53Z",
+      "closed_at": "2020-07-18T16:18:50Z",
+      "merged_at": "2020-07-18T16:18:50Z",
+      "merge_commit_sha": "0d29f1ce695e15bb44feb1ff527469bec3080f16",
+      "head": {
+        "sha": "08e09ffed99ef444910f05f36f76a2922ca26541"
+      },
+      "base": {
+        "ref": "master"
+      }
+    },
+    {
+      "number": 133,
+      "state": "closed",
+      "draft": false,
+      "title": "Bump acorn from 7.1.0 to 7.1.1",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/133",
+      "created_at": "2020-03-14T08:40:37Z",
+      "updated_at": "2020-03-14T22:38:27Z",
+      "closed_at": "2020-03-14T14:18:46Z",
+      "merged_at": "2020-03-14T14:18:46Z",
+      "merge_commit_sha": "cfabcffbc7252069548242cfe75cc651558a1a53",
+      "head": {
+        "sha": "33694dfb2c693ba4fb72171021501df744d0b71d"
+      },
+      "base": {
+        "ref": "master"
+      }
+    },
+    {
+      "number": 128,
+      "state": "closed",
+      "draft": false,
+      "title": "Improved README for custom logging function",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/128",
+      "created_at": "2019-10-20T14:43:05Z",
+      "updated_at": "2019-10-20T14:48:45Z",
+      "closed_at": "2019-10-20T14:48:45Z",
+      "merged_at": "2019-10-20T14:48:45Z",
+      "merge_commit_sha": "6f313a2da500ba19af402bb9965a041da81f5b02",
+      "head": {
+        "sha": "0dc82b7844fa8c99a601c4ac3a85e24c49a20f73"
+      },
+      "base": {
+        "ref": "master"
+      }
+    },
+    {
+      "number": 127,
+      "state": "closed",
+      "draft": false,
+      "title": "Updated dependencies, tweaked documentation and more",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/127",
+      "created_at": "2019-10-20T13:47:22Z",
+      "updated_at": "2019-10-20T13:55:58Z",
+      "closed_at": "2019-10-20T13:55:58Z",
+      "merged_at": "2019-10-20T13:55:58Z",
+      "merge_commit_sha": "3e10a3c33eed68d1eb8c13d7437506c61c112a00",
+      "head": {
+        "sha": "405982be0545ea0a7bdb3e4d4c3f3da66501f113"
+      },
+      "base": {
+        "ref": "master"
+      }
+    },
+    {
+      "number": 126,
+      "state": "closed",
+      "draft": false,
+      "title": "Updated dependencies",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/126",
+      "created_at": "2019-10-20T13:41:21Z",
+      "updated_at": "2019-10-20T13:49:14Z",
+      "closed_at": "2019-10-20T13:45:20Z",
+      "merged_at": null,
+      "merge_commit_sha": "cfd98f56757900c1b7ede44358a9170a5577ec56",
+      "head": {
+        "sha": "9aa54bc124da0919f8cee8b5e359fe43896c35a9"
+      },
+      "base": {
+        "ref": "master"
+      }
+    },
+    {
+      "number": 122,
+      "state": "closed",
+      "draft": false,
+      "title": "Fix markdown syntax on \"Options\" part",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/122",
+      "created_at": "2019-07-14T06:45:40Z",
+      "updated_at": "2019-07-17T17:58:45Z",
+      "closed_at": "2019-07-17T17:58:45Z",
+      "merged_at": "2019-07-17T17:58:45Z",
+      "merge_commit_sha": "fcaf74af0f68e51edec19c57ee26eccd9419cb0c",
+      "head": {
+        "sha": "a018a707f38cc6c7257ffcf2d2e87d7a27cea344"
+      },
+      "base": {
+        "ref": "master"
+      }
+    },
+    {
+      "number": 120,
+      "state": "closed",
+      "draft": false,
+      "title": "Upgrade to latest version of node-sass",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/120",
+      "created_at": "2019-04-02T16:06:44Z",
+      "updated_at": "2019-04-26T22:12:05Z",
+      "closed_at": "2019-04-26T22:12:05Z",
+      "merged_at": null,
+      "merge_commit_sha": "6984c9233faab075a40b22623733715a0a38a4bd",
+      "head": {
+        "sha": "adc873ad6171acdb3051ef2a3c7e0fde42cb9cbd"
+      },
+      "base": {
+        "ref": "master"
+      }
+    },
+    {
+      "number": 114,
+      "state": "closed",
+      "draft": false,
+      "title": "Miscallenous test improvements",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/114",
+      "created_at": "2018-05-01T11:47:09Z",
+      "updated_at": "2018-05-01T14:41:16Z",
+      "closed_at": "2018-05-01T14:41:15Z",
+      "merged_at": "2018-05-01T14:41:15Z",
+      "merge_commit_sha": "15323b84f05fb6ad3eeb0b46827bd40cc119a371",
+      "head": {
+        "sha": "5c1db2889a09f2137224e9c78ffd9c5c74e4fefd"
+      },
+      "base": {
+        "ref": "master"
+      }
+    },
+    {
+      "number": 112,
+      "state": "closed",
+      "draft": false,
+      "title": "Update node-sass version",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/112",
+      "created_at": "2018-04-26T11:26:42Z",
+      "updated_at": "2018-05-01T11:50:32Z",
+      "closed_at": "2018-04-30T16:53:06Z",
+      "merged_at": null,
+      "merge_commit_sha": "9e81a8a97bbec57e4a55920ebf77b1265f7dedd6",
+      "head": {
+        "sha": "7b7c58b21c74ec1833921d9bae48720d595f7834"
+      },
+      "base": {
+        "ref": "master"
+      }
+    },
+    {
+      "number": 105,
+      "state": "closed",
+      "draft": false,
+      "title": "Typo in README.md",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/105",
+      "created_at": "2017-06-15T02:02:49Z",
+      "updated_at": "2017-06-15T04:46:06Z",
+      "closed_at": "2017-06-15T04:46:02Z",
+      "merged_at": "2017-06-15T04:46:02Z",
+      "merge_commit_sha": "49b3712c27990b0071c8089fdb1600b3e38a104e",
+      "head": {
+        "sha": "4331ff91582961304bc66e2d59efe6601ec143a5"
+      },
+      "base": {
+        "ref": "master"
+      }
+    },
+    {
+      "number": 101,
+      "state": "closed",
+      "draft": false,
+      "title": "Fix broken headings in Markdown files",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/101",
+      "created_at": "2017-04-17T00:42:32Z",
+      "updated_at": "2017-04-17T07:25:45Z",
+      "closed_at": "2017-04-17T07:25:45Z",
+      "merged_at": "2017-04-17T07:25:45Z",
+      "merge_commit_sha": "42c83dd374c6868ebde723ae7ef7e916c239f595",
+      "head": {
+        "sha": "c7711d9304b03d7e31c2f1915404d9c093037574"
+      },
+      "base": {
+        "ref": "master"
+      }
+    },
+    {
+      "number": 100,
+      "state": "closed",
+      "draft": false,
+      "title": "Disable beeping on error by default and add option to enable it",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/100",
+      "created_at": "2017-03-06T05:40:33Z",
+      "updated_at": "2017-03-06T21:51:13Z",
+      "closed_at": "2017-03-06T21:51:13Z",
+      "merged_at": "2017-03-06T21:51:13Z",
+      "merge_commit_sha": "35a9ddc2ea1d22cb1f774193a7ad74d46745ef0b",
+      "head": {
+        "sha": "1ef81ad45f6a061b420ea3d671b44461fd255f38"
+      },
+      "base": {
+        "ref": "master"
+      }
+    },
+    {
+      "number": 98,
+      "state": "closed",
+      "draft": false,
+      "title": "Add ESLint code style checking",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/98",
+      "created_at": "2017-01-17T01:00:35Z",
+      "updated_at": "2017-01-17T03:39:25Z",
+      "closed_at": "2017-01-17T03:24:37Z",
+      "merged_at": "2017-01-17T03:24:37Z",
+      "merge_commit_sha": "1544592af8a8a3b8d0893fc93514020a559181f8",
+      "head": {
+        "sha": "efb711ffdabbcf7252ea8381275bc005fa97862f"
+      },
+      "base": {
+        "ref": "feature/tests-refactoring"
+      }
+    },
+    {
+      "number": 97,
+      "state": "closed",
+      "draft": false,
+      "title": "Tests refactoring",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/97",
+      "created_at": "2017-01-16T23:14:50Z",
+      "updated_at": "2017-01-17T03:33:13Z",
+      "closed_at": "2017-01-17T03:33:11Z",
+      "merged_at": "2017-01-17T03:33:11Z",
+      "merge_commit_sha": "91041cc636544a9dce3481a348e903072ba31b71",
+      "head": {
+        "sha": "1544592af8a8a3b8d0893fc93514020a559181f8"
+      },
+      "base": {
+        "ref": "master"
+      }
+    },
+    {
+      "number": 96,
+      "state": "closed",
+      "draft": false,
+      "title": "Skip early and log when prefix mismatches",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/96",
+      "created_at": "2017-01-15T18:39:38Z",
+      "updated_at": "2017-01-16T10:12:16Z",
+      "closed_at": "2017-01-16T00:00:03Z",
+      "merged_at": "2017-01-16T00:00:03Z",
+      "merge_commit_sha": "3ecbe9f65500f9db6ac9c9b7c977720c5dcb4b2c",
+      "head": {
+        "sha": "c3b12a207c6fd6ff1b4388d571aaa17aed6ce71c"
+      },
+      "base": {
+        "ref": "master"
+      }
+    },
+    {
+      "number": 95,
+      "state": "closed",
+      "draft": false,
+      "title": "Error handling",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/95",
+      "created_at": "2017-01-14T15:09:28Z",
+      "updated_at": "2017-01-15T12:12:07Z",
+      "closed_at": "2017-01-15T12:11:48Z",
+      "merged_at": "2017-01-15T12:11:48Z",
+      "merge_commit_sha": "3ef07756ded5d8f1002ff3bc09d2d521a2fc2796",
+      "head": {
+        "sha": "d0ed31b8e05500ecaf19f4619a64b8f2281e0fb1"
+      },
+      "base": {
+        "ref": "master"
+      }
+    },
+    {
+      "number": 90,
+      "state": "closed",
+      "draft": false,
+      "title": "Bump node-sass version - Provides Alpine support",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/90",
+      "created_at": "2016-12-23T09:31:00Z",
+      "updated_at": "2017-01-04T20:59:28Z",
+      "closed_at": "2016-12-23T10:08:37Z",
+      "merged_at": "2016-12-23T10:08:37Z",
+      "merge_commit_sha": "8da985030c5655391b595fa551e03420335c2ab1",
+      "head": {
+        "sha": "d6ae05de4827498bac5b5579a0dd57d44256a699"
+      },
+      "base": {
+        "ref": "master"
+      }
+    },
+    {
+      "number": 91,
+      "state": "closed",
+      "draft": false,
+      "title": "Increase the logger test timeout and fix a bug",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/91",
+      "created_at": "2017-01-04T19:47:25Z",
+      "updated_at": "2017-01-04T20:14:22Z",
+      "closed_at": "2017-01-04T20:14:21Z",
+      "merged_at": "2017-01-04T20:14:21Z",
+      "merge_commit_sha": "3d58cb4379b9b43c4597968516f56e7954261346",
+      "head": {
+        "sha": "c9698ae71332f81f10d1fb0391bb1bc527731505"
+      },
+      "base": {
+        "ref": "master"
+      }
+    },
+    {
+      "number": 89,
+      "state": "closed",
+      "draft": false,
+      "title": "[#49] Fix Express example in README",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/89",
+      "created_at": "2016-12-06T16:09:03Z",
+      "updated_at": "2016-12-06T18:19:22Z",
+      "closed_at": "2016-12-06T18:19:22Z",
+      "merged_at": "2016-12-06T18:19:22Z",
+      "merge_commit_sha": "5cfc6786a1c8f036fe00d5a527349175a5f68276",
+      "head": {
+        "sha": "7887dadd1c9865bad55d96b1a4233ed2417a0749"
+      },
+      "base": {
+        "ref": "master"
+      }
+    },
+    {
+      "number": 82,
+      "state": "closed",
+      "draft": false,
+      "title": "Add custom optional log function using options object",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/82",
+      "created_at": "2016-11-07T13:40:34Z",
+      "updated_at": "2016-11-10T14:02:15Z",
+      "closed_at": "2016-11-08T17:18:14Z",
+      "merged_at": "2016-11-08T17:18:14Z",
+      "merge_commit_sha": "f7243849bf016856a7b603eda65e9dfba6aaed47",
+      "head": {
+        "sha": "06a87f6ba8d5dbf95080b2cbe2120ed3767c63f5"
+      },
+      "base": {
+        "ref": "master"
+      }
+    },
+    {
+      "number": 87,
+      "state": "closed",
+      "draft": false,
+      "title": "Add tests for logger",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/87",
+      "created_at": "2016-11-10T13:08:29Z",
+      "updated_at": "2016-11-10T13:34:12Z",
+      "closed_at": "2016-11-10T13:34:08Z",
+      "merged_at": "2016-11-10T13:34:08Z",
+      "merge_commit_sha": "5e7b4eee0d4148fa691900fc276c3e745da97a90",
+      "head": {
+        "sha": "19e6ed54fdc6667f076e618a7a6d29ff72c43232"
+      },
+      "base": {
+        "ref": "master"
+      }
+    },
+    {
+      "number": 86,
+      "state": "closed",
+      "draft": false,
+      "title": "Code formatting and reorganizing fixtures",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/86",
+      "created_at": "2016-11-10T13:02:46Z",
+      "updated_at": "2016-11-10T13:07:45Z",
+      "closed_at": "2016-11-10T13:07:43Z",
+      "merged_at": "2016-11-10T13:07:43Z",
+      "merge_commit_sha": "fccf9b0a81c41447ffd3681fdf01747208d9ce11",
+      "head": {
+        "sha": "24038ba1ee6abac34d053282b165f8d8a4dac602"
+      },
+      "base": {
+        "ref": "master"
+      }
+    },
+    {
+      "number": 63,
+      "state": "closed",
+      "draft": false,
+      "title": "add optional prerender callback",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/63",
+      "created_at": "2015-11-06T15:35:31Z",
+      "updated_at": "2016-11-08T19:38:19Z",
+      "closed_at": "2016-11-08T19:38:19Z",
+      "merged_at": null,
+      "merge_commit_sha": "dec4b4839a40f47ae7296d2c643864bab297361b",
+      "head": {
+        "sha": "a348572a34100351e1cc4dba35fc855a23bcefe0"
+      },
+      "base": {
+        "ref": "master"
+      }
+    },
+    {
+      "number": 85,
+      "state": "closed",
+      "draft": false,
+      "title": "Make test runner work on Windows",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/85",
+      "created_at": "2016-11-08T19:34:21Z",
+      "updated_at": "2016-11-08T19:36:32Z",
+      "closed_at": "2016-11-08T19:36:30Z",
+      "merged_at": "2016-11-08T19:36:30Z",
+      "merge_commit_sha": "28c9865d5862d8848724989db554dfaf50a9fd7f",
+      "head": {
+        "sha": "14cefb29019ce2cac09d7a9eb20cbe6bbdf84aa0"
+      },
+      "base": {
+        "ref": "master"
+      }
+    },
+    {
+      "number": 84,
+      "state": "closed",
+      "draft": false,
+      "title": "Bump deps to latest versions",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/84",
+      "created_at": "2016-11-08T17:40:56Z",
+      "updated_at": "2016-11-08T17:42:39Z",
+      "closed_at": "2016-11-08T17:42:37Z",
+      "merged_at": "2016-11-08T17:42:37Z",
+      "merge_commit_sha": "62ab0ffed7ad7ce83cd2074ee5e858a61dda368d",
+      "head": {
+        "sha": "fac93a133801622f8419833f03d55c1b9b157d35"
+      },
+      "base": {
+        "ref": "master"
+      }
+    },
+    {
+      "number": 83,
+      "state": "closed",
+      "draft": false,
+      "title": "Use C++11 compiler to fix TravisCI warning",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/83",
+      "created_at": "2016-11-08T17:32:43Z",
+      "updated_at": "2016-11-08T17:40:00Z",
+      "closed_at": "2016-11-08T17:39:57Z",
+      "merged_at": "2016-11-08T17:39:57Z",
+      "merge_commit_sha": "39be9e999552d61265d4997254ce120d281a3169",
+      "head": {
+        "sha": "9df0b97ae468d8ea02060d10667f01567eb994ab"
+      },
+      "base": {
+        "ref": "master"
+      }
+    },
+    {
+      "number": 76,
+      "state": "closed",
+      "draft": false,
+      "title": "update to node-sass 3.7.0",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/76",
+      "created_at": "2016-06-07T03:45:27Z",
+      "updated_at": "2016-06-07T06:40:10Z",
+      "closed_at": "2016-06-07T06:26:27Z",
+      "merged_at": null,
+      "merge_commit_sha": "5c12be14eaca483aef3bee38f512fdcaee5bf00b",
+      "head": {
+        "sha": "239815d9f0f17651b5ab5c7b644be27f79fdf288"
+      },
+      "base": {
+        "ref": "master"
+      }
+    },
+    {
+      "number": 73,
+      "state": "closed",
+      "draft": false,
+      "title": "Warn user of import order in example",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/73",
+      "created_at": "2016-05-02T19:03:00Z",
+      "updated_at": "2016-05-04T03:18:39Z",
+      "closed_at": "2016-05-02T19:03:59Z",
+      "merged_at": "2016-05-02T19:03:59Z",
+      "merge_commit_sha": "abeb9fcd5c424814d4bee75960eef1b63c359de1",
+      "head": {
+        "sha": "1c784145d6a9e706776f977e05b091961f00bb33"
+      },
+      "base": {
+        "ref": "master"
+      }
+    },
+    {
+      "number": 69,
+      "state": "closed",
+      "draft": false,
+      "title": "added maxAge option",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/69",
+      "created_at": "2016-03-31T14:25:01Z",
+      "updated_at": "2016-03-31T15:12:33Z",
+      "closed_at": "2016-03-31T15:12:32Z",
+      "merged_at": "2016-03-31T15:12:32Z",
+      "merge_commit_sha": "3c173f2763752c3ab677e8493f606b6bb28bf558",
+      "head": {
+        "sha": "38ac438710f187518d137f99fbd9c96867166632"
+      },
+      "base": {
+        "ref": "master"
+      }
+    },
+    {
+      "number": 68,
+      "state": "closed",
+      "draft": false,
+      "title": "added maxAge option",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/68",
+      "created_at": "2016-03-29T19:13:46Z",
+      "updated_at": "2016-03-31T14:28:27Z",
+      "closed_at": "2016-03-31T14:20:15Z",
+      "merged_at": null,
+      "merge_commit_sha": "9eba54f299ddb30e428d125d2a260edd91602bc7",
+      "head": {
+        "sha": "fba3771e4d2959eceb10aadaeda729de22fb1a46"
+      },
+      "base": {
+        "ref": "master"
+      }
+    },
+    {
+      "number": 66,
+      "state": "closed",
+      "draft": false,
+      "title": "add example on how to use with other middleware",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/66",
+      "created_at": "2016-02-15T08:13:31Z",
+      "updated_at": "2016-02-25T00:12:56Z",
+      "closed_at": "2016-02-24T22:35:37Z",
+      "merged_at": "2016-02-24T22:35:37Z",
+      "merge_commit_sha": "6966470cabd79178039a56ced0a67ff7e987ae01",
+      "head": {
+        "sha": "b438a3607554d451505aa6460bea25c92368e3ca"
+      },
+      "base": {
+        "ref": "master"
+      }
+    },
+    {
+      "number": 46,
+      "state": "closed",
+      "draft": false,
+      "title": "allow usage of PostCSS compilers",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/46",
+      "created_at": "2015-06-04T11:58:20Z",
+      "updated_at": "2016-02-04T07:37:17Z",
+      "closed_at": "2015-06-09T16:56:56Z",
+      "merged_at": "2015-06-09T16:56:56Z",
+      "merge_commit_sha": "99667c1c5e7d33cec996753eece4522598a855c1",
+      "head": {
+        "sha": "744f6dd6cce30f3f4d222192cd776b1d5833bffc"
+      },
+      "base": {
+        "ref": "master"
+      }
+    },
+    {
+      "number": 48,
+      "state": "closed",
+      "draft": false,
+      "title": "Added full doc for middleware options",
+      "html_url": "https://github.com/sass/node-sass-middleware/pull/48",
+      "created_at": "2015-06-11T14:23:32Z",
+      "updated_at": "2015-12-21T21:26:06Z",
+      "closed_at": "2015-06-11T18:11:53Z",
+      "merged_at": "2015-06-11T18:11:53Z",
+      "merge_commit_sha": "67833a226ae414ee38539cf25289342f580d38a0",
+      "head": {
+        "sha": "68788188aab8dea6d24998bfeb98f65137f530a8"
+      },
+      "base": {
+        "ref": "master"
+      }
+    }
+  ]
+}
