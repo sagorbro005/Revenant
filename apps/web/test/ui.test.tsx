@@ -45,8 +45,15 @@ const citation = (path: string, line: number, excerpt: string) => ({
   evidenceId: 'ev_' + 'd'.repeat(24), recordId: REC, repositoryId: 'github:18288647', snapshotSha: SHA, sourceKind: 'source_file',
   path, startLine: line, endLine: line, contentDigest: H64, excerpt, url: `https://github.com/sass/node-sass-middleware/blob/${SHA}/${path}#L${line}`,
 });
+/** A bounded last_known_good NO EVIDENCE result, as the gate returns it for a collection without CI runs. */
+const LKG_UNKNOWN = {
+  status: 'NO EVIDENCE', kind: 'last_known_good',
+  text: 'No last known good revision was established within the scanned history. No first-parent chain was scanned, because commit history was not provided. CI runs were not collected, so no run could establish a working build.',
+  searched: { repositoryId: 'github:18288647', snapshotSha: SHA, eligibleSourceKinds: ['ci_run'], records: [], coverage: { partial: true, description: 'ci_runs not collected (not in this capture).' },
+    history: { head: SHA, lastScanned: null, chainLength: 0, stop: 'not_collected', runsCollected: 0, runsOnChain: 0, runsWithJobs: 0, rejected: [] } },
+};
 const findings = {
-  collectionId: COL, analyzerVersion: 'analysis/1', snapshotSha: SHA,
+  collectionId: COL, analyzerVersion: 'analysis/2', snapshotSha: SHA, lastKnownGood: LKG_UNKNOWN,
   coverage: { partial: true, description: 'Bounded collection: 4 gate-eligible stored file(s); issues not collected.' },
   subjects: ['node-sass'], notes: [],
   findings: [
@@ -410,7 +417,7 @@ describe('Controlled repair demo page (mocked API; SYNTHETIC data)', () => {
     image: 'node:24.22.3-bookworm@sha256:' + H('9'),
     patch: { text: 'diff --git a/scripts/build-theme.js b/scripts/build-theme.js\n-  if (!util.isString(name)) {\n+  if (typeof name !== \'string\') {\n', sha256: H('9') },
     docker: { available: true, detail: 'Docker 29.9.2' },
-    findings: { analyzerVersion: 'analysis/1', subjects: ['sass'], notes: [], suppressed: [], unlistedRejectionCount: 0, skippedCandidateCount: 0, steps: [],
+    findings: { analyzerVersion: 'analysis/2', lastKnownGood: LKG_UNKNOWN, subjects: ['sass'], notes: [], suppressed: [], unlistedRejectionCount: 0, skippedCandidateCount: 0, steps: [],
       findings: [{ status: 'INFERRED', kind: 'runtime_mismatch', relation: 'documented_runtime_differs', text: 'Inference: the documentation declares Node 20 (README.md line 7) and the CI configuration declares Node 24.', uncertainty: { establishes: 'e', doesNotEstablish: 'It does not establish that any build failed.', weakenedBy: ['w'] }, citations: [cit('documentation', 'README.md', 7), cit('ci_config', '.github/workflows/ci.yml', 11)] }] },
     current: null, latest: null, ...over,
   });

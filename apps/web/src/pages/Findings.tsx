@@ -111,7 +111,7 @@ export function Findings({ collectionId }: { collectionId: string }) {
                 {s.basis.length === 0 ? 'General practice' : s.basis.map((b, j) => (
                   <span key={j}>
                     {j > 0 ? ', ' : ''}
-                    {b.type === 'finding' ? <a href={`#finding-${b.index}`}>Finding {b.index + 1}</a> : `coverage: ${b.source} not collected`}
+                    {b.type === 'finding' ? <a href={`#finding-${b.index}`}>Finding {b.index + 1}</a> : b.type === 'coverage' ? `coverage: ${b.source} not collected` : <a href="#last-known-good">Last known good</a>}
                   </span>
                 ))}
               </dd>

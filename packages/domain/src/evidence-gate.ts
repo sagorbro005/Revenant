@@ -4,12 +4,18 @@
 // All displayed text and citations are built here from validated records.
 
 import { createHash } from 'node:crypto';
+import { contradicts, firstParentChain, readCiRunRecord, runRejection } from './history.ts';
+import type { CiRun, FirstParentChain, HistoryCommit, RunRejection } from './history.ts';
 
-export const CLAIM_KINDS = ['module_import', 'selection_rationale', 'runtime_mismatch', 'observed_failure'] as const;
+export const CLAIM_KINDS = ['module_import', 'selection_rationale', 'runtime_mismatch', 'observed_failure', 'last_known_good', 'adapter_mismatch'] as const;
 export type ClaimKind = (typeof CLAIM_KINDS)[number];
 
-/** `run_log` is a log written by REVENANT's trusted runner controller for one step of a measured run. */
-export type SourceKind = 'source_file' | 'decision_record' | 'documentation' | 'ci_config' | 'run_log';
+/**
+ * `run_log` is a log written by REVENANT's trusted runner controller for one step of a measured run.
+ * `ci_run` is the importer's canonical projection of one GitHub Actions run and its jobs (see history.ts).
+ * A ci_run record is an observation made at the collection's pin, so its snapshotSha is the pinned SHA.
+ */
+export type SourceKind = 'source_file' | 'decision_record' | 'documentation' | 'ci_config' | 'run_log' | 'ci_run';
 
 /** A source record stored by ingestion. `contentDigest` is the SHA-256 hex of the UTF-8 content at ingestion time. */
 export interface SourceRecord {
@@ -46,9 +52,33 @@ export interface ReportScope {
   readonly coverage: Coverage;
 }
 
+/** Trusted commit-graph and run-coverage data from ingestion, for last_known_good. */
+export interface TrustedHistory {
+  /** Collected window commits with parent SHAs in GitHub's order. Must contain the scope snapshot. */
+  readonly commits: readonly HistoryCommit[];
+  readonly defaultBranch: string;
+  /** false when workflow runs were not collected at all (for example a replayed capture without them). */
+  readonly runsCollected: boolean;
+  /** Coverage of the runs and job-detail collection, in words. */
+  readonly runsCoverage: Coverage;
+}
+
+/**
+ * Dependency names from the stored package.json (trusted analyzer input, milestone 2 decision 5).
+ * `dependencies` lists the runtime dependencies; `declared` lists every name in any dependency field.
+ */
+export interface TrustedManifest {
+  readonly dependencies: readonly string[];
+  readonly declared: readonly string[];
+}
+
 export interface TrustedEvidenceStore {
   readonly records: readonly SourceRecord[];
   readonly evidence: readonly EvidenceItem[];
+  /** Required for last_known_good. Absent means commit history and runs were not provided. */
+  readonly history?: TrustedHistory;
+  /** Required for adapter_mismatch. null or absent means the manifest is missing or failed its integrity check. */
+  readonly manifest?: TrustedManifest | null;
 }
 
 export type GateErrorCode =
@@ -102,7 +132,7 @@ export interface StatedClaim {
 export interface InferredClaim {
   readonly status: 'INFERRED';
   readonly kind: ClaimKind;
-  readonly relation: 'documented_runtime_differs';
+  readonly relation: 'documented_runtime_differs' | 'documented_adapter_differs';
   readonly text: string;
   readonly uncertainty: {
     readonly establishes: string;
@@ -116,7 +146,19 @@ export interface SearchedRecord {
   readonly recordId: string;
   readonly sourceKind: SourceKind;
   readonly path: string;
-  readonly result: 'not_eligible' | 'no_matching_decision' | 'integrity_failed';
+  readonly result: 'not_eligible' | 'no_matching_decision' | 'integrity_failed' | 'not_qualifying';
+}
+
+/** The bounded first-parent scan behind a last_known_good NO EVIDENCE result. */
+export interface HistoryScan {
+  readonly head: string;
+  readonly lastScanned: string | null;
+  readonly chainLength: number;
+  readonly stop: FirstParentChain['stop'] | 'not_collected';
+  readonly runsCollected: number;
+  readonly runsOnChain: number;
+  readonly runsWithJobs: number;
+  readonly rejected: ReadonlyArray<{ readonly runId: number; readonly sha: string; readonly chainPosition: number | null; readonly reason: RunRejection | 'off_chain' }>;
 }
 
 export interface NoEvidenceClaim {
@@ -129,6 +171,7 @@ export interface NoEvidenceClaim {
     readonly eligibleSourceKinds: readonly SourceKind[];
     readonly records: readonly SearchedRecord[];
     readonly coverage: Coverage;
+    readonly history?: HistoryScan;
   };
 }
 
@@ -187,6 +230,10 @@ export function createClaimReport(
       return finish(inferRuntimeMismatch(ctx, items));
     case 'observed_failure':
       return finish(claimObservedFailure(ctx, items));
+    case 'last_known_good':
+      return finish(claimLastKnownGood(ctx, items));
+    case 'adapter_mismatch':
+      return finish(inferAdapterMismatch(ctx, items));
   }
 }
 
@@ -457,9 +504,354 @@ function claimObservedFailure(ctx: Context, items: EvidenceItem[]): ClaimResult 
 }
 
 // ---------------------------------------------------------------------------
+// last_known_good (milestone 2, HB-4)
+
+const RUN_REASON_TEXT: Record<RunRejection | 'off_chain', string> = {
+  run_not_success: 'the run did not complete with conclusion success',
+  not_push_on_default_branch: 'the run was not a push to the default branch',
+  workflow_path: 'the workflow file is not under .github/workflows/',
+  jobs_not_fetched: 'its job details were not fetched',
+  jobs_incomplete: 'the fetched job list is incomplete',
+  no_jobs: 'the run has no jobs',
+  job_not_success: 'at least one job did not complete with conclusion success',
+  contradictory_run: 'another run of the same workflow for the same commit did not succeed',
+  off_chain: 'its commit is not on the scanned first-parent chain',
+};
+
+const STOP_TEXT: Record<HistoryScan['stop'], string> = {
+  root: 'it reached the root commit',
+  window_boundary: 'it reached the edge of the collected commit window',
+  invalid_graph: 'the collected commit graph is malformed, so nothing was scanned',
+  not_collected: 'commit history was not provided',
+};
+
+interface ScannedRun {
+  readonly record: SourceRecord;
+  readonly run: CiRun;
+  readonly position: number | null;
+  readonly reason: RunRejection | 'off_chain' | null;
+}
+
+interface RunScan {
+  readonly history: TrustedHistory | undefined;
+  readonly chain: FirstParentChain | null;
+  readonly records: readonly SourceRecord[];
+  readonly runs: readonly ScannedRun[];
+  /** In-scope ci_run records whose bytes fail the digest, or that do not parse as this repository's run. */
+  readonly unreadable: readonly SourceRecord[];
+}
+
+/** Reads every in-scope ci_run record against the trusted history. Records of other repositories or snapshots are ignored. */
+function scanRuns(ctx: Context): RunScan {
+  const { scope, store } = ctx;
+  const history = store.history;
+  const chain = history === undefined ? null : firstParentChain(history.commits, scope.snapshotSha);
+  const positions = new Map((chain?.chain ?? []).map((sha, i) => [sha, i]));
+  const records = store.records
+    .filter((r) => r.kind === 'ci_run' && r.repositoryId === scope.repositoryId && r.snapshotSha === scope.snapshotSha)
+    .sort((a, b) => compareStrings(a.path, b.path) || compareStrings(a.id, b.id));
+  const unreadable: SourceRecord[] = [];
+  const read: Array<{ record: SourceRecord; run: CiRun }> = [];
+  for (const record of records) {
+    const run = computeContentDigest(record.content) === record.contentDigest ? readCiRunRecord(record.content) : null;
+    if (run === null || record.path !== ciRunPath(run) || !runBelongsTo(run, scope.repositoryFullName)) unreadable.push(record);
+    else read.push({ record, run });
+  }
+  const all = read.map((x) => x.run);
+  const runs = read.map(({ record, run }): ScannedRun => {
+    const position = positions.get(run.headSha) ?? null;
+    let reason: ScannedRun['reason'] = position === null ? 'off_chain' : runRejection(run, history!.defaultBranch);
+    if (reason === null && contradicts(run, all)) reason = 'contradictory_run';
+    return { record, run, position, reason };
+  });
+  return { history, chain, records, runs, unreadable };
+}
+
+function claimLastKnownGood(ctx: Context, items: EvidenceItem[]): ClaimResult {
+  const countError = checkCount(items, 0, 1);
+  if (countError) return rejected('last_known_good', [countError]);
+  const scan = scanRuns(ctx);
+  if (items.length === 0) return searchForLastKnownGood(ctx, scan);
+
+  const checked = checkEvidence(ctx, items[0]!, ['ci_run_record']);
+  if (!checked.ok) return rejected('last_known_good', [checked.error]);
+  const id = checked.citation.evidenceId;
+  const { history, chain } = scan;
+  if (history === undefined || chain === null || !history.runsCollected) {
+    return rejected('last_known_good', [gateError('incomplete_coverage', 'No trusted commit history and run coverage were provided, so the run cannot be placed in the history.', id)]);
+  }
+  if (chain.stop === 'invalid_graph') {
+    return rejected('last_known_good', [gateError('relation_not_satisfied', 'The collected commit graph is malformed (a cycle or an invalid parent), so no first-parent chain can be established.', id)]);
+  }
+  if (scan.unreadable.length > 0) {
+    return rejected('last_known_good', [
+      gateError(
+        'incomplete_coverage',
+        `${scan.unreadable.length} collected ci_run ${scan.unreadable.length === 1 ? 'record' : 'records'} failed the integrity check or could not be read ` +
+          `(${scan.unreadable.map((r) => r.path).join(', ')}), so the nearest and contradiction rules cannot be checked.`,
+        id,
+      ),
+    ]);
+  }
+  const entry = scan.runs.find((r) => r.record.id === checked.citation.recordId)!;
+  if (entry.reason !== null) {
+    return rejected('last_known_good', [gateError('relation_not_satisfied', `Run ${entry.run.runId} does not establish a working build (${entry.reason}): ${RUN_REASON_TEXT[entry.reason]}.`, id)]);
+  }
+  const position = entry.position!;
+  const nearer = scan.runs.filter((r) => r.reason === null && r.position! < position);
+  if (nearer.length > 0) {
+    const n = nearer.sort((a, b) => a.position! - b.position!)[0]!;
+    return rejected('last_known_good', [
+      gateError(
+        'relation_not_satisfied',
+        `Commit ${shortSha(n.run.headSha)} at first-parent position ${n.position} is nearer to the head and has qualifying run ${n.run.runId}. Only the nearest qualifying run is the last known good.`,
+        id,
+      ),
+    ]);
+  }
+
+  const run = entry.run;
+  const unexamined = scan.runs.filter((r) => r.position !== null && r.position < position && r.reason === 'jobs_not_fetched').length;
+  const cov = history.runsCoverage;
+  const jobs = run.jobs.map((j) => `${JSON.stringify(j.name)} (${j.conclusion})`).join(', ');
+  return {
+    status: 'STATED',
+    kind: 'last_known_good',
+    origin: 'repository_record',
+    text:
+      `Last known good within the scanned history: commit ${shortSha(run.headSha)}, first-parent position ${position} from the pinned head ${shortSha(ctx.scope.snapshotSha)}. ` +
+      `GitHub Actions run ${run.runId} (attempt ${run.runAttempt}) of ${run.workflowPath} (${JSON.stringify(run.workflowName)}), a push to ${run.headBranch} created ${run.createdAt}, ` +
+      `completed with conclusion success, and all ${run.jobs.length} ${run.jobs.length === 1 ? 'job' : 'jobs'} of that attempt completed with success: ${jobs}. ` +
+      (run.runAttempt > 1 ? 'Earlier attempts of this run were not fetched. ' : '') +
+      (unexamined > 0 ? `${unexamined} nearer ${unexamined === 1 ? 'run' : 'runs'} passed at the run level but job details were not examined. ` : '') +
+      `No nearer commit on the scanned chain has a qualifying collected run. This is what GitHub recorded for that run; it does not show that the commit builds today. ` +
+      `Run coverage was ${cov.partial ? 'partial' : 'complete'}: ${cov.description}`,
+    citations: [checked.citation],
+  };
+}
+
+function searchForLastKnownGood(ctx: Context, scan: RunScan): ClaimResult {
+  const { scope, store } = ctx;
+  const { history, chain } = scan;
+  const qualifying = history !== undefined && chain !== null && chain.stop !== 'invalid_graph' && scan.unreadable.length === 0 ? scan.runs.filter((r) => r.reason === null) : [];
+  if (qualifying.length > 0) {
+    const ids = new Set(qualifying.map((r) => r.record.id));
+    const evidence = store.evidence.filter((e) => ids.has(e.recordId)).map((e) => e.id);
+    return rejected('last_known_good', [
+      gateError(
+        'incomplete_coverage',
+        `A qualifying run exists (${qualifying.map((r) => r.run.runId).join(', ')}). Cite its evidence ID to publish it: ${evidence.length > 0 ? evidence.join(', ') : 'none issued'}.`,
+      ),
+    ]);
+  }
+
+  const unreadable = new Set(scan.unreadable.map((r) => r.id));
+  const stop: HistoryScan['stop'] = chain === null ? 'not_collected' : chain.stop;
+  const scanned = chain?.chain ?? [];
+  const rejectedRuns = scan.runs
+    .map((r) => ({ runId: r.run.runId, sha: r.run.headSha, chainPosition: r.position, reason: r.reason ?? ('contradictory_run' as const) }))
+    .sort((a, b) => (a.chainPosition ?? Infinity) - (b.chainPosition ?? Infinity) || a.runId - b.runId);
+  const historyScan: HistoryScan = {
+    head: scope.snapshotSha,
+    lastScanned: scanned.length > 0 ? scanned[scanned.length - 1]! : null,
+    chainLength: scanned.length,
+    stop,
+    runsCollected: scan.records.length,
+    runsOnChain: scan.runs.filter((r) => r.position !== null).length,
+    runsWithJobs: scan.runs.filter((r) => r.run.jobsState === 'fetched').length,
+    rejected: rejectedRuns,
+  };
+  const runsCollected = history?.runsCollected ?? false;
+  const base = history?.runsCoverage ?? { partial: true, description: 'Commit history and CI runs were not provided.' };
+  const coverage: Coverage = {
+    partial: base.partial || !runsCollected || unreadable.size > 0 || stop === 'invalid_graph',
+    description:
+      base.description +
+      (unreadable.size > 0
+        ? ` ${unreadable.size} ci_run ${unreadable.size === 1 ? 'record' : 'records'} failed the integrity check or could not be read: ${scan.unreadable.map((r) => r.path).join(', ')}.`
+        : ''),
+  };
+  const range =
+    scanned.length > 0
+      ? `The first-parent chain from ${shortSha(scope.snapshotSha)} was scanned for ${scanned.length} ${scanned.length === 1 ? 'commit' : 'commits'} to ${shortSha(scanned[scanned.length - 1]!)}, and the scan stopped because ${STOP_TEXT[stop]}.`
+      : `No first-parent chain was scanned, because ${STOP_TEXT[stop]}.`;
+  const runsText = !runsCollected
+    ? 'CI runs were not collected, so no run could establish a working build.'
+    : `${historyScan.runsCollected} ${historyScan.runsCollected === 1 ? 'run was' : 'runs were'} collected, ${historyScan.runsOnChain} matched chain commits and ` +
+      `${historyScan.runsWithJobs} had job details examined. None met every rule: a completed, successful push run on the default branch whose jobs all completed with success, with no contradictory run.`;
+  return {
+    status: 'NO EVIDENCE',
+    kind: 'last_known_good',
+    text: `No last known good revision was established within the scanned history. ${range} ${runsText} Coverage was ${coverage.partial ? 'partial' : 'complete'}: ${coverage.description}`,
+    searched: {
+      repositoryId: scope.repositoryId,
+      snapshotSha: scope.snapshotSha,
+      eligibleSourceKinds: ['ci_run'],
+      records: scan.records.map((r) => ({ recordId: r.id, sourceKind: r.kind, path: r.path, result: unreadable.has(r.id) ? 'integrity_failed' : 'not_qualifying' })),
+      coverage,
+      history: historyScan,
+    },
+  };
+}
+
+function ciRunPath(run: CiRun): string {
+  return `actions/runs/${run.runId}/attempts/${run.runAttempt}`;
+}
+
+/** The run and every job URL must be on this repository's GitHub Actions pages. */
+function runBelongsTo(run: CiRun, fullName: string | null): boolean {
+  if (fullName === null) return false;
+  const prefix = `https://github.com/${fullName}/actions/runs/`.toLowerCase();
+  if (run.htmlUrl.toLowerCase() !== `${prefix}${run.runId}`) return false;
+  return run.jobs.every((j) => j.url.toLowerCase().startsWith(`${prefix}${run.runId}/job/`));
+}
+
+// ---------------------------------------------------------------------------
+// adapter_mismatch (milestone 2, HB-5)
+
+/** Fixed adapter families (decision 6). Adding one is a domain change with tests. */
+export const ADAPTER_FAMILIES = [
+  { id: 'sass_compiler', label: 'Sass compiler', members: ['node-sass', 'sass', 'sass-embedded'] },
+  { id: 'sql_driver', label: 'SQL or SQLite driver', members: ['pg', 'mysql', 'mysql2', 'sqlite3', 'better-sqlite3'] },
+] as const;
+type AdapterFamily = (typeof ADAPTER_FAMILIES)[number];
+
+export function adapterFamilyOf(name: string): AdapterFamily | null {
+  return ADAPTER_FAMILIES.find((f) => (f.members as readonly string[]).includes(name)) ?? null;
+}
+
+const TEST_PATH = /(?:^|\/)(?:test|tests|__tests__|spec|specs)\/|\.(?:test|spec)\.[cm]?[jt]sx?$/i;
+const ADAPTER_VERB = /\b(?:uses|requires|is built with|compiles with|depends on)\s+(?:the\s+)?[`'"]?([A-Za-z0-9@][A-Za-z0-9@/._-]*)/i;
+const ADAPTER_NEGATION = /\b(?:not|no|no longer|never|instead|without|formerly|previously|used to|deprecated|replaced?|migrat\w*|switch\w*|unless|optional(?:ly)?|or)\b|n't\b/i;
+const PACKAGE_TOKEN = /[A-Za-z0-9@][A-Za-z0-9@/._-]*/g;
+
+/** Every known adapter named in the line by its exact package name, in order. */
+export function adapterNamesIn(line: string): string[] {
+  return (line.match(PACKAGE_TOKEN) ?? []).map((t) => t.replace(/[._-]+$/, '')).filter((t) => adapterFamilyOf(t) !== null);
+}
+
+/**
+ * The adapter a documentation line affirmatively says the project uses, or null. The line must name exactly one
+ * known adapter, by package name, directly after an affirmative verb, with no negation, alternative or condition.
+ */
+export function readDocumentedAdapter(line: string): string | null {
+  if (ADAPTER_NEGATION.test(line)) return null;
+  const names = new Set(adapterNamesIn(line));
+  if (names.size !== 1) return null;
+  const m = ADAPTER_VERB.exec(line);
+  const named = m?.[1]?.replace(/[._-]+$/, '');
+  return named !== undefined && names.has(named) ? named : null;
+}
+
+/** Whether an import line is executable top-level code and require (if used) is Node's loader. Returns a reason when not. */
+function importContextProblem(path: string, lines: readonly string[], topLevel: readonly boolean[], index: number): string | null {
+  if (!topLevel[index]) {
+    return 'The gate cannot establish that the cited line is executable top-level code (it may be in a comment, string, template or nested block, or follow syntax this reader does not handle).';
+  }
+  if (!IMPORT_LINE.test(lines[index]!)) return requireIdentityProblem(path, lines);
+  return null;
+}
+
+const LOOSE_IMPORT = /(?:require\(\s*|from\s+|import\s*\(?\s*)['"]([^'"]+)['"]/g;
+
+function inferAdapterMismatch(ctx: Context, items: EvidenceItem[]): ClaimResult {
+  const countError = checkCount(items, 2, 2);
+  if (countError) return rejected('adapter_mismatch', [countError]);
+  const errors: GateError[] = [];
+  let doc: CheckedEvidence | undefined;
+  let imp: CheckedEvidence | undefined;
+  for (const item of items) {
+    const checked = checkEvidence(ctx, item, ['adapter_doc', 'adapter_import']);
+    if (!checked.ok) errors.push(checked.error);
+    else if (checked.expectation === 'adapter_doc') doc = checked;
+    else imp = checked;
+  }
+  if (errors.length > 0) return rejected('adapter_mismatch', errors);
+  if (!doc || !imp) return rejected('adapter_mismatch', [gateError('incomplete_coverage', 'This relation needs one documentation line and one import line.')]);
+  const a = doc.value;
+  const b = imp.value;
+  const family = adapterFamilyOf(a)!;
+  if (adapterFamilyOf(b) !== family) {
+    return rejected('adapter_mismatch', [gateError('relation_not_satisfied', `"${a}" and "${b}" are not members of the same adapter family.`)]);
+  }
+  if (a === b) return rejected('adapter_mismatch', [gateError('relation_not_satisfied', `The documentation and the code both name "${a}".`)]);
+
+  const manifest = ctx.store.manifest;
+  if (manifest === undefined || manifest === null) {
+    return rejected('adapter_mismatch', [gateError('incomplete_coverage', 'No package.json that passed its integrity check was provided, so the declared dependencies are unknown.')]);
+  }
+  if (!manifest.dependencies.includes(b)) return rejected('adapter_mismatch', [gateError('relation_not_satisfied', `package.json does not declare "${b}" in dependencies.`)]);
+  if (manifest.declared.includes(a)) return rejected('adapter_mismatch', [gateError('relation_not_satisfied', `package.json also declares "${a}", so both members are declared.`)]);
+
+  const { scope } = ctx;
+  const inScope = ctx.store.records
+    .filter((r) => r.repositoryId === scope.repositoryId && r.snapshotSha === scope.snapshotSha && (r.kind === 'source_file' || r.kind === 'documentation'))
+    .sort((x, y) => compareStrings(x.path, y.path) || compareStrings(x.id, y.id));
+  for (const record of inScope) {
+    if (computeContentDigest(record.content) !== record.contentDigest) {
+      return rejected('adapter_mismatch', [gateError('incomplete_coverage', `${record.path} failed the integrity check, so the gate cannot rule out another adapter there.`)]);
+    }
+    const lines = splitLines(record.content);
+    if (record.kind === 'documentation') {
+      const prose = documentationProseLines(record.path, lines);
+      if (prose === null) continue;
+      for (const [i, line] of lines.entries()) {
+        const other = prose[i] ? readDocumentedAdapter(line) : null;
+        if (other !== null && other !== a && adapterFamilyOf(other) === family) {
+          return rejected('adapter_mismatch', [
+            gateError('meaning_mismatch', `The documentation is ambiguous: ${record.path} line ${i + 1} names "${other}", and the cited line names "${a}".`),
+          ]);
+        }
+      }
+      continue;
+    }
+    const topLevel = topLevelCodeLines(lines);
+    for (const [i, line] of lines.entries()) {
+      for (const m of line.matchAll(LOOSE_IMPORT)) {
+        const module = m[1]!;
+        if (adapterFamilyOf(module) !== family) continue;
+        if (module === a) {
+          return rejected('adapter_mismatch', [gateError('relation_not_satisfied', `${record.path} line ${i + 1} also loads "${a}", so both members are imported.`)]);
+        }
+        if (readImportedModule(line) !== module || importContextProblem(record.path, lines, topLevel, i) !== null) {
+          return rejected('adapter_mismatch', [
+            gateError(
+              'relation_not_satisfied',
+              `${record.path} line ${i + 1} loads "${module}" in a context the gate cannot establish (conditional, inside try, nested, or not a plain top-level import).`,
+            ),
+          ]);
+        }
+      }
+    }
+  }
+
+  const d = doc.citation;
+  const c = imp.citation;
+  return {
+    status: 'INFERRED',
+    kind: 'adapter_mismatch',
+    relation: 'documented_adapter_differs',
+    text:
+      `Inference: the documentation names ${a} (${d.path} line ${d.startLine}) while the code imports ${b} (${c.path} line ${c.startLine}) ` +
+      `at revision ${shortSha(d.snapshotSha)}, and package.json declares ${b} but not ${a}. Both are ${family.label} packages. ` +
+      'These records name different adapters. They do not show which one runs, or that the difference causes a failure.',
+    uncertainty: {
+      establishes: `The cited documentation line names ${a}, the cited top-level import loads ${b}, and the stored package.json declares ${b} and not ${a}.`,
+      doesNotEstablish: 'Which adapter actually runs, or that the difference causes any failure.',
+      weakenedBy: [
+        `Files that were not collected may load ${a}. Coverage: ${scope.coverage.description}`,
+        `Other entrypoints or build scripts may load ${a} dynamically.`,
+        `Documentation outside the collected files may name ${b}.`,
+      ],
+    },
+    citations: [d, c],
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Evidence validation
 
-type Expectation = 'import' | 'decision' | 'docs_runtime' | 'ci_runtime' | 'failure_log' | 'failure_frame';
+type Expectation = 'import' | 'decision' | 'docs_runtime' | 'ci_runtime' | 'failure_log' | 'failure_frame' | 'ci_run_record' | 'adapter_doc' | 'adapter_import';
 
 const SOURCE_KIND_FOR: Record<Expectation, SourceKind> = {
   import: 'source_file',
@@ -468,6 +860,9 @@ const SOURCE_KIND_FOR: Record<Expectation, SourceKind> = {
   ci_runtime: 'ci_config',
   failure_log: 'run_log',
   failure_frame: 'source_file',
+  ci_run_record: 'ci_run',
+  adapter_doc: 'documentation',
+  adapter_import: 'source_file',
 };
 
 interface CheckedEvidence {
@@ -508,22 +903,53 @@ function checkEvidence(ctx: Context, item: EvidenceItem, allowed: readonly Expec
   const span = lines.slice(s - 1, e);
 
   let value: string;
+  let url: string | null =
+    scope.repositoryFullName === null || record.kind === 'run_log' || record.kind === 'ci_run' ? null : blobUrl(scope.repositoryFullName, record.snapshotSha, record.path, s, e);
   switch (expectation) {
     case 'import': {
       if (s !== e || readImportedModule(span[0]!) !== scope.subjectModule) {
         return fail('meaning_mismatch', `The cited span is not an import of "${scope.subjectModule}".`);
       }
-      if (!topLevelCodeLines(lines)[s - 1]) {
+      const problem = importContextProblem(record.path, lines, topLevelCodeLines(lines), s - 1);
+      if (problem !== null) return fail('meaning_mismatch', problem);
+      value = scope.subjectModule;
+      break;
+    }
+    case 'adapter_import': {
+      const module = s === e ? readImportedModule(span[0]!) : null;
+      if (module === null || adapterFamilyOf(module) === null) {
+        return fail('meaning_mismatch', 'The cited span is not a single import of a known adapter (Sass compiler or SQL driver).');
+      }
+      if (TEST_PATH.test(record.path)) return fail('meaning_mismatch', `${record.path} is a test file. A test import does not show what the project loads.`);
+      const problem = importContextProblem(record.path, lines, topLevelCodeLines(lines), s - 1);
+      if (problem !== null) return fail('meaning_mismatch', problem);
+      value = module;
+      break;
+    }
+    case 'adapter_doc': {
+      const member = s === e ? readDocumentedAdapter(span[0]!) : null;
+      if (member === null) {
         return fail(
           'meaning_mismatch',
-          'The gate cannot establish that the cited line is executable top-level code (it may be in a comment, string, template or nested block, or follow syntax this reader does not handle).',
+          'The cited span is not one affirmative documentation line (uses, requires, is built with, compiles with or depends on) naming exactly one known adapter by its package name.',
         );
       }
-      if (!IMPORT_LINE.test(span[0]!)) {
-        const problem = requireIdentityProblem(record.path, lines);
-        if (problem !== null) return fail('meaning_mismatch', problem);
+      const prose = documentationProseLines(record.path, lines);
+      if (prose === null) return fail('meaning_mismatch', `${record.path} is not Markdown, the only documentation format the gate reads.`);
+      if (!prose[s - 1]) return fail('meaning_mismatch', 'The cited line is not ordinary documentation prose (it is in a comment, code block, front matter or raw HTML block).');
+      value = member;
+      break;
+    }
+    case 'ci_run_record': {
+      const run = readCiRunRecord(record.content);
+      if (run === null) return fail('meaning_mismatch', 'The record is not a ci_run record in the format the REVENANT importer writes.');
+      if (s !== 1 || e !== lines.length) return fail('span_mismatch', `A ci_run citation covers the whole record (lines 1-${lines.length}), not ${s}-${e}.`);
+      if (record.path !== ciRunPath(run)) return fail('meaning_mismatch', `The record path ${record.path} does not match run ${run.runId} attempt ${run.runAttempt}.`);
+      if (!runBelongsTo(run, scope.repositoryFullName)) {
+        return fail('wrong_repository', `The run's GitHub URLs do not belong to ${scope.repositoryFullName ?? 'a public GitHub repository'}.`);
       }
-      value = scope.subjectModule;
+      value = String(run.runId);
+      url = run.htmlUrl;
       break;
     }
     case 'decision': {
@@ -590,7 +1016,7 @@ function checkEvidence(ctx: Context, item: EvidenceItem, allowed: readonly Expec
       endLine: e,
       contentDigest: record.contentDigest,
       excerpt: span.join('\n'),
-      url: scope.repositoryFullName === null || record.kind === 'run_log' ? null : blobUrl(scope.repositoryFullName, record.snapshotSha, record.path, s, e),
+      url,
     },
   };
 }
@@ -998,6 +1424,17 @@ function assertTrustedInputs(scope: ReportScope, store: TrustedEvidenceStore): v
   }
   if (new Set(store.records.map((r) => r.id)).size !== store.records.length) throw new TypeError('Record IDs must be unique.');
   if (new Set(store.evidence.map((e) => e.id)).size !== store.evidence.length) throw new TypeError('Evidence IDs must be unique.');
+  const h = store.history;
+  if (h !== undefined) {
+    if (typeof h.defaultBranch !== 'string' || h.defaultBranch === '') throw new TypeError('history.defaultBranch must be a non-empty string.');
+    const shas = new Set<string>();
+    for (const c of h.commits) {
+      if (!FULL_SHA.test(c.sha) || !c.parents.every((p) => FULL_SHA.test(p))) throw new TypeError('history commits and parents must be full 40-character SHAs.');
+      if (shas.has(c.sha)) throw new TypeError('history commits must be unique.');
+      shas.add(c.sha);
+    }
+    if (h.commits.length > 0 && !shas.has(scope.snapshotSha)) throw new TypeError('history.commits must contain the scope snapshot.');
+  }
 }
 
 function checkCount(items: readonly EvidenceItem[], min: number, max: number): GateError | null {

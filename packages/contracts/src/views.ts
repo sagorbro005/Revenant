@@ -110,6 +110,51 @@ export const ImportStartedSchema = z.object({
 
 export const ApiErrorSchema = z.object({ error: z.object({ code: z.string(), message: z.string() }) });
 
+/** One collected commit in GET /api/collections/:id/history. A view of stored observations; no claim logic. */
+export const HistoryCommitSchema = z.object({
+  sha: Sha,
+  /** 0 = pinned head. null for window commits that are not on the first-parent chain. */
+  firstParentPosition: z.number().int().nonnegative().nullable(),
+  /** Author date as GitHub reported it. Context only: the order is ancestry, never this date. */
+  authorDate: z.string().nullable(),
+  /** First line of the commit message, capped. Untrusted author text. */
+  summary: z.string(),
+  url: z.string().url().nullable(),
+  parents: z.array(z.object({ sha: Sha, inWindow: z.boolean() })),
+  tags: z.array(z.string()),
+  releases: z.array(z.object({ tagName: z.string(), name: z.string().nullable(), prerelease: z.boolean() })),
+  runs: z.array(
+    z.object({
+      runId: z.number().int().positive(),
+      attempt: z.number().int().positive(),
+      workflowPath: z.string(),
+      workflowName: z.string(),
+      event: z.string(),
+      status: z.string(),
+      conclusion: z.string().nullable(),
+      jobsState: z.enum(['fetched', 'not_fetched', 'truncated', 'failed']),
+      url: z.string().url(),
+    }),
+  ),
+  /** Merged PRs whose merge commit is this commit (GitHub metadata). Nothing else creates a link. */
+  pullRequests: z.array(z.object({ number: z.number().int().positive(), title: z.string(), url: z.string().url() })),
+});
+
+export const HistoryResponseSchema = z.object({
+  collectionId: z.string(),
+  repository: z.string().nullable(),
+  pinnedSha: Sha,
+  defaultBranch: z.string().nullable(),
+  chain: z.array(HistoryCommitSchema),
+  stop: z.enum(['root', 'window_boundary', 'invalid_graph']),
+  otherCommits: z.array(HistoryCommitSchema),
+  coverage: z.array(CoverageEntrySchema),
+  counts: z.object({ pullRequests: z.number().int().nonnegative(), mergedPullRequestsInWindow: z.number().int().nonnegative(), issues: z.number().int().nonnegative() }),
+  notes: z.array(z.string()),
+});
+export type HistoryResponse = z.infer<typeof HistoryResponseSchema>;
+export type HistoryCommit = z.infer<typeof HistoryCommitSchema>;
+
 export type CollectionSummary = z.infer<typeof CollectionSummarySchema>;
 export type CollectionViewData = z.infer<typeof CollectionViewSchema>;
 export type RecordMeta = z.infer<typeof RecordMetaSchema>;

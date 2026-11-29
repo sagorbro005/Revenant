@@ -77,9 +77,9 @@ describe('parseRepositoryUrl: rejected forms never reach the network', () => {
 });
 
 describe('coverage sources', () => {
-  it('lists the eight sources, three of which are not collected in milestone 1', () => {
+  it('lists the nine sources; ci_jobs was added in milestone 2', () => {
     assert.deepEqual([...COVERAGE_SOURCES], [
-      'repository', 'commits', 'tags', 'releases', 'files', 'issues', 'pull_requests', 'ci_runs',
+      'repository', 'commits', 'tags', 'releases', 'files', 'issues', 'pull_requests', 'ci_runs', 'ci_jobs',
     ]);
   });
 });

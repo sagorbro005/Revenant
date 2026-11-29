@@ -3,23 +3,26 @@
 // It proposes candidate spans loosely; the gate decides what they mean.
 
 import { createHash } from 'node:crypto';
-import { createClaimReport } from './evidence-gate.ts';
-import type { ClaimKind, ClaimResult, Coverage, EvidenceItem, GateError, ReportScope, SourceRecord } from './evidence-gate.ts';
+import { adapterFamilyOf, adapterNamesIn, createClaimReport } from './evidence-gate.ts';
+import type { ClaimKind, ClaimResult, Coverage, EvidenceItem, GateError, ReportScope, SourceRecord, TrustedHistory, TrustedManifest } from './evidence-gate.ts';
+import { firstParentChain, readCiRunRecord } from './history.ts';
 
-export const ANALYZER_VERSION = 'analysis/1';
+export const ANALYZER_VERSION = 'analysis/2';
 
 export interface AnalysisInput {
   readonly repositoryId: string;
   /** null for a subject without a public GitHub copy; citations then carry no URL. */
   readonly repositoryFullName: string | null;
   readonly snapshotSha: string;
-  /** Gate-eligible stored records of one collection (source_file, decision_record, documentation, ci_config). */
+  /** Gate-eligible stored records of one collection (source_file, decision_record, documentation, ci_config, ci_run). */
   readonly records: readonly SourceRecord[];
   /** Stored package.json text, or null when none was stored. Untrusted; used only to choose which questions to ask. */
   readonly manifestText: string | null;
   readonly coverage: Coverage;
   /** Coverage sources that were not collected (e.g. 'ci_runs'). Used for recovery steps only. */
   readonly notCollected: readonly string[];
+  /** Trusted commit graph and run coverage for last_known_good. Absent: history was not provided. */
+  readonly history?: TrustedHistory;
 }
 
 export type PublishedFinding = Exclude<ClaimResult, { status: 'REJECTED' }>;
@@ -39,7 +42,7 @@ export interface RecoveryStep {
   readonly id: string;
   readonly title: string;
   readonly rationale: string;
-  readonly basis: ReadonlyArray<{ readonly type: 'finding'; readonly index: number } | { readonly type: 'coverage'; readonly source: string }>;
+  readonly basis: ReadonlyArray<{ readonly type: 'finding'; readonly index: number } | { readonly type: 'coverage'; readonly source: string } | { readonly type: 'last_known_good' }>;
   readonly expectedOutcome: string;
   readonly verification: string;
   readonly availability: 'proposed' | 'not_available';
@@ -57,6 +60,8 @@ export interface Analysis {
   /** Candidate lines never sent to the gate because they matched no question (e.g. an import of an undeclared module). */
   readonly skippedCandidateCount: number;
   readonly steps: readonly RecoveryStep[];
+  /** The gate's last_known_good result. Always present: STATED within the scanned history, NO EVIDENCE, or (only on a gate refusal) REJECTED. */
+  readonly lastKnownGood: ClaimResult;
 }
 
 const NPM_NAME = /^(?:@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$/;
@@ -93,6 +98,30 @@ export function readDependencies(text: string | null): string[] | null {
   if (deps === undefined) return [];
   if (typeof deps !== 'object' || deps === null || Array.isArray(deps)) return null;
   return Object.keys(deps).filter((n) => NPM_NAME.test(n)).sort().slice(0, MAX_SUBJECTS);
+}
+
+/**
+ * Runtime dependencies and every declared dependency name from an untrusted package.json, for the adapter rule.
+ * Returns null when it is not a valid JSON object or a dependency field is not an object.
+ */
+export function readManifestDeclarations(text: string | null): TrustedManifest | null {
+  if (text === null) return null;
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (typeof json !== 'object' || json === null || Array.isArray(json)) return null;
+  const names = (field: string): string[] | null => {
+    const v = (json as Record<string, unknown>)[field];
+    if (v === undefined) return [];
+    if (typeof v !== 'object' || v === null || Array.isArray(v)) return null;
+    return Object.keys(v).filter((n) => NPM_NAME.test(n));
+  };
+  const fields = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies'].map(names);
+  if (fields.some((f) => f === null)) return null;
+  return { dependencies: [...fields[0]!].sort(), declared: [...new Set(fields.flat() as string[])].sort() };
 }
 
 class Issuer {
@@ -138,7 +167,14 @@ export function analyzeCollection(input: AnalysisInput): Analysis {
     return start <= ls.length ? [{ record: r, start, end, id: issuer.issue(r.id, start, end) }] : [];
   });
 
-  const store = { records: input.records, evidence: [...issuer.items.values()] };
+  const adapterDocLines = byKind('documentation')
+    .flatMap((r) => lines(r.content).flatMap((text, i) => (adapterNamesIn(text).length > 0 ? [{ record: r, line: i + 1, names: new Set(adapterNamesIn(text)) }] : [])))
+    .slice(0, MAX_LINES_PER_KIND)
+    .map((c) => ({ ...c, id: issuer.issue(c.record.id, c.line, c.line) }));
+  const runRecords = byKind('ci_run').map((r) => ({ record: r, id: issuer.issue(r.id, 1, Math.max(1, lines(r.content).length)) }));
+
+  const manifest = readManifestDeclarations(input.manifestText);
+  const store = { records: input.records, evidence: [...issuer.items.values()], manifest, ...(input.history === undefined ? {} : { history: input.history }) };
   const scopeFor = (subject: string): ReportScope => ({
     repositoryId: input.repositoryId,
     repositoryFullName: input.repositoryFullName,
@@ -207,10 +243,57 @@ export function analyzeCollection(input: AnalysisInput): Analysis {
     notes.push('No documentation line and CI line pair mentioning Node.js was available to compare.');
   }
 
+  // Documented adapter versus imported adapter (same family). The gate decides; this only pairs candidates.
+  const adapterImports = importCandidates.filter((c) => adapterFamilyOf(c.module) !== null && (manifest?.dependencies ?? []).includes(c.module));
+  for (const d of adapterDocLines) {
+    const families = new Set([...d.names].map((n) => adapterFamilyOf(n)));
+    const modules = [...new Set(adapterImports.map((c) => c.module))].filter((m) => families.has(adapterFamilyOf(m)) && !(d.names.size === 1 && d.names.has(m)));
+    for (const module of modules) {
+      let last: ClaimResult | null = null;
+      for (const c of adapterImports.filter((x) => x.module === module)) {
+        last = ask(module, 'adapter_mismatch', [d.id, c.id]);
+        if (last.status !== 'REJECTED') break;
+      }
+      if (last === null) continue;
+      if (last.status !== 'REJECTED') findings.push(last);
+      else if (last.errors.every((e) => e.code === 'meaning_mismatch' && e.evidenceId === d.id)) unlistedRejections += 1;
+      else {
+        const c = adapterImports.find((x) => x.module === module)!;
+        suppressed.push({
+          kind: 'adapter_mismatch',
+          subject: module,
+          evidenceIds: [d.id, c.id],
+          pointers: pointers([d.id, c.id]),
+          errors: last.errors,
+          why: explain(last.errors, `The documentation and the code may name different adapters, but the gate could not establish it (${last.errors.map((e) => e.code).join(', ')}).`),
+        });
+      }
+    }
+  }
+
+  // Last known good: propose run records nearest first. The gate checks every rule; the first STATED result wins.
+  let lastKnownGood: ClaimResult | null = null;
+  if (input.history !== undefined && runRecords.length > 0) {
+    const { chain } = firstParentChain(input.history.commits, input.snapshotSha);
+    const position = new Map(chain.map((sha, i) => [sha, i]));
+    const ordered = runRecords
+      .map((r) => ({ ...r, at: position.get(readCiRunRecord(r.record.content)?.headSha ?? '') ?? Infinity }))
+      .filter((r) => r.at !== Infinity)
+      .sort((a, b) => a.at - b.at);
+    for (const r of ordered) {
+      const result = ask('ci', 'last_known_good', [r.id]);
+      if (result.status === 'STATED') {
+        lastKnownGood = result;
+        break;
+      }
+    }
+  }
+  lastKnownGood ??= ask('ci', 'last_known_good', []);
+
   // Integrity failures are always surfaced, even where no question used the record.
   for (const r of input.records) {
     if (createHash('sha256').update(r.content, 'utf8').digest('hex') !== r.contentDigest && !suppressed.some((s) => s.pointers.some((p) => p.recordId === r.id) && s.errors.some((e) => e.code === 'digest_mismatch'))) {
-      suppressed.push({ kind: 'module_import', subject: null, evidenceIds: [], pointers: [{ recordId: r.id, path: r.path, startLine: 1, endLine: 1 }], errors: [{ code: 'digest_mismatch', detail: 'The record bytes do not match the digest recorded at ingestion.' }], why: 'This stored record failed its integrity check. Nothing from it is published.' });
+      suppressed.push({ kind: r.kind === 'ci_run' ? 'last_known_good' : 'module_import', subject: null, evidenceIds: [], pointers: [{ recordId: r.id, path: r.path, startLine: 1, endLine: 1 }], errors: [{ code: 'digest_mismatch', detail: 'The record bytes do not match the digest recorded at ingestion.' }], why: 'This stored record failed its integrity check. Nothing from it is published.' });
     }
   }
 
@@ -222,12 +305,13 @@ export function analyzeCollection(input: AnalysisInput): Analysis {
     suppressed,
     unlistedRejectionCount: unlistedRejections,
     skippedCandidateCount: skipped,
-    steps: deriveRecoverySteps(findings, input.notCollected),
+    steps: deriveRecoverySteps(findings, input.notCollected, lastKnownGood),
+    lastKnownGood,
   };
 }
 
 /** Ordered, proposed steps derived only from published findings and coverage. Nothing here is executed. */
-export function deriveRecoverySteps(findings: readonly PublishedFinding[], notCollected: readonly string[]): RecoveryStep[] {
+export function deriveRecoverySteps(findings: readonly PublishedFinding[], notCollected: readonly string[], lastKnownGood?: ClaimResult): RecoveryStep[] {
   const steps: Omit<RecoveryStep, 'order'>[] = [];
   steps.push({
     id: 'reproduce',
@@ -255,6 +339,21 @@ export function deriveRecoverySteps(findings: readonly PublishedFinding[], notCo
     }
   });
   findings.forEach((f, index) => {
+    if (f.status === 'INFERRED' && f.kind === 'adapter_mismatch') {
+      const [docs, code] = f.citations;
+      steps.push({
+        id: `adapter-${index}`,
+        title: 'Decide which adapter the project uses',
+        rationale: `The documentation (${docs?.path} line ${docs?.startLine}) and the code (${code?.path} line ${code?.startLine}) name different adapters. ${f.uncertainty.doesNotEstablish}`,
+        basis: [{ type: 'finding', index }],
+        expectedOutcome: 'The documentation and the code name the same adapter.',
+        verification: 'The required checks pass with that adapter in the isolated runner.',
+        availability: 'proposed',
+        availabilityNote: 'A decision for a person. REVENANT does not change files here.',
+      });
+    }
+  });
+  findings.forEach((f, index) => {
     if (f.status === 'NO EVIDENCE' && f.kind === 'selection_rationale') {
       steps.push({
         id: `rationale-${index}`,
@@ -268,16 +367,38 @@ export function deriveRecoverySteps(findings: readonly PublishedFinding[], notCo
       });
     }
   });
-  if (notCollected.includes('ci_runs')) {
+  if (lastKnownGood?.status === 'STATED') {
+    steps.push({
+      id: 'history',
+      title: 'Compare the pinned head with the last known good revision',
+      rationale: lastKnownGood.text,
+      basis: [{ type: 'last_known_good' }],
+      expectedOutcome: 'The list of changes between the last known good commit and the pinned head, to narrow down what broke.',
+      verification: 'The required checks pass at the last known good commit in the isolated runner before it is used as a baseline.',
+      availability: 'proposed',
+      availabilityNote: 'A comparison for a person. Running the older revision needs the isolated runner, which is not available for imported repositories in this version.',
+    });
+  } else if (notCollected.includes('ci_runs')) {
     steps.push({
       id: 'history',
       title: 'Collect CI history to find the last known good revision',
-      rationale: 'CI runs were not collected, so no earlier passing revision is known.',
+      rationale: 'CI runs were not collected for this collection, so no earlier passing revision is known.',
       basis: [{ type: 'coverage', source: 'ci_runs' }],
       expectedOutcome: 'The nearest ancestor with passing required checks, or a bounded unknown.',
-      verification: 'The run is tied to the exact commit SHA and its required jobs completed successfully.',
+      verification: 'The run is tied to the exact commit SHA and all of its jobs completed successfully.',
       availability: 'not_available',
-      availabilityNote: 'CI history collection is planned and not built.',
+      availabilityNote: 'Not available for this collection: it has no CI runs (for example a capture made before CI collection existed). A new import collects them.',
+    });
+  } else if (lastKnownGood !== undefined) {
+    steps.push({
+      id: 'history',
+      title: 'Establish a baseline revision',
+      rationale: lastKnownGood.status === 'NO EVIDENCE' ? lastKnownGood.text : 'The gate did not publish a last known good result for this collection.',
+      basis: [{ type: 'last_known_good' }],
+      expectedOutcome: 'A revision whose required checks pass, measured in the isolated runner.',
+      verification: 'The required checks run and pass against that exact revision.',
+      availability: 'not_available',
+      availabilityNote: 'No qualifying run was found within the scanned history, and measured baseline runs for imported repositories are not available in this version.',
     });
   }
   return steps.map((s, i) => ({ ...s, order: i + 1 }));

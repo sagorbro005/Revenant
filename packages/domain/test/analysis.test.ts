@@ -68,8 +68,10 @@ describe('analyzeCollection: fixture-shaped repository', () => {
   });
 
   it('counts gate rejections and skipped candidates separately, without listing them', () => {
-    // README line 5 ("Works with node and sass.") paired with the CI line is sent to the gate and rejected.
-    assert.equal(a.unlistedRejectionCount, 1);
+    // README line 5 ("Works with node and sass.") is sent to the gate twice and rejected both times: paired with the
+    // CI line (no single runtime declaration), and paired with the node-sass import as an adapter question (not an
+    // affirmative "uses/requires ..." line).
+    assert.equal(a.unlistedRejectionCount, 2);
     // "path" (line 3, a continuation declarator) is not a declared dependency, so it is never sent to the gate.
     assert.equal(a.skippedCandidateCount, 1);
     assert.equal(a.suppressed.length, 0);

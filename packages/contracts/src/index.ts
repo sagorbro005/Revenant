@@ -30,15 +30,17 @@ export {
   CollectionSummarySchema,
   CollectionViewSchema,
   CoverageEntrySchema,
+  HistoryCommitSchema,
+  HistoryResponseSchema,
   ImportStartedSchema,
   RecordListSchema,
   RecordMetaSchema,
   RecordViewSchema,
   githubBlobUrl,
 } from './views.ts';
-export type { CollectionSummary, CollectionViewData, ImportStarted, RecordMeta, RecordViewData } from './views.ts';
-export { CitationSchema, FindingSchema, FindingsResponseSchema, RecoveryStepSchema, SuppressedSchema } from './findings.ts';
-export type { Finding, FindingsResponse, RecoveryStepView, SuppressedView } from './findings.ts';
+export type { CollectionSummary, CollectionViewData, HistoryCommit, HistoryResponse, ImportStarted, RecordMeta, RecordViewData } from './views.ts';
+export { CitationSchema, FindingSchema, FindingsResponseSchema, HistoryScanSchema, RecoveryStepSchema, RejectedFindingSchema, SuppressedSchema } from './findings.ts';
+export type { Finding, FindingsResponse, HistoryScan, RecoveryStepView, RejectedFinding, SuppressedView } from './findings.ts';
 export type { ApiError, ImportRequest } from './api.ts';
 export {
   DemoFileSchema,

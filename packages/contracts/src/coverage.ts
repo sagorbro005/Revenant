@@ -13,6 +13,8 @@ export const COVERAGE_SOURCES = [
   'issues',
   'pull_requests',
   'ci_runs',
+  /** Job details of candidate CI runs (milestone 2). */
+  'ci_jobs',
 ] as const;
 export const CoverageSourceSchema = z.enum(COVERAGE_SOURCES);
 export type CoverageSource = z.infer<typeof CoverageSourceSchema>;

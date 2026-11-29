@@ -219,7 +219,13 @@ export function createRevenantServer(api: RevenantApi): McpServer {
       if (f === null) return result(`No recovery plan: collection ${projectId} is ${view.status}.`, { source: source(api), project: projectHeader(view), steps: [] });
       const steps = f.steps.map((s) => ({
         ...s,
-        basisResolved: s.basis.map((b) => (b.type === 'finding' ? { finding: b.index, status: f.findings[b.index]?.status ?? null, kind: f.findings[b.index]?.kind ?? null } : { coverage: b.source, state: view.coverage.find((c) => c.source === b.source)?.state ?? null })),
+        basisResolved: s.basis.map((b) =>
+          b.type === 'finding'
+            ? { finding: b.index, status: f.findings[b.index]?.status ?? null, kind: f.findings[b.index]?.kind ?? null }
+            : b.type === 'coverage'
+              ? { coverage: b.source, state: view.coverage.find((c) => c.source === b.source)?.state ?? null }
+              : { lastKnownGood: f.lastKnownGood.status },
+        ),
       }));
       const proposed = f.steps.filter((s) => s.availability === 'proposed').length;
       return result(`${steps.length} step(s): ${proposed} proposed, ${steps.length - proposed} not available yet. ${NOT_EXECUTED}`, {
