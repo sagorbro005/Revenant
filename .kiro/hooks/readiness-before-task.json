@@ -1,0 +1,15 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Demo readiness before a spec task",
+      "trigger": "PreTaskExec",
+      "description": "Before a spec task runs, report REVENANT demo/acceptance readiness (Node, dependencies, web build, LICENSE, Docker, pinned image, local API, runner lock). Read-only; always exits 0, so it never blocks the task. On demand: node scripts/hooks/readiness.mjs",
+      "action": {
+        "type": "command",
+        "command": "node scripts/hooks/readiness.mjs",
+        "timeout": 60
+      }
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Domain tests after a packages/domain edit",
+      "trigger": "PostFileSave",
+      "description": "After the agent saves a file under packages/domain/, run the evidence gate's tests (npm test --prefix packages/domain) and log the result to data/hooks/domain-tests.log.",
+      "matcher": "packages[\\\\/]domain[\\\\/]",
+      "action": {
+        "type": "command",
+        "command": "node scripts/hooks/domain-tests.mjs",
+        "timeout": 180
+      }
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 # Submission checklist (Kiroween 2026)
 
-Status as of November 23, 2026. Sources: the blueprint's submission table (`REVENANT-Kiroween-2026-Plan.md` section 1) and the current repository state. **The official rules have not been read**: https://kiroween.devpost.com/rules returned HTTP 403 to the fetch tool. Every item below must be re-checked against them. Nothing here claims eligibility or compliance.
+Status as of November 29, 2026. Sources: the blueprint's submission table (`REVENANT-Kiroween-2026-Plan.md` section 1) and the current repository state. **The official rules have not been read**: https://kiroween.devpost.com/rules returned HTTP 403 to the fetch tool. Every item below must be re-checked against them. Nothing here claims eligibility or compliance.
 
 Dates are Dhaka time, from the blueprint and not re-checked on Devpost:
 - Kiro credit request deadline: **December 2, 2:00 a.m.**
@@ -14,7 +14,7 @@ Dates are Dhaka time, from the blueprint and not re-checked on Devpost:
 | O1 | Paste or otherwise provide the official rules text, so each item can be checked | open |
 | O2 | Eligibility. The local history starts at `835baa7` (November 22, 2026), after the window opened on October 30. Earlier Kiro CLI and Codex work is known only from workspace records (`docs/build-log.md` session 1). Confirm that no REVENANT work predates the window, or resolve it with the organizers in writing. | open |
 | O3 | Request Kiro credits before December 2, 2:00 a.m., if wanted | open |
-| O4 | Choose a license. MIT is suggested if the owner owns all the code. There is **no LICENSE file yet**. | open |
+| O4 | License: MIT, requested by the owner on November 29. **No LICENSE file yet:** it waits for the owner to confirm the copyright holder's name. The only name in the git history is the author handle `sagorbro005`, which was not used without confirmation. | open, awaiting name |
 | O5 | Approve creating the public GitHub repository and pushing | open |
 | O6 | Approve hosting spend (`docs/deployment-plan.md`, option A, about $56 through January) and the hostname | open |
 | O7 | Approve a read-only fine-grained GitHub token for the server | open |
@@ -29,16 +29,16 @@ Dates are Dhaka time, from the blueprint and not re-checked on Devpost:
 | D2 | Public open-source repository with all source and setup instructions; `.kiro/` included in an anonymous clone | Local only. `.kiro/` is tracked (specs, steering, agent, prompt). `.kiro/settings/` is not tracked and holds machine-specific paths. To do: LICENSE (O4); scan for secrets (`GITHUB_TOKEN` patterns); confirm `data/` stays ignored; check the attribution of the recorded capture in `fixtures/node-sass-middleware`. |
 | D3 | Category Resurrection, with a description of the obsolete workflow, maintainer problem, execution scope and verified recovery | Not written. It must say plainly that the verified repair is a **synthetic fixture**, and that the real candidate `sass/node-sass-middleware` passed unmodified on Node 24 (`docs/demo-feasibility.md`). |
 | D4 | Demo video, about 2:45, public YouTube | Not made. Storyboard below. |
-| D5 | How Kiro was used (specs, steering, hooks, MCP, property-based tests), with real decisions and regressions | Material exists in `docs/build-log.md` and `.kiro/specs/`. Not yet true: **no Kiro hooks exist** and **no property-based tests exist**, so neither may be claimed until they do. MCP: no call from Kiro has been recorded yet (`.kiro/specs/mcp-server/tasks.md`, task 9). |
+| D5 | How Kiro was used (specs, steering, hooks, MCP, property-based tests), with real decisions and regressions | Material exists in `docs/build-log.md` and `.kiro/specs/`.<br>- **Hooks: two exist** (`.kiro/hooks/`). `domain-tests-on-save` really fired in Kiro 9 times on agent saves under `packages/domain/`; each run is logged with Kiro's own event data (build log session 19). `readiness-before-task` (PreTaskExec) has **not yet been observed firing**, because no spec task has run since it was created. Its command was only run by hand.<br>- **Property-based tests: built** with fast-check 4.11.0: 11 properties covering the five core invariants, and 11 mutation checks.<br>- MCP: no call from Kiro has been recorded yet (`.kiro/specs/mcp-server/tasks.md`, task 9). |
 | D6 | Judges' instructions: URL, what to click, what is synthetic, limits | Not written. Use the README and the STATUS "How to try it" table. |
 | D7 | Frozen release tag and judging deployment | Not done |
 | D8 | Devpost draft saved early | Not done |
 
 ## Gaps against the blueprint's judging notes (optional, owner's choice)
 
-- "A hook running its test": no hook exists. A Kiro hook that runs `npm test --prefix packages/domain` after edits to `packages/domain` can be added locally, at no cost.
+- "A hook running its test": done. `.kiro/hooks/domain-tests-on-save.json` runs `npm test --prefix packages/domain` after agent saves under `packages/domain/`. Observed firing in Kiro on November 29 (log `data/hooks/domain-tests.log`, git-ignored). Kiro documents that manual editor saves do not trigger file hooks; only agent edits do.
 - "Kiro calling the actual MCP server": pending the owner's config step, then a recorded call from Kiro.
-- Property-based tests (`fast-check`): none. They are only worth adding if there is time, for example over the gate's span checks.
+- Property-based tests (`fast-check`): done (`packages/domain/test/properties.test.ts`, `apps/api/test/properties.test.ts`).
 
 ## Video storyboard (about 2:45; nothing recorded)
 

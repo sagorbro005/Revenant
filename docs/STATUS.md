@@ -1,6 +1,6 @@
 # REVENANT status
 
-Last updated: November 24, 2026, after the runner data-directory ownership and bounded-extraction fixes. Update this file at the end of every deliverable.
+Last updated: November 29, 2026, after the Kiro hooks and the fast-check property tests. The MIT LICENSE waits for the owner to confirm the copyright holder's name. Update this file at the end of every deliverable.
 
 ## Resume in a fresh chat
 
@@ -19,7 +19,12 @@ Last updated: November 24, 2026, after the runner data-directory ownership and b
    - the container `/home/node` volume still has no quota (a separate, documented limitation);
    - the deployment platform (Linux, rootless Docker) is **not verified**, because it is not provisioned.
 
+   Added November 29:
+   - two Kiro hooks in `.kiro/hooks/`. The domain-test hook was observed firing in Kiro on agent saves; the PreTaskExec readiness hook has not been observed firing yet;
+   - property-based tests (fast-check 4.11.0) for the five core invariants.
+
    Still pending, explicitly:
+   - the MIT `LICENSE` file (waiting for the owner to confirm the copyright holder's name);
    - the actual Kiro MCP demonstration;
    - the official-rules check;
    - every approval for spending or publishing (`docs/submission-checklist.md`).
@@ -58,7 +63,7 @@ npm run start                                                 # builds the UI, s
 | A file under **Stored source files** | Stored bytes with line numbers, "Verified" integrity, digests and a GitHub link at the pinned commit. Click a line number, shift-click another; the URL keeps the range. | Real stored bytes |
 | **Controlled repair demo** | Synthetic label, fixture files, gate findings, **Run verification** (about 10 to 20 seconds once the cache exists), before failure with its log and gate observation, patch preview with digest, after pass, theme selector with swatch, verdict, receipt download | Real container runs on a labelled SYNTHETIC fixture. Needs Docker Desktop running and the pinned image present. |
 
-Other commands: `npm test`, `npm run typecheck`, `node scripts/smoke-web.mjs` (real browser, needs Edge or Chrome and a built UI), `node scripts/accept-web.mjs [--skip-import] [--skip-demo]` (keyboard-only acceptance against a running server; without the skip flags it does a live import and real container runs), `npm run revenant -- list | show <id> | import <url> | rate-limit`.
+Other commands: `npm run readiness` (read-only demo readiness report; it is also the action of the PreTaskExec hook), `npm test`, `npm run typecheck`, `node scripts/smoke-web.mjs` (real browser, needs Edge or Chrome and a built UI), `node scripts/accept-web.mjs [--skip-import] [--skip-demo]` (keyboard-only acceptance against a running server; without the skip flags it does a live import and real container runs), `npm run revenant -- list | show <id> | import <url> | rate-limit`.
 
 If another process is already importing the same repository, `import` waits up to 120 seconds without changing anything, then exits with code 3 and the owner's process ID.
 
@@ -68,6 +73,9 @@ If another process is already importing the same repository, `import` waits up t
 |---|---|---|
 | `npm test` workspaces (after the deployment safeguards) | 432 pass: domain 132, contracts 55, api 182, mcp 27, web 36 | same 432 pass |
 | Runner limit probes (`node scripts/probe-runner-limits.ts`) | 21/21 on Docker Desktop 29.9.2 (WSL2, cgroup v2). Memory: OOM kill at about 1984 MiB. Processes refused at 504. CPU ratio 2.02. `/tmp` 256 MiB. No egress or DNS. Not run on the deployment platform. | n/a |
+| `npm test` workspaces (after the property tests, Nov 29) | 459 pass: domain 139, contracts 55, api 202, mcp 27, web 36 | same 459 pass |
+| Property tests (fast-check 4.11.0) | 11 properties pass. Domain: 2,000 runs for the gate fuzz, 4,000 for the verdict. Ingestion: 25 runs each. Mutation checks: 11 of 12 caught by the properties. The 12th (the integrity note in the NO EVIDENCE search) is caught by an existing example test, not by a property. | same |
+| Kiro hook `domain-tests-on-save` | Fired 9 times on agent saves of `packages/domain/test/properties.test.ts` (Kiro event `PostFileSave`, with `cwd`, `file_path`, `hook_event_name`, `session_id` on stdin). Results: exit 1 while the new properties failed, then exit 0 at 139/139. | n/a |
 | `npm test` workspaces (after ownership and bounded extraction) | 448 pass: domain 132, contracts 55, api 198, mcp 27, web 36 | same 448 pass |
 | Real storage checks (`node scripts/check-runner-storage.ts`) | 8/8 on Docker Desktop:<br>- 96 MiB of output under a 64 MiB budget: refused at 67108864 bytes, peak on disk 67108864, nothing kept;<br>- under a 128 MiB budget: extracted;<br>- a symbolic link is refused;<br>- the sweep removed only the abandoned owner's 2 containers and 2 volumes of this directory, and left the current owner's, another directory's and unlabelled ones. | n/a |
 | Real ownership checks | `verify-demo.ts --data-dir data/runner` refused (exit 3) while the server held the lock, and the 9 stored records were unchanged. Through the server: `ver_1482e449…` restored with the bounded copy. On isolated directories at the same time: `ver_033716ca…` restored (cache acquired) and negative `ver_0f47809a…` still_failing. No work directories, containers or volumes left. | n/a |
