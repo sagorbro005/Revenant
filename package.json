@@ -20,7 +20,7 @@
     "dev:web": "npm run dev --workspace @revenant/web",
     "start": "npm run build:web && npm run serve",
     "mcp": "node --disable-warning=ExperimentalWarning apps/mcp/src/main.ts",
-    "readiness": "node scripts/hooks/readiness.mjs"
+    "readiness": "node scripts/hooks/readiness.mjs --manual"
   },
   "devDependencies": {
     "@types/better-sqlite3": "9.6.0",

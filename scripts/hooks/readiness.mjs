@@ -1,6 +1,6 @@
 // Demo/acceptance readiness check (read-only; starts nothing, runs no containers, sends nothing).
 // Used by the Kiro hook .kiro/hooks/readiness-before-task.json (PreTaskExec) and runnable on demand:
-//   node scripts/hooks/readiness.mjs
+//   npm run readiness   (= node scripts/hooks/readiness.mjs --manual; stdin is not read)
 // Kiro's IDE has no new manual hook type, so the on-demand form is this command (and `npm run readiness`).
 // Always exits 0: it reports, it never blocks a task. One line per run is appended to data/hooks/readiness.log.
 import { spawnSync } from 'node:child_process';
@@ -8,14 +8,50 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
+const STDIN_WAIT_MS = 500;
+const STDIN_MAX_BYTES = 64 * 1024;
+
+/**
+ * Reads the hook event JSON that Kiro writes to stdin, without ever blocking. A caller can leave stdin open with no
+ * EOF (for example `npm run readiness` in a non-interactive shell), so stdin is read asynchronously and given up
+ * after STDIN_WAIT_MS. With --manual, or on a terminal, stdin is not read at all.
+ */
+function readEvent() {
+  if (process.argv.includes('--manual') || process.stdin.isTTY) return Promise.resolve(null);
+  return new Promise((done) => {
+    let data = '';
+    let settled = false;
+    const finish = (value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      process.stdin.removeAllListeners('data');
+      process.stdin.destroy();
+      done(value);
+    };
+    const timer = setTimeout(() => finish(data), STDIN_WAIT_MS);
+    process.stdin.setEncoding('utf8');
+    process.stdin.on('data', (chunk) => {
+      data += chunk;
+      if (data.length > STDIN_MAX_BYTES) finish(null);
+    });
+    process.stdin.once('end', () => finish(data));
+    process.stdin.once('error', () => finish(null));
+  });
+}
+
 let hookEvent = 'manual';
-try {
-  if (!process.stdin.isTTY) {
-    const raw = readFileSync(0, 'utf8');
-    if (raw.trim() !== '') hookEvent = JSON.parse(raw).hook_event_name ?? 'unknown';
+const raw = await readEvent();
+if (raw === null) {
+  hookEvent = process.argv.includes('--manual') || process.stdin.isTTY ? 'manual' : 'unreadable';
+} else if (raw.trim() === '') {
+  hookEvent = 'no-event';
+} else {
+  try {
+    hookEvent = JSON.parse(raw).hook_event_name ?? 'unknown';
+  } catch {
+    hookEvent = 'unreadable';
   }
-} catch {
-  hookEvent = 'unreadable';
 }
 const checks = [];
 const add = (name, ok, detail) => checks.push({ name, ok, detail });

@@ -1,6 +1,6 @@
 # REVENANT status
 
-Last updated: November 29, 2026, after the Kiro hooks and the fast-check property tests. The MIT LICENSE waits for the owner to confirm the copyright holder's name. Update this file at the end of every deliverable.
+Last updated: November 29, 2026, after the Kiro hooks, the fast-check property tests, the root MIT `LICENSE` (Copyright (c) 2026 Shahadat Sagor) and the readiness stdin fix. Update this file at the end of every deliverable.
 
 ## Resume in a fresh chat
 
@@ -21,10 +21,11 @@ Last updated: November 29, 2026, after the Kiro hooks and the fast-check propert
 
    Added November 29:
    - two Kiro hooks in `.kiro/hooks/`. The domain-test hook was observed firing in Kiro on agent saves; the PreTaskExec readiness hook has not been observed firing yet;
+   - the root MIT `LICENSE`, Copyright (c) 2026 Shahadat Sagor, with the holder confirmed by the owner. GitHub's license detection is not verified, because the repository is not public;
+   - a fix for the readiness report, which hung when stdin stayed open with no EOF. It now reads stdin asynchronously with a 500 ms limit, and `npm run readiness` passes `--manual` and skips stdin. Measured with stdin held open: `npm run readiness` exits 0 in about 2.2 s (it was killed at the 15 s guard before the fix);
    - property-based tests (fast-check 4.11.0) for the five core invariants.
 
    Still pending, explicitly:
-   - the MIT `LICENSE` file (waiting for the owner to confirm the copyright holder's name);
    - the actual Kiro MCP demonstration;
    - the official-rules check;
    - every approval for spending or publishing (`docs/submission-checklist.md`).
@@ -63,7 +64,7 @@ npm run start                                                 # builds the UI, s
 | A file under **Stored source files** | Stored bytes with line numbers, "Verified" integrity, digests and a GitHub link at the pinned commit. Click a line number, shift-click another; the URL keeps the range. | Real stored bytes |
 | **Controlled repair demo** | Synthetic label, fixture files, gate findings, **Run verification** (about 10 to 20 seconds once the cache exists), before failure with its log and gate observation, patch preview with digest, after pass, theme selector with swatch, verdict, receipt download | Real container runs on a labelled SYNTHETIC fixture. Needs Docker Desktop running and the pinned image present. |
 
-Other commands: `npm run readiness` (read-only demo readiness report; it is also the action of the PreTaskExec hook), `npm test`, `npm run typecheck`, `node scripts/smoke-web.mjs` (real browser, needs Edge or Chrome and a built UI), `node scripts/accept-web.mjs [--skip-import] [--skip-demo]` (keyboard-only acceptance against a running server; without the skip flags it does a live import and real container runs), `npm run revenant -- list | show <id> | import <url> | rate-limit`.
+Other commands: `npm run readiness` (read-only demo readiness report; always exits 0 and never waits on stdin; the PreTaskExec hook runs the same script and reads its event with a 500 ms limit), `npm test`, `npm run typecheck`, `node scripts/smoke-web.mjs` (real browser, needs Edge or Chrome and a built UI), `node scripts/accept-web.mjs [--skip-import] [--skip-demo]` (keyboard-only acceptance against a running server; without the skip flags it does a live import and real container runs), `npm run revenant -- list | show <id> | import <url> | rate-limit`.
 
 If another process is already importing the same repository, `import` waits up to 120 seconds without changing anything, then exits with code 3 and the owner's process ID.
 
@@ -188,7 +189,6 @@ Final run: 32/32 checks, 0 focus issues (`--skip-import`, after both live import
 After that, follow `docs/submission-checklist.md`. These owner decisions block everything that is left:
 - the official rules text (still unread: HTTP 403);
 - eligibility;
-- the license;
 - approvals for the public repository, hosting spend, host name and server token.
 
 The local deployment preparation is complete. The next deployment step needs spending approval: provision the host, then run `scripts/probe-runner-limits.ts` there before anything else.
