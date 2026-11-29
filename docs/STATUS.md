@@ -1,6 +1,6 @@
 # REVENANT status
 
-Last updated: November 29, 2026, after milestone 2 (CI, pull request and issue history; last known good; adapter drift; history timeline). Update this file at the end of every deliverable.
+Last updated: November 29, 2026, after the public-release preparation (hygiene audit, README, `docs/devpost-submission.md`, full local verification gate). Nothing is pushed or published. Update this file at the end of every deliverable.
 
 ## Resume in a fresh chat
 
@@ -76,6 +76,18 @@ Other commands: `npm run readiness` (read-only demo readiness report; always exi
 If another process is already importing the same repository, `import` waits up to 120 seconds without changing anything, then exits with code 3 and the owner's process ID.
 
 ## Current verification (November 23, 2026, after the verification-integrity fixes; milestone 2 rows added November 29)
+
+**Release-preparation gate, November 29, 2026, 08:24 to 08:30 UTC, Node 22.23.2, npm 12.0.1, at `c1a29ab` plus the documentation changes of this session (no code changes):**
+
+| Check | Result |
+|---|---|
+| `npm run typecheck` | exit 0, 0 diagnostics |
+| `npm test` | 614 pass, 0 fail: contracts 61, domain 251, api 228, mcp 29, web 45. Not re-run on Node 24.22.3 in this session (last run there: 614 pass, milestone 2). |
+| `npm run build:web` | built |
+| `node scripts/smoke-web.mjs` | First run: the script exited 1 after its checks and printed only a Node stack footer; the cause was not captured. The next 4 runs: 31/31 each. Treat it as intermittent until reproduced. |
+| `npm run readiness` | ready, 8/8: Node v22.23.2, dependencies, web build, LICENSE, Docker 29.9.2, pinned image `node:24.22.3-bookworm@sha256:9d2667…`, local API at 127.0.0.1:4180 ok, runner lock held by running process 1984 |
+| `node scripts/accept-web.mjs --skip-import` against the running server on 127.0.0.1:4180 (Docker running) | **45/45 passed, 0 skipped, 0 focus issues** (headless Edge). Citation flow on live collection `col_4cc22a15c31f4efdecce3016`; history page on `col_83de5217c20a41ee86ee021f` (38 chain, 62 other commits, 32 merged PR links, 270 Tab stops). A **real** demo run of the SYNTHETIC fixture, `ver_ac5422e22286ef7b576a5e73`: restored in 19 s with a reused cache, 7/7 retained logs re-hashed in the browser, receipt version 3 recomputed. |
+| Secret and hygiene audit (`git grep` over 407 tracked files) | No real tokens, keys or auth headers. Only the test canaries `ghp_CANARY…` (`apps/api/test/github-client.test.ts`) and `Bearer HEADERCANARY` (`apps/api/test/http-api.test.ts`), which tests use to prove secrets are never logged. No `C:\Users\` paths; the only `/home/...` paths are the container path `/home/node`. No database, cache, log or `.env` file is tracked (only `.env.example`, names only). `data/` is ignored; `.kiro/settings/` is untracked, not ignored. |
 
 | Check | Node 22.23.2 | Node 24.22.3 |
 |---|---|---|
@@ -199,7 +211,9 @@ Final run: 32/32 checks, 0 focus issues (`--skip-import`, after both live import
 
 ## Next concrete task
 
-The Kiro MCP demonstration is done (task 9, November 29). The running API now serves the milestone 2 collection `col_83de5217c20a41ee86ee021f`, so migration 003 has been applied to the database it uses.
+The Kiro MCP demonstration is done (task 9, November 29). The running API now serves the milestone 2 collection `col_83de5217c20a41ee86ee021f`, so migration 003 has been applied to the database it uses. The release preparation is done locally: README, `docs/devpost-submission.md` (draft text, judges' walkthrough, video script), and the audit above.
+
+Before any `git add`: `.kiro/settings/mcp.json` is untracked and holds machine-specific paths. Stage files by name, as the workflow rule says; never `git add -A`.
 
 **Next: the official rules check** (`docs/submission-checklist.md` O1), then the rest of that checklist. These owner decisions block everything that is left:
 - the official rules text (still unread: HTTP 403);

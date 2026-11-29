@@ -61,6 +61,6 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ## Limits
 
-- This capture is bounded. Issues, pull requests and CI runs were not collected.
+- This capture is bounded: one page of up to 50 push workflow runs on `master` (GitHub reported 0, so no job details were requested), one page of 50 pull requests and one page of 50 issue-list items. The pull request and issue pages were truncated: more exist. Pull request and issue bodies, comments, reviews, labels, users, run logs and artifacts were not collected.
 - Rate-limit headers were recorded per response as `capturedRateLimit` for provenance only. They are never replayed as current limits.
 - The capture says nothing about whether the project builds today. Reproducing a failure, if any, is a separate experiment.

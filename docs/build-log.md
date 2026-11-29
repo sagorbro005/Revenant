@@ -17,9 +17,9 @@ The repository has no session transcripts. That neither confirms nor refutes ear
 | Kiro CLI 3.5.0 chat with a custom agent | Yes | Recorded in `.kiro/specs/evidence-gate/tasks.md` and README. Inspected: `.kiro/agents/evidence-engineer.json`, `.kiro/prompts/evidence-gate.md` and the generated files exist. Reproduced: `kiro-cli --version` prints 3.5.0. |
 | Kiro specs | Yes | `.kiro/specs/evidence-gate/` (CLI session, recorded), `.kiro/specs/ingestion-foundation/` (IDE session, this log) |
 | Steering | Yes, created November 22, 2026 | `.kiro/steering/` (IDE session) |
-| Hooks | Not yet | |
-| MCP | Not yet | |
-| Property-based tests | Not yet | |
+| Hooks | Yes, from November 29, 2026 | `.kiro/hooks/`. `domain-tests-on-save` (PostFileSave) fired from Kiro 15 times (sessions 19 and 21; log `data/hooks/domain-tests.log`). `readiness-before-task` (PreTaskExec) not confirmed firing (session 23). |
+| MCP | Yes, November 29, 2026 | Kiro called all 7 `revenant` tools (session 22). Earlier calls from an SDK client process (session 14) do not count as Kiro calls. |
+| Property-based tests | Yes, from November 29, 2026 | fast-check 4.11.0, 15 properties (sessions 19 and 21) |
 
 ## Sessions
 
@@ -373,3 +373,28 @@ The work was imported unchanged into git as commit `835baa7`.
   7. `verify_repair` `{}` (latest): `ver_1482e449cc33e2202fa76265`, **SYNTHETIC fixture**, status `validated`, verdict `restored`, 7/7 client-side checks (receipt SHA-256 `3e56f959…` recomputed, receipt contract v3, records match receipt, 7/7 retained logs, 7/7 command headers, identity recomputed, verdict re-derived). Before run `run_36197e1d…` failed `build` (exit 1); its STATED `observed_failure` cites `runs/run_36197e1d828ddb93e01d7bb9/build.log` lines 14-15 (`TypeError: util.isString is not a function`) and `scripts/build-theme.js` line 9. After run `run_fc14da03…` passed patch, install, build, test and oracle. The verification is from November 24; this call only retrieved and re-checked it.
 - Updated `.kiro/specs/mcp-server/tasks.md` (task 9 ticked), `docs/STATUS.md` and `docs/submission-checklist.md`.
 - Not done: the official-rules check; recording the Kiro call on video. Nothing was pushed, published, deployed or paid for.
+
+### 23. Public-release preparation, November 29, 2026
+- Tool: Kiro IDE agent. Model as reported by the session: Claude Opus 5.5.
+- Human did: asked for local preparation for a public release and the Devpost submission: a hygiene and secret audit, the attribution fix, the README, `docs/devpost-submission.md`, and a full local verification gate. No push, publish, deploy or spend.
+- Agent did (reproduced):
+  - **Attribution.** Replaced the stale line under `## Limits` in `fixtures/github-recorded/node-sass-middleware-m2/ATTRIBUTION.md`, which said issues, pull requests and CI runs were not collected. The ingest/1 capture's line is correct for that capture and was left unchanged.
+  - **Audit** (`git grep` over all 407 tracked files):
+    - token patterns (`ghp_`, `github_pat_`, AWS, `sk-`, Slack, private keys) and auth headers with values: only two test canaries, used to prove that secrets are never logged;
+    - `GITHUB_TOKEN` assignments: only the PowerShell prompt example in STATUS, which reads the token from a secure prompt;
+    - host paths (`C:\Users`, `/c/Users`, `AppData`, the local username): none; `/home/node` appears only as the container path;
+    - no tracked `.db`, `.log`, cache, archive or `.env` file (only `.env.example`, names only).
+    - `git check-ignore` confirms `data/` is ignored. `.kiro/agents`, `hooks`, `prompts`, `specs` (8 specs) and `steering` (4 files) and the root `LICENSE` are tracked; `.kiro/settings/` is untracked and not ignored, as asked.
+    - Noted for the owner: commit metadata carries `sagorbro005 <sagorbro005@gmail.com>`.
+  - **Hook evidence re-read.** `data/hooks/domain-tests.log` has 16 lines: 15 Kiro `PostFileSave` runs (9 in session 19, 6 during milestone 2 on agent saves of domain files) and 1 manual run. `data/hooks/readiness.log` has one `PreTaskExec` line at 05:48:06 UTC. That log keeps no Kiro session data, and the line falls in the period when the stdin fix was being tested by hand, so it is **not** counted as an observed Kiro run.
+  - **Docs.** Rewrote `README.md` (features through milestones 2 and 6, 614 tests, `npm run readiness`, the Docker and pinned-image requirement for `/demo`, the MCP setup, real-versus-synthetic and static-analysis limits). Wrote `docs/devpost-submission.md` (Resurrection text, How Kiro was used, judges' walkthrough, video script and shot list). Updated the stale "Kiro features actually used" table at the top of this log, `docs/STATUS.md` and `docs/submission-checklist.md`.
+  - **Corrections made while drafting** (checked against the repository): the property count is 15, not the 13 first written; not every property has a non-vacuity assertion, so the text now names the ones that do.
+- Verification gate (Node 22.23.2, npm 12.0.1, 08:24 to 08:30 UTC):
+  - `npm run typecheck`: exit 0.
+  - `npm test`: 614 pass, 0 fail (contracts 61, domain 251, api 228, mcp 29, web 45).
+  - `npm run build:web`: built.
+  - `node scripts/smoke-web.mjs`: the first run exited 1 after the checks with only a Node stack footer, and the cause was not captured. The next 4 runs gave 31/31 each.
+  - `npm run readiness`: ready, 8/8 (Docker 29.9.2, pinned image present, API at 127.0.0.1:4180 ok, runner lock held by running process 1984).
+  - `node scripts/accept-web.mjs --skip-import` against the running server: 45/45 passed, 0 skipped, 0 focus issues. It ran one **real** container verification of the SYNTHETIC fixture, `ver_ac5422e22286ef7b576a5e73`: restored in 19 s, cache reused, 7/7 logs re-hashed, receipt v3 recomputed.
+  - Not run this session: `npm test` on Node 24.22.3.
+- Not done: the official-rules check, deployment, the public repository, the video, the Devpost submission. Nothing was pushed, published, deployed or paid for.
