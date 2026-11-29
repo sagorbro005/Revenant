@@ -12,6 +12,8 @@ export const KIND_LABEL: Record<string, string> = {
   selection_rationale: 'Reason for a dependency',
   runtime_mismatch: 'Node.js runtime',
   observed_failure: 'Measured failure',
+  last_known_good: 'Last known good',
+  adapter_mismatch: 'Adapter',
 };
 const ORIGIN_LABEL: Record<string, string> = {
   repository_record: 'repository record',
@@ -24,10 +26,21 @@ export function lineLabel(start: number, end: number): string {
 }
 
 /** `cite` renders the link or button that opens a citation's exact lines. */
-export function FindingCard({ finding: f, index, cite }: { finding: Finding; index: number; cite: (c: { recordId: string; path: string; startLine: number; endLine: number; sourceKind: string }) => ReactNode }) {
+export function FindingCard({
+  finding: f,
+  index,
+  cite,
+  as = 'li',
+}: {
+  finding: Finding;
+  index: number | null;
+  cite: (c: { recordId: string; path: string; startLine: number; endLine: number; sourceKind: string; url: string | null }) => ReactNode;
+  as?: 'li' | 'div';
+}) {
   const tag = f.status.replace(' ', '-');
+  const Tag = as;
   return (
-    <li id={`finding-${index}`} className={`panel finding status-${tag}`}>
+    <Tag {...(index === null ? {} : { id: `finding-${index}` })} className={`panel finding status-${tag}`}>
       <p className="row wrap">
         <span className={`badge status-badge status-${tag}`}>{f.status}</span>
         <span className="hint">{KIND_LABEL[f.kind] ?? f.kind} · {STATUS_HELP[f.status]}</span>
@@ -58,6 +71,6 @@ export function FindingCard({ finding: f, index, cite }: { finding: Finding; ind
           ))}
         </ul>
       )}
-    </li>
+    </Tag>
   );
 }

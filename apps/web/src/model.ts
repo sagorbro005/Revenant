@@ -16,6 +16,7 @@ export const SOURCE_LABEL: Record<string, string> = {
   issues: 'Issues',
   pull_requests: 'Pull requests',
   ci_runs: 'CI runs',
+  ci_jobs: 'CI job details',
 };
 
 export const STATE_LABEL: Record<string, string> = {
@@ -30,6 +31,7 @@ const NOT_COLLECTED_MEANS: Record<string, string> = {
   issues: 'Reported problems and maintainer discussion are unknown.',
   pull_requests: 'Proposed changes and review discussion are unknown.',
   ci_runs: 'Build and test history is unknown, so the last known good revision is unknown.',
+  ci_jobs: 'Job results of CI runs are unknown, so no run can establish a last known good revision.',
   commits: 'Commit history is unknown.',
   tags: 'Tags are unknown.',
   releases: 'Releases are unknown.',
@@ -52,11 +54,15 @@ export function unknowns(view: CollectionViewData): Unknown[] {
   }
   for (const c of view.coverage) {
     const label = SOURCE_LABEL[c.source] ?? c.source;
-    if (c.state === 'not_collected') out.push({ topic: label, text: `Not collected in this version. ${NOT_COLLECTED_MEANS[c.source] ?? ''}`.trim(), basis: `coverage: ${c.source} not_collected` });
+    if (c.state === 'not_collected') out.push({ topic: label, text: `Not collected. ${c.note} ${NOT_COLLECTED_MEANS[c.source] ?? ''}`.trim(), basis: `coverage: ${c.source} not_collected` });
     else if (c.state === 'truncated') {
       out.push({ topic: label, text: `Only ${c.returned ?? 0} were collected (limit ${c.requested ?? '?'}). Anything older is unknown.`, basis: `coverage: ${c.source} truncated` });
     } else if (c.state === 'partial') {
-      out.push({ topic: label, text: `${view.omissions.length} selected input(s) were not stored. Their contents are unknown. See Omitted inputs.`, basis: `coverage: ${c.source} partial` });
+      out.push({
+        topic: label,
+        text: c.source === 'files' ? `${view.omissions.length} selected input(s) were not stored. Their contents are unknown. See Omitted inputs.` : `Partly collected. ${c.note}`,
+        basis: `coverage: ${c.source} partial`,
+      });
     } else if (c.state === 'failed') {
       out.push({ topic: label, text: `Collection failed (${c.errorCode ?? 'unknown error'}). ${NOT_COLLECTED_MEANS[c.source] ?? ''}`.trim(), basis: `coverage: ${c.source} failed` });
     }
@@ -67,7 +73,11 @@ export function unknowns(view: CollectionViewData): Unknown[] {
     basis: 'collection limits',
   });
   out.push({ topic: 'File authorship', text: 'Unknown. Stored files have no author: file contents do not establish who wrote or approved them.', basis: 'records store author = null' });
-  out.push({ topic: 'Findings', text: 'Limited to three questions (imports of declared dependencies, the reason for an imported dependency, documented versus CI Node.js runtime) over the stored files only. Anything else is not analyzed.', basis: 'analyzer scope' });
+  out.push({
+    topic: 'Findings',
+    text: 'Limited to fixed questions over the stored records only: imports of declared dependencies, the reason for an imported dependency, documented versus CI Node.js runtime, documented versus imported adapter (Sass compilers and SQL drivers), and the last known good CI run within the scanned history. Anything else is not analyzed.',
+    basis: 'analyzer scope',
+  });
   out.push({ topic: 'Current behaviour', text: 'No build, install or test was run for this repository. Whether it works today is unknown.', basis: 'static analysis only' });
   return out;
 }

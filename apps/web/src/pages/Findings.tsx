@@ -1,5 +1,7 @@
 // Findings, checked-but-unpublished candidates and recovery steps. Everything shown is the gate's own output.
-import type { FindingsResponse } from '@revenant/contracts';
+// Order (HB-7.1): last known good, then drift (runtime and adapter), then the other findings.
+import type { Finding, FindingsResponse } from '@revenant/contracts';
+import type { ReactNode } from 'react';
 import { FindingCard, KIND_LABEL, lineLabel } from './FindingCards.tsx';
 import { useEffect, useState } from 'react';
 import { ApiError, api } from '../api.ts';
@@ -9,6 +11,116 @@ type State = { readonly kind: 'loading' } | { readonly kind: 'error'; readonly e
 
 function sourceHref(collectionId: string, recordId: string, start: number, end: number): string {
   return `/records/${recordId}?collection=${collectionId}&lines=${start === end ? start : `${start}-${end}`}`;
+}
+
+const DRIFT_KINDS = new Set(['runtime_mismatch', 'adapter_mismatch']);
+const RUN_REASON: Record<string, string> = {
+  run_not_success: 'the run did not complete with success',
+  not_push_on_default_branch: 'not a push to the default branch',
+  workflow_path: 'workflow file not under .github/workflows/',
+  jobs_not_fetched: 'job details not fetched',
+  jobs_incomplete: 'job list incomplete',
+  no_jobs: 'no jobs',
+  job_not_success: 'a job did not succeed',
+  contradictory_run: 'contradicted by another run of the same workflow',
+  off_chain: 'commit not on the first-parent chain',
+};
+const STOP_TEXT: Record<string, string> = {
+  root: 'reached the root commit',
+  window_boundary: 'reached the edge of the collected commit window',
+  invalid_graph: 'the commit graph was malformed',
+  not_collected: 'commit history was not collected',
+};
+
+/** Display-only reading of the cited ci_run record: job lines and the head SHA. The gate already checked every rule. */
+function citedRun(excerpt: string): { headSha: string | null; jobs: Array<{ name: string; conclusion: string; url: string }> } {
+  let headSha: string | null = null;
+  const jobs: Array<{ name: string; conclusion: string; url: string }> = [];
+  for (const line of excerpt.split('\n')) {
+    try {
+      if (line.startsWith('head_sha: ')) headSha = JSON.parse(line.slice(10)) as string;
+      if (line.startsWith('job: ')) {
+        const j = JSON.parse(line.slice(5)) as { name: unknown; conclusion: unknown; url: unknown };
+        if (typeof j.name === 'string' && typeof j.url === 'string' && /^https:\/\/github\.com\//.test(j.url)) jobs.push({ name: j.name, conclusion: String(j.conclusion), url: j.url });
+      }
+    } catch {
+      // Display only: an unreadable line is skipped. The gate is the control.
+    }
+  }
+  return { headSha, jobs };
+}
+
+function LastKnownGood({ result, cite }: { result: FindingsResponse['lastKnownGood']; cite: (c: Parameters<Parameters<typeof FindingCard>[0]['cite']>[0]) => ReactNode }) {
+  if (result.status === 'REJECTED') {
+    return (
+      <div className="panel finding">
+        <p><span className="badge">NOT PUBLISHED</span> The evidence gate did not publish a last known good result for this collection.</p>
+        <p className="mono">[{result.errors.map((e) => e.code).join(', ')}]</p>
+        <p className="hint">{result.errors.map((e) => e.detail).join(' ')}</p>
+      </div>
+    );
+  }
+  if (result.status === 'STATED') {
+    const c = result.citations[0];
+    const run = c === undefined ? { headSha: null, jobs: [] } : citedRun(c.excerpt);
+    return (
+      <>
+        <FindingCard finding={result} index={null} as="div" cite={cite} />
+        {run.headSha !== null && (
+          <p>
+            Commit <a href={`#commit-${run.headSha}`} className="mono">{run.headSha.slice(0, 12)}</a> in the project history below.
+          </p>
+        )}
+        {run.jobs.length > 0 && (
+          <ul aria-label="Jobs of the cited run">
+            {run.jobs.map((j) => (
+              <li key={j.url}>
+                <a href={j.url}>{j.name}</a>: <span className="run-pass">{j.conclusion}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </>
+    );
+  }
+  if (result.status !== 'NO EVIDENCE') return <FindingCard finding={result} index={null} as="div" cite={cite} />;
+  const h = result.searched.history;
+  return (
+    <div className="panel finding status-NO-EVIDENCE">
+      <p className="row wrap">
+        <span className="badge status-badge status-NO-EVIDENCE">NO EVIDENCE</span>
+        <span className="hint">Last known good · unknown within the scanned history</span>
+      </p>
+      <p className="claim">{result.text}</p>
+      {h !== undefined && (
+        <dl className="limits">
+          <dt>Scanned from</dt><dd className="mono break">{h.head}</dd>
+          <dt>Last scanned</dt><dd className="mono break">{h.lastScanned ?? 'none'}</dd>
+          <dt>Chain length</dt><dd>{h.chainLength} commit(s); stopped because it {STOP_TEXT[h.stop] ?? h.stop}</dd>
+          <dt>Runs</dt><dd>{h.runsCollected} collected, {h.runsOnChain} on the chain, {h.runsWithJobs} with job details</dd>
+          <dt>Coverage</dt><dd>{result.searched.coverage.partial ? 'Partial' : 'Complete'}: {result.searched.coverage.description}</dd>
+        </dl>
+      )}
+      {h !== undefined && h.rejected.length > 0 && (
+        <div className="table-wrap">
+          <table>
+            <caption className="hint">Runs checked and rejected</caption>
+            <thead><tr><th scope="col">Run</th><th scope="col">Commit</th><th scope="col">Chain position</th><th scope="col">Reason</th></tr></thead>
+            <tbody>
+              {h.rejected.map((r) => (
+                <tr key={r.runId}>
+                  <td className="mono">{r.runId}</td>
+                  <td className="mono">{r.chainPosition === null ? r.sha.slice(0, 12) : <a href={`#commit-${r.sha}`}>{r.sha.slice(0, 12)}</a>}</td>
+                  <td>{r.chainPosition ?? 'not on chain'}</td>
+                  <td>{RUN_REASON[r.reason] ?? r.reason} <span className="mono">[{r.reason}]</span></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
 }
 
 export function Findings({ collectionId }: { collectionId: string }) {
@@ -37,30 +149,55 @@ export function Findings({ collectionId }: { collectionId: string }) {
     );
   }
   const { data } = state;
+  const cite = (c: { recordId: string; path: string; startLine: number; endLine: number; sourceKind: string; url: string | null }) =>
+    c.sourceKind === 'ci_run' ? (
+      c.url === null ? <span className="mono">{c.path}</span> : <a href={c.url} className="mono">GitHub Actions run ({c.path})</a>
+    ) : (
+      <Link to={sourceHref(collectionId, c.recordId, c.startLine, c.endLine)} className="mono">
+        {c.path} {lineLabel(c.startLine, c.endLine)}
+      </Link>
+    );
+  const indexed = data.findings.map((f, i) => ({ f, i }));
+  const drift = indexed.filter((x) => DRIFT_KINDS.has(x.f.kind));
+  const other = indexed.filter((x) => !DRIFT_KINDS.has(x.f.kind));
+  const driftSuppressed = data.suppressed.filter((x) => DRIFT_KINDS.has(x.kind)).length;
+  const list = (items: Array<{ f: Finding; i: number }>) => (
+    <ol className="findings">
+      {items.map(({ f, i }) => <FindingCard key={i} finding={f} index={i} cite={cite} />)}
+    </ol>
+  );
   return (
     <>
       <p className="hint">
         Every finding below was produced by REVENANT’s evidence gate from stored records at commit <span className="mono">{data.snapshotSha.slice(0, 12)}</span>. The
         gate re-reads the cited bytes; a citation that does not support the claim is rejected. Scope: {data.coverage.description}
       </p>
-      {data.findings.length === 0 ? (
-        <p className="panel">The gate published no findings for this collection.</p>
-      ) : (
-        <ol className="findings">
-          {data.findings.map((f, i) => (
-            <FindingCard
-              key={i}
-              finding={f}
-              index={i}
-              cite={(c) => (
-                <Link to={sourceHref(collectionId, c.recordId, c.startLine, c.endLine)} className="mono">
-                  {c.path} {lineLabel(c.startLine, c.endLine)}
-                </Link>
-              )}
-            />
-          ))}
-        </ol>
-      )}
+      <section aria-labelledby="last-known-good" className="lead">
+        <h3 id="last-known-good" tabIndex={-1}>Last known good</h3>
+        <p className="hint">The nearest commit on the first-parent chain whose collected GitHub Actions push run, and every job of it, succeeded. This is what GitHub recorded; REVENANT did not run it.</p>
+        <LastKnownGood result={data.lastKnownGood} cite={cite} />
+      </section>
+
+      <section aria-labelledby="drift-title" className="lead">
+        <h3 id="drift-title">Drift</h3>
+        <p className="hint">Documentation compared with CI configuration (Node.js runtime) and with imported adapters (Sass compilers, SQL drivers), at the pinned commit.</p>
+        {drift.length === 0 ? (
+          <p className="panel">The gate published no drift finding.{driftSuppressed > 0 ? ` ${driftSuppressed} drift candidate(s) were checked and not published; see below.` : ''} This is not proof that no drift exists.</p>
+        ) : (
+          list(drift)
+        )}
+      </section>
+
+      <section aria-labelledby="other-findings-title">
+        <h3 id="other-findings-title">Other findings</h3>
+        {data.findings.length === 0 ? (
+          <p className="panel">The gate published no findings for this collection.</p>
+        ) : other.length === 0 ? (
+          <p className="panel">No other findings.</p>
+        ) : (
+          list(other)
+        )}
+      </section>
 
       {data.notes.length > 0 && (
         <ul className="hint">{data.notes.map((n) => <li key={n}>{n}</li>)}</ul>
@@ -73,7 +210,7 @@ export function Findings({ collectionId }: { collectionId: string }) {
         <p className="hint">
           The gate rejected the listed requests. They are shown so you can see why, and are not findings. “More rejected by the gate” counts other requests the
           gate turned down, such as README lines that only mention Node.js. “Skipped” counts candidate lines that were never sent to the gate because they matched
-          none of the three questions, such as imports of modules that are not declared dependencies.
+          none of the questions, such as imports of modules that are not declared dependencies.
         </p>
         {data.suppressed.length === 0 ? (
           <p>None worth listing.</p>

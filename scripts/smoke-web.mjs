@@ -1,5 +1,6 @@
 // Manual real-browser smoke test for the web UI (not part of npm test; no network, no new dependencies).
-// 1. Seeds a scratch database from the recorded capture (offline replay).
+// 1. Seeds a scratch database from the two recorded captures (offline replay): the ingest/1 capture (no CI, PR or
+//    issue responses) and the milestone 2 capture node-sass-middleware-m2.
 // 2. Starts the real server on 127.0.0.1:4181 with that database.
 // 3. Renders pages in a headless system browser (Edge or Chrome) and checks the DOM.
 // Usage: npm run build:web && node scripts/smoke-web.mjs [--screenshots <dir>]
@@ -37,6 +38,12 @@ const seed = spawnSync(process.execPath, [...node, 'apps/api/src/cli.ts', 'impor
 const collectionId = /Collection (col_[0-9a-f]{24})/.exec(seed.stdout)?.[1];
 if (seed.status !== 0 || collectionId === undefined) {
   console.error('Seeding failed:', seed.stdout, seed.stderr);
+  process.exit(1);
+}
+const seed2 = spawnSync(process.execPath, [...node, 'apps/api/src/cli.ts', 'import', '--recorded', 'node-sass-middleware-m2', '--db', db], { cwd: ROOT, encoding: 'utf8' });
+const m2Id = /Collection (col_[0-9a-f]{24})/.exec(seed2.stdout)?.[1];
+if (seed2.status !== 0 || m2Id === undefined) {
+  console.error('Seeding the milestone 2 capture failed:', seed2.stdout, seed2.stderr);
   process.exit(1);
 }
 
@@ -83,7 +90,7 @@ try {
   check('collection: repository name', col.includes('sass/node-sass-middleware'));
   check('collection: full pinned SHA', col.includes('f6c19edc966b73805c16755aabd201eef4fcc377'));
   check('collection: Not known section with CI unknown', col.includes('Not known') && col.includes('last known good revision is unknown'));
-  check('collection: three not-collected sources', (col.match(/>Not collected</g) ?? []).length === 3);
+  check('collection: four not-collected sources in a capture made before CI collection', (col.match(/>Not collected</g) ?? []).length === 4 && col.includes('Not in this capture'));
   check('collection: link to LICENSE source', col.includes(`/records/${license.recordId}?collection=${collectionId}`));
   const middleware = records.find((r) => r.path === 'middleware.js');
   check('findings: STATED import of node-sass from the gate', col.includes('STATED') && col.includes('imports "node-sass"'));
@@ -96,6 +103,24 @@ try {
   check('source: MIT text shown', src.includes('Permission is hereby granted'));
   check('source: shared range selected', src.includes('Selected lines 3–5.') && (src.match(/class="selected"/g) ?? []).length === 3);
   check('source: permalink anchored at the pinned SHA', src.includes('blob/f6c19edc966b73805c16755aabd201eef4fcc377/LICENSE#L3-L5'));
+
+  // Milestone 2: lead sections and the project history timeline.
+  const order = ['>Last known good<', '>Drift<', '>Other findings<', '>Project history<'].map((t) => col.indexOf(t));
+  check('collection: findings lead with Last known good, then Drift, then Other findings, then Project history', order.every((i, k) => i > 0 && (k === 0 || i > order[k - 1])));
+  check('last known good: bounded NO EVIDENCE when runs were not collected', col.includes('No last known good revision was established') && col.includes('CI runs were not collected'));
+  check('drift: no drift finding, and says that is not proof', col.includes('The gate published no drift finding.') && col.includes('not proof that no drift exists'));
+  const m2 = render(`/collections/${m2Id}`, 'collection-m2.png', '1280,4000');
+  const history = await (await fetch(`${BASE}/api/collections/${m2Id}/history`)).json();
+  check('history API: chain starts at the pinned head and stops at the window boundary', history.chain[0]?.sha === 'f6c19edc966b73805c16755aabd201eef4fcc377' && history.stop === 'window_boundary');
+  check('timeline: ordered list with one item per chain commit', m2.includes('aria-label="First-parent chain, newest first"') && history.chain.every((c) => m2.includes(`id="commit-${c.sha}"`)));
+  check('timeline: skip link before the list, target after it', m2.indexOf('href="#after-history"') > 0 && m2.indexOf('href="#after-history"') < m2.indexOf('First-parent chain, newest first') && m2.indexOf('id="after-history"') > m2.indexOf('First-parent chain, newest first'));
+  const parentLinks = (m2.match(/aria-label="parent \d, [0-9a-f]{12}"/g) ?? []).length;
+  check('timeline: in-window parents are in-page links with descriptive names', parentLinks > 0);
+  check('timeline: the oldest chain commit says its parent is outside the window', m2.includes('(outside the collected window)'));
+  const merged = history.chain.flatMap((c) => c.pullRequests).concat(history.otherCommits.flatMap((c) => c.pullRequests));
+  check('timeline: merged pull requests shown as links where GitHub reports their merge commit in the window', merged.every((p) => m2.includes(`href="${p.url}"`)), );
+  check('timeline: tags as milestones, not evidence', m2.includes('tag v0.') && m2.includes('not evidence of a working build'));
+  check('last known good (m2 capture): NO EVIDENCE with 0 runs collected', m2.includes('0 collected, 0 on the chain, 0 with job details'));
 
   render(`/collections/${collectionId}`, 'collection-500.png', '500,1400');
   const demo = render('/demo', 'demo.png');

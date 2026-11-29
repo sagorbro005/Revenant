@@ -73,6 +73,28 @@ const findings = {
   ],
 };
 
+const P1 = '1'.repeat(40);
+const P2 = '2'.repeat(40);
+const SIDE = '3'.repeat(40);
+const OUT = '4'.repeat(40);
+const commit = (sha: string, position: number | null, parents: Array<{ sha: string; inWindow: boolean }>, over: Record<string, unknown> = {}) => ({
+  sha, firstParentPosition: position, authorDate: '2019-05-01T00:00:00Z', summary: `Commit ${sha.slice(0, 4)}`, url: `https://github.com/sass/node-sass-middleware/commit/${sha}`,
+  parents, tags: [], releases: [], runs: [], pullRequests: [], ...over,
+});
+/** SYNTHETIC history response shaped like GET /api/collections/:id/history. */
+const history = {
+  collectionId: COL, repository: 'sass/node-sass-middleware', pinnedSha: SHA, defaultBranch: 'master',
+  chain: [
+    commit(SHA, 0, [{ sha: P1, inWindow: true }], { runs: [{ runId: 900, attempt: 1, workflowPath: '.github/workflows/ci.yml', workflowName: 'CI', event: 'push', status: 'completed', conclusion: 'failure', jobsState: 'not_fetched', url: 'https://github.com/sass/node-sass-middleware/actions/runs/900' }] }),
+    commit(P1, 1, [{ sha: P2, inWindow: true }, { sha: SIDE, inWindow: true }], { summary: 'Merge pull request #7 from x', pullRequests: [{ number: 7, title: 'Add feature', url: 'https://github.com/sass/node-sass-middleware/pull/7' }], runs: [{ runId: 800, attempt: 2, workflowPath: '.github/workflows/ci.yml', workflowName: 'CI', event: 'push', status: 'completed', conclusion: 'success', jobsState: 'fetched', url: 'https://github.com/sass/node-sass-middleware/actions/runs/800' }] }),
+    commit(P2, 2, [{ sha: OUT, inWindow: false }], { tags: ['v1.0.0'], releases: [{ tagName: 'v1.0.0', name: 'One', prerelease: false }] }),
+  ],
+  stop: 'window_boundary',
+  otherCommits: [commit(SIDE, null, [{ sha: P2, inWindow: true }], { summary: 'Side work #12' })],
+  coverage: [], counts: { pullRequests: 3, mergedPullRequestsInWindow: 1, issues: 2 },
+  notes: ['The order is first-parent ancestry from the pinned head. Dates are shown as context only and never decide the order.'],
+};
+
 type Handler = (url: string, init?: RequestInit) => { status: number; body: unknown };
 let handler: Handler;
 const calls: Array<{ url: string; method: string }> = [];
@@ -84,6 +106,7 @@ beforeEach(() => {
     if (url === `/api/collections/${COL}`) return { status: 200, body: view };
     if (url === `/api/collections/${COL}/records`) return { status: 200, body: records };
     if (url === `/api/collections/${COL}/findings`) return { status: 200, body: findings };
+    if (url === `/api/collections/${COL}/history`) return { status: 200, body: history };
     if (url.startsWith(`/api/records/${REC}`)) return { status: 200, body: record };
     return { status: 404, body: { error: { code: 'not_found', message: 'No such route.' } } };
   };
@@ -208,6 +231,7 @@ describe('Collection page: the file list never fails silently', () => {
       calls.push({ url, method: 'GET' });
       if (url === `/api/collections/${COL}`) return new Response(JSON.stringify(view), { status: 200 });
       if (url.endsWith('/findings')) return new Response(JSON.stringify(findings), { status: 200 });
+      if (url.endsWith('/history')) return new Response(JSON.stringify(history), { status: 200 });
       const out = r(url);
       if (out === 'network') throw new TypeError('Failed to fetch');
       return new Response(JSON.stringify(out.body), { status: out.status });
@@ -263,6 +287,7 @@ describe('Collection page: the file list never fails silently', () => {
     vi.stubGlobal('fetch', async (url: string) => {
       if (url === `/api/collections/${COL}`) return new Response(JSON.stringify(view), { status: 200 });
       if (url.endsWith('/findings')) return new Response(JSON.stringify(findings), { status: 200 });
+      if (url.endsWith('/history')) return new Response(JSON.stringify(history), { status: 200 });
       return new Promise<Response>((r) => { resolveFetch = r; });
     });
     at(`/collections/${COL}`);
@@ -284,7 +309,8 @@ describe('Findings on the collection page', () => {
     expect(await within(region()).findByText(/imports "node-sass"/)).toBeTruthy();
     expect(within(region()).getByText('STATED')).toBeTruthy();
     expect(within(region()).getByText('INFERRED')).toBeTruthy();
-    expect(within(region()).getByText('NO EVIDENCE')).toBeTruthy();
+    // One NO EVIDENCE for the rationale and one for last known good, each labelled in text.
+    expect(within(region()).getAllByText('NO EVIDENCE')).toHaveLength(2);
     const link = within(region()).getByRole('link', { name: 'middleware.js line 3' });
     expect(link.getAttribute('href')).toBe(`/records/${REC}?collection=${COL}&lines=3`);
     expect(within(region()).getByText("var sass = require('node-sass'),")).toBeTruthy();
@@ -535,5 +561,146 @@ describe('model helpers', () => {
     const topics = unknowns(view as never).map((u) => u.topic);
     expect(topics).not.toContain('Tags');
     expect(topics).toContain('CI runs');
+  });
+});
+
+describe('Milestone 2: last known good, drift and project history (mocked API; SYNTHETIC data)', () => {
+  const RUN_RECORD = [
+    '# revenant-ci-run: 1', 'run_id: 800', 'run_attempt: 2', 'workflow_path: ".github/workflows/ci.yml"', 'workflow_name: "CI"', `head_sha: "${P1}"`, 'head_branch: "master"',
+    'event: "push"', 'status: "completed"', 'conclusion: "success"', 'created_at: "2019-05-01T00:00:00Z"', 'html_url: "https://github.com/sass/node-sass-middleware/actions/runs/800"',
+    'jobs_state: "fetched"', 'jobs_total: 1', 'job: {"id":8001,"name":"build (20.x)","status":"completed","conclusion":"success","url":"https://github.com/sass/node-sass-middleware/actions/runs/800/job/8001"}',
+  ].join('\n');
+  const LKG_STATED = {
+    status: 'STATED', kind: 'last_known_good', origin: 'repository_record',
+    text: 'Last known good within the scanned history: commit 111111111111, first-parent position 1 from the pinned head f6c19edc966b. GitHub Actions run 800 (attempt 2) of .github/workflows/ci.yml ("CI") completed with conclusion success.',
+    citations: [{ evidenceId: 'ev_' + 'f'.repeat(24), recordId: 'rec_' + 'f'.repeat(24), repositoryId: 'github:18288647', snapshotSha: SHA, sourceKind: 'ci_run', path: 'actions/runs/800/attempts/2', startLine: 1, endLine: 15, contentDigest: H64, excerpt: RUN_RECORD, url: 'https://github.com/sass/node-sass-middleware/actions/runs/800' }],
+  };
+  const ADAPTER = {
+    status: 'INFERRED', kind: 'adapter_mismatch', relation: 'documented_adapter_differs',
+    text: 'Inference: the documentation names node-sass (README.md line 3) while the code imports sass (lib/build.js line 2).',
+    uncertainty: { establishes: 'The cited lines name different adapters.', doesNotEstablish: 'Which adapter actually runs, or that the difference causes any failure.', weakenedBy: ['Files that were not collected may load node-sass.'] },
+    citations: [
+      { evidenceId: 'ev_' + '1'.repeat(24), recordId: REC, repositoryId: 'github:18288647', snapshotSha: SHA, sourceKind: 'documentation', path: 'README.md', startLine: 3, endLine: 3, contentDigest: H64, excerpt: 'This project uses node-sass.', url: null },
+      { evidenceId: 'ev_' + '2'.repeat(24), recordId: REC, repositoryId: 'github:18288647', snapshotSha: SHA, sourceKind: 'source_file', path: 'lib/build.js', startLine: 2, endLine: 2, contentDigest: H64, excerpt: "const sass = require('sass');", url: null },
+    ],
+  };
+  const withFindings = (body: unknown, hist: unknown = history) => {
+    const base = handler;
+    handler = (url, init) => (url.endsWith('/findings') ? { status: 200, body } : url.endsWith('/history') ? (hist === 'error' ? { status: 500, body: { error: { code: 'internal_error', message: 'Internal error.' } } } : { status: 200, body: hist }) : base(url, init));
+  };
+  const lead = () => screen.getByRole('region', { name: 'Last known good' });
+  const driftRegion = () => screen.getByRole('region', { name: 'Drift' });
+  const historyRegion = () => screen.getByRole('region', { name: 'Project history' });
+
+  it('leads the findings with last known good, then drift, then the other findings', async () => {
+    at(`/collections/${COL}`);
+    await screen.findByText(/No last known good revision was established/);
+    const headings = within(screen.getByRole('region', { name: 'Findings' })).getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
+    expect(headings).toEqual(['Last known good', 'Drift', 'Other findings']);
+    expect(within(driftRegion()).getByText(/declares Node.js 20/)).toBeTruthy();
+    expect(within(screen.getByRole('region', { name: 'Other findings' })).queryByText(/declares Node.js 20/)).toBeNull();
+  });
+
+  it('verified: shows the STATED run with its GitHub run link, its jobs and an anchor to the commit in the timeline', async () => {
+    withFindings({ ...findings, lastKnownGood: LKG_STATED });
+    at(`/collections/${COL}`);
+    expect(await within(await screen.findByRole('region', { name: 'Last known good' })).findByText('STATED')).toBeTruthy();
+    const run = within(lead()).getByRole('link', { name: /GitHub Actions run/ });
+    expect(run.getAttribute('href')).toBe('https://github.com/sass/node-sass-middleware/actions/runs/800');
+    expect(within(lead()).getByRole('link', { name: 'build (20.x)' }).getAttribute('href')).toBe('https://github.com/sass/node-sass-middleware/actions/runs/800/job/8001');
+    expect(within(lead()).getByText('success')).toBeTruthy();
+    expect(within(lead()).getByRole('link', { name: P1.slice(0, 12) }).getAttribute('href')).toBe(`#commit-${P1}`);
+    expect(await screen.findByRole('list', { name: 'First-parent chain, newest first' })).toBeTruthy();
+    expect(document.getElementById(`commit-${P1}`)).not.toBeNull();
+  });
+
+  it('unknown: shows the bounded NO EVIDENCE with the scanned range, the counts, the rejected runs and the coverage', async () => {
+    const lkg = {
+      ...findings.lastKnownGood,
+      text: 'No last known good revision was established within the scanned history. The first-parent chain from f6c19edc966b was scanned for 3 commits.',
+      searched: { ...findings.lastKnownGood.searched, coverage: { partial: true, description: 'ci_jobs truncated: cap reached.' }, history: { head: SHA, lastScanned: P2, chainLength: 3, stop: 'window_boundary', runsCollected: 2, runsOnChain: 2, runsWithJobs: 1, rejected: [{ runId: 900, sha: SHA, chainPosition: 0, reason: 'run_not_success' }, { runId: 800, sha: P1, chainPosition: 1, reason: 'job_not_success' }] } },
+    };
+    withFindings({ ...findings, lastKnownGood: lkg });
+    at(`/collections/${COL}`);
+    await within(await screen.findByRole('region', { name: 'Last known good' })).findByText(/scanned for 3 commits/);
+    expect(within(lead()).getByText('NO EVIDENCE')).toBeTruthy();
+    expect(within(lead()).getByText(/3 commit\(s\); stopped because it reached the edge of the collected commit window/)).toBeTruthy();
+    expect(within(lead()).getByText('2 collected, 2 on the chain, 1 with job details')).toBeTruthy();
+    expect(within(lead()).getByText(/Partial: ci_jobs truncated/)).toBeTruthy();
+    const rows = within(within(lead()).getByRole('table')).getAllByRole('row');
+    expect(rows).toHaveLength(3);
+    expect(within(rows[2]!).getByText('[job_not_success]')).toBeTruthy();
+  });
+
+  it('a gate refusal is shown as not published, with its codes', async () => {
+    withFindings({ ...findings, lastKnownGood: { status: 'REJECTED', kind: 'last_known_good', errors: [{ code: 'incomplete_coverage', detail: 'A qualifying run exists.' }] } });
+    at(`/collections/${COL}`);
+    expect(await within(await screen.findByRole('region', { name: 'Last known good' })).findByText(/did not publish a last known good result/)).toBeTruthy();
+    expect(within(lead()).getByText('[incomplete_coverage]')).toBeTruthy();
+  });
+
+  it('drift: an adapter inference is listed under Drift with its limits; with no drift, says that is not proof', async () => {
+    withFindings({ ...findings, findings: [findings.findings[0], ADAPTER] });
+    at(`/collections/${COL}`);
+    expect(await within(await screen.findByRole('region', { name: 'Drift' })).findByText(/documentation names node-sass/)).toBeTruthy();
+    expect(within(driftRegion()).getByText('Which adapter actually runs, or that the difference causes any failure.')).toBeTruthy();
+    expect(within(driftRegion()).getByText(/^Adapter · /)).toBeTruthy();
+    cleanup();
+    withFindings({ ...findings, findings: [findings.findings[0]] });
+    at(`/collections/${COL}`);
+    expect(await within(await screen.findByRole('region', { name: 'Drift' })).findByText(/no drift finding.*not proof that no drift exists/)).toBeTruthy();
+  });
+
+  it('timeline: ancestry order, in-page parent links, outside-window parents, milestones, CI status as text and merged PRs', async () => {
+    at(`/collections/${COL}`);
+    const list = await screen.findByRole('list', { name: 'First-parent chain, newest first' });
+    const items = within(list).getAllByRole('listitem').filter((li) => li.classList.contains('commit'));
+    expect(items.map((li) => li.id)).toEqual([`commit-${SHA}`, `commit-${P1}`, `commit-${P2}`]);
+    const merge = items[1]!;
+    expect(within(merge).getByRole('link', { name: `parent 1, ${P2.slice(0, 12)}` }).getAttribute('href')).toBe(`#commit-${P2}`);
+    expect(within(merge).getByRole('link', { name: `parent 2, ${SIDE.slice(0, 12)}` }).getAttribute('href')).toBe(`#commit-${SIDE}`);
+    expect(within(merge).getByText('Merge pull request #7 from x')).toBeTruthy();
+    expect(within(merge).queryByRole('link', { name: /^#12$/ })).toBeNull();
+    expect(within(merge).getByRole('link', { name: '#7' }).getAttribute('href')).toBe('https://github.com/sass/node-sass-middleware/pull/7');
+    expect(within(merge).getByText('success')).toBeTruthy();
+    expect(within(merge).getByText(/\(attempt 2\)/)).toBeTruthy();
+    expect(within(items[0]!).getByText('failure')).toBeTruthy();
+    expect(within(items[0]!).getByText(/jobs not fetched/)).toBeTruthy();
+    expect(within(items[2]!).getByText('(outside the collected window)')).toBeTruthy();
+    expect(within(items[2]!).getByText('tag v1.0.0')).toBeTruthy();
+    expect(within(items[2]!).getByText(/not evidence of a working build/)).toBeTruthy();
+    expect(within(items[0]!).getByText(/context only, not the order/)).toBeTruthy();
+    expect(within(items[0]!).getByRole('link', { name: `Commit ${SHA.slice(0, 12)} on GitHub` }).getAttribute('href')).toBe(`https://github.com/sass/node-sass-middleware/commit/${SHA}`);
+    const others = screen.getByRole('list', { name: /Other collected commits/ });
+    expect(within(others).getByText('Side work #12')).toBeTruthy();
+  });
+
+  it('the skip link comes before the timeline and targets a focusable point after it', async () => {
+    at(`/collections/${COL}`);
+    const skip = await within(await screen.findByRole('region', { name: 'Project history' })).findByRole('link', { name: 'Skip project history' });
+    expect(skip.getAttribute('href')).toBe('#after-history');
+    const target = document.getElementById('after-history')!;
+    expect(target.getAttribute('tabindex')).toBe('-1');
+    const list = within(historyRegion()).getByRole('list', { name: 'First-parent chain, newest first' });
+    expect(skip.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(list.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('a failed history request shows an error with retry, never an empty history; an uncollected window says so', async () => {
+    withFindings(findings, 'error');
+    at(`/collections/${COL}`);
+    expect(await within(await screen.findByRole('region', { name: 'Project history' })).findByText(/could not be loaded \(internal_error\).*does not mean the project has no history/)).toBeTruthy();
+    expect(within(historyRegion()).getByRole('button', { name: 'Retry loading history' })).toBeTruthy();
+    cleanup();
+    withFindings(findings, { ...history, chain: [], otherCommits: [], stop: 'not_collected' });
+    at(`/collections/${COL}`);
+    expect(await within(await screen.findByRole('region', { name: 'Project history' })).findByText(/The commit window was not collected/)).toBeTruthy();
+    expect(within(historyRegion()).getByText('No first-parent chain to show.')).toBeTruthy();
+  });
+
+  it('refuses a history response that does not match the contract', async () => {
+    withFindings(findings, { ...history, stop: 'guessed' });
+    at(`/collections/${COL}`);
+    expect(await within(await screen.findByRole('region', { name: 'Project history' })).findByText(/invalid_response/)).toBeTruthy();
   });
 });

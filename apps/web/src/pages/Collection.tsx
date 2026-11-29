@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { ApiError, api, explainError } from '../api.ts';
 import { Link } from '../router.tsx';
 import { Findings } from './Findings.tsx';
+import { ProjectHistory } from './ProjectHistory.tsx';
 import { ORIGIN_LABEL, SOURCE_LABEL, STATE_LABEL, formatBytes, formatTime, shortSha, unknowns } from '../model.ts';
 
 /** The file list is loaded separately, so its failure can never look like an empty list. */
@@ -103,6 +104,37 @@ export function Collection({ id }: { id: string }) {
         {view.status === 'completed' ? <Findings collectionId={view.id} /> : <p className="panel">No findings: this collection did not complete.</p>}
       </section>
 
+      <section aria-labelledby="history-title">
+        <h2 id="history-title">Project history</h2>
+        {view.status === 'completed' ? <ProjectHistory collectionId={view.id} /> : <p className="panel">No history: this collection did not complete.</p>}
+      </section>
+
+      <section aria-labelledby="tags-title">
+        <h2 id="tags-title">Tags and releases, as observed</h2>
+        <p>
+          {view.commitsInWindow} commit(s) in the collected window. {view.tags.length} tag(s) and {view.releases.length} release(s) observed at{' '}
+          {formatTime(view.tags[0]?.observedAt ?? view.releases[0]?.observedAt ?? view.capturedAt)}. Tags and releases can change later; this is what GitHub reported then.
+        </p>
+        {view.releases.length > 0 && (
+          <div className="table-wrap">
+            <table>
+              <thead><tr><th scope="col">Release tag</th><th scope="col">Name</th><th scope="col">Published</th><th scope="col">Tagged commit</th></tr></thead>
+              <tbody>
+                {view.releases.map((r) => (
+                  <tr key={r.providerId}>
+                    <td className="mono">{r.tagName}</td>
+                    <td>{r.name ?? '—'}{r.prerelease ? ' (pre-release)' : ''}</td>
+                    <td>{formatTime(r.publishedAt)}</td>
+                    <td className="mono">{r.tagCommitSha === null ? 'unknown (tag not in this collection)' : shortSha(r.tagCommitSha)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+
       {repo !== null && (
         <section aria-labelledby="repo-title">
           <h2 id="repo-title">Repository, as reported by GitHub</h2>
@@ -186,31 +218,6 @@ export function Collection({ id }: { id: string }) {
                     <td className="mono">{o.path}</td>
                     <td>{o.reason}</td>
                     <td>{o.size === null ? 'unknown' : formatBytes(o.size)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
-
-      <section aria-labelledby="history-title">
-        <h2 id="history-title">Observed history</h2>
-        <p>
-          {view.commitsInWindow} commit(s) in the collected window. {view.tags.length} tag(s) and {view.releases.length} release(s) observed at{' '}
-          {formatTime(view.tags[0]?.observedAt ?? view.releases[0]?.observedAt ?? view.capturedAt)}. Tags and releases can change later; this is what GitHub reported then.
-        </p>
-        {view.releases.length > 0 && (
-          <div className="table-wrap">
-            <table>
-              <thead><tr><th scope="col">Release tag</th><th scope="col">Name</th><th scope="col">Published</th><th scope="col">Tagged commit</th></tr></thead>
-              <tbody>
-                {view.releases.map((r) => (
-                  <tr key={r.providerId}>
-                    <td className="mono">{r.tagName}</td>
-                    <td>{r.name ?? '—'}{r.prerelease ? ' (pre-release)' : ''}</td>
-                    <td>{formatTime(r.publishedAt)}</td>
-                    <td className="mono">{r.tagCommitSha === null ? 'unknown (tag not in this collection)' : shortSha(r.tagCommitSha)}</td>
                   </tr>
                 ))}
               </tbody>

@@ -286,7 +286,8 @@ try {
   } else {
     await go(`/collections/${citeId}`);
     await settle(30_000);
-    const link = await tabTo('collection', (a) => a.tag === 'a' && (a.href ?? '').includes('/records/') && a.section === 'findings-title', 600);
+    const FINDING_SECTIONS = ['findings-title', 'last-known-good', 'drift-title', 'other-findings-title'];
+    const link = await tabTo('collection', (a) => a.tag === 'a' && (a.href ?? '').includes('/records/') && FINDING_SECTIONS.includes(a.section), 600);
     check(`findings (${results.facts.citationCollection.origin}): a citation is reachable by Tab`, link !== null, describe(link));
     if (link !== null) {
       await press('Enter');
@@ -300,6 +301,52 @@ try {
       check('source: Tab cycle returns to the start', c2.returned, `${c2.stops.length} stops`);
     }
     if (collectionPath === null) collectionPath = `/collections/${citeId}`;
+  }
+
+  // ---- A2: milestone 2 lead sections and project history, keyboard only ------------------------------------------
+  let historyId = null;
+  for (const c of all) {
+    if (c.status !== 'completed') continue;
+    const h = await evaluate(`fetch('/api/collections/${c.id}/history').then((r) => r.ok ? r.json() : null)`);
+    if (h !== null && h.chain.length > 1) { historyId = c.id; results.facts.history = { id: c.id, origin: c.dataOrigin, chain: h.chain.length, other: h.otherCommits.length, stop: h.stop, mergedLinks: h.counts.mergedPullRequestsInWindow }; break; }
+  }
+  if (historyId === null) {
+    check('history: a completed collection with a first-parent chain is available', false, 'none stored');
+  } else {
+    await go(`/collections/${historyId}`);
+    await waitFor(`document.querySelector('ol.timeline') !== null && !/Checking stored records/.test(document.querySelector('main').innerText)`, 30_000, 'timeline rendered');
+    const order = await evaluate(`[...document.querySelectorAll('main h2, main h3')].map((h) => h.textContent.trim()).filter((t) => ['Last known good', 'Drift', 'Other findings', 'Project history'].includes(t))`);
+    check('collection: Last known good, Drift, Other findings, then Project history', JSON.stringify(order) === JSON.stringify(['Last known good', 'Drift', 'Other findings', 'Project history']), order.join(' > '));
+    const statuses = await evaluate(`[...document.querySelectorAll('.run-status, .status-badge, .state')].filter((e) => e.textContent.trim() === '').length`);
+    check('collection: every status is shown as text, not colour alone', statuses === 0, `${statuses} empty status element(s)`);
+    await audit('collection (history)');
+    await evaluate(`document.activeElement && document.activeElement.blur(); window.scrollTo(0, 0); true`);
+    const skip = await tabTo('collection (history)', (a) => a.tag === 'a' && a.name === 'Skip project history', 600);
+    check('history: the Skip project history link is reachable by Tab', skip !== null, describe(skip));
+    if (skip !== null) {
+      await press('Enter');
+      await sleep(300);
+      const at = await evaluate(`document.activeElement ? document.activeElement.id : null`);
+      check('history: Enter on the skip link moves focus past the timeline', at === 'after-history', String(at));
+      await press('Tab');
+      const next = await evaluate(`(() => { const e = document.activeElement; const list = document.querySelector('ol.timeline'); return e && list ? !list.contains(e) && !!(list.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING) : false; })()`);
+      check('history: the next Tab stop after skipping is after the timeline', next);
+    }
+    await evaluate(`document.activeElement && document.activeElement.blur(); window.scrollTo(0, 0); true`);
+    const parent = await tabTo('collection (history)', (a) => a.tag === 'a' && /^parent 1, /.test(a.name), 600);
+    check('history: a parent link (descriptive name) is reachable by Tab', parent !== null, describe(parent));
+    if (parent !== null) {
+      await press('Enter');
+      await sleep(300);
+      const landed = await evaluate(`({ id: document.activeElement ? document.activeElement.id : null, hash: location.hash })`);
+      check('history: Enter on a parent link focuses that commit in the timeline', landed.id !== null && `#${landed.id}` === parent.href && landed.hash === parent.href, `${parent.href} -> ${landed.id}`);
+    }
+    const cyc = await tabCycle('collection (history)');
+    results.facts.historyTabStops = cyc.stops.length;
+    check('collection (history): Tab cycle returns to the start (no keyboard trap)', cyc.returned, `${cyc.stops.length} stops`);
+    await shot('collection-history.png');
+    if (collectionPath === null) collectionPath = `/collections/${historyId}`;
+    results.facts.narrowHistoryPath = `/collections/${historyId}`;
   }
 
   // ---- B: controlled repair demo, keyboard only ----------------------------------------------------------------
@@ -347,8 +394,17 @@ try {
     await shot('demo.png');
   }
   await audit('demo');
-  const radio = await tabTo('demo', (a) => a.inputName === 'theme', 600);
-  check('demo: theme selector reachable by Tab', radio !== null, describe(radio));
+  // The theme selector and the receipt link exist only once a verification exists. With --skip-demo on a server that
+  // has none, these two checks are reported as skipped (not passed).
+  const hasVerification = await evaluate(`fetch('/api/demo').then((r) => r.json()).then((i) => (i.current ?? i.latest) != null)`);
+  if (!hasVerification) {
+    for (const name of ['demo: theme selector reachable by Tab', 'demo: receipt link reachable by Tab']) {
+      (results.skipped ??= []).push({ name, reason: 'no verification exists on this server' });
+      console.log(`SKIP  ${name} (no verification exists on this server)`);
+    }
+  }
+  const radio = hasVerification ? await tabTo('demo', (a) => a.inputName === 'theme', 600) : null;
+  if (hasVerification) check('demo: theme selector reachable by Tab', radio !== null, describe(radio));
   if (radio !== null) {
     const before = await evaluate(`document.querySelector('.swatch-preview')?.getAttribute('aria-label') ?? null`);
     await press('ArrowDown');
@@ -356,14 +412,16 @@ try {
     const after = await evaluate(`document.querySelector('.swatch-preview')?.getAttribute('aria-label') ?? null`);
     check('demo: arrow key changes the theme and its swatch', before !== null && after !== null && before !== after, `${before} -> ${after}`);
   }
-  const rec = await tabTo('demo', (a) => a.tag === 'a' && a.name === 'Download the verification receipt', 600);
-  check('demo: receipt link reachable by Tab', rec !== null);
+  if (hasVerification) {
+    const rec = await tabTo('demo', (a) => a.tag === 'a' && a.name === 'Download the verification receipt', 600);
+    check('demo: receipt link reachable by Tab', rec !== null);
+  }
   const c3 = await tabCycle('demo');
   check('demo: Tab cycle returns to the start', c3.returned, `${c3.stops.length} stops`);
 
   // ---- C: 360 px viewport --------------------------------------------------------------------------------------
   await narrow();
-  for (const [page, path] of [['home', '/'], ['collection', collectionPath], ['source', recordPath], ['demo', '/demo']]) {
+  for (const [page, path] of [['home', '/'], ['collection', collectionPath], ['collection (history)', results.facts.narrowHistoryPath ?? null], ['source', recordPath], ['demo', '/demo']]) {
     if (path === null) continue;
     await go(path);
     await settle();
@@ -389,6 +447,6 @@ for (const i of results.notes ?? []) (notesByKind[`${i.page}: ${i.kind}`] ??= ne
 for (const [k, s] of Object.entries(notesByKind)) console.log(`NOTE  ${k}: ${s.size} element(s), e.g. ${[...s].slice(0, 3).join(' | ')}`);
 results.finishedAt = new Date().toISOString();
 const failed = results.checks.filter((c) => !c.ok).length;
-console.log(`\n${results.checks.length - failed}/${results.checks.length} acceptance checks passed, ${results.issues.length} focus issues, using ${results.browser}`);
+console.log(`\n${results.checks.length - failed}/${results.checks.length} acceptance checks passed, ${(results.skipped ?? []).length} skipped, ${results.issues.length} focus issues, using ${results.browser}`);
 if (OUT !== null) writeFileSync(resolve(OUT), JSON.stringify(results, null, 2) + '\n');
 process.exit(failed === 0 && results.issues.length === 0 ? 0 : 1);
