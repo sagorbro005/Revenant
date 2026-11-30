@@ -425,3 +425,54 @@ The work was imported unchanged into git as commit `835baa7`.
   - Updated the MCP hint text, UI tests, smoke and acceptance scripts, README, STATUS and the Devpost draft. The dated November 23 acceptance record keeps the old label as it was then.
 - Checks (Node 22.23.2): `npm run typecheck` exit 0; `npm test` 614 pass, 0 fail; `npm run build:web` built; `node scripts/smoke-web.mjs` 32/32 (one new check). `accept-web.mjs` was not re-run after the rename.
 - Not done: fixing the session 24 review findings. Nothing was pushed.
+
+### 26. Live audit of sagorbro005/prompt-lab, November 30, 2026
+- Tool: Kiro IDE agent. Model as reported by the session: Claude Opus 5.5.
+- Human did: asked for an investigation of the owner's own public repository `https://github.com/sagorbro005/prompt-lab` with REVENANT, under the safety rules, and an independent accuracy check. Started the local API when the agent found it stopped (HTTP 000 at 07:24:43 UTC).
+- Agent did (reproduced):
+  - **Import.** `npm run revenant -- import https://github.com/sagorbro005/prompt-lab` at 07:31 UTC gave `col_06ab6ad5c5250951adae4f5d`: live GitHub read, pinned `e284261410a7dc4984f385510a6cc9f823393abd`, 11 GitHub requests, unauthenticated. Nothing from the repository was cloned, installed or run.
+  - **MCP.** Called through Kiro's MCP tools: `list_projects`, `get_revival_report`, `get_last_known_good_state`, `check_project_drift`, `get_recovery_plan`, and `search_project_evidence` for "Node.js" and "requirements.txt". Results:
+    - 0 findings (0 STATED, 0 INFERRED, 0 NO EVIDENCE);
+    - last known good: NO EVIDENCE (6 first-parent commits scanned to the root, 0 runs);
+    - no drift finding;
+    - 2 recovery steps, both not available;
+    - 2 literal search hits, `README.md` lines 56 and 73.
+  - **Audit.** Compared with the API (`/collections/:id`, `/records`, `/history`), 6 read-only GitHub API requests and 2 raw file downloads.
+    - Correct: repository ID, default branch, license, pinned SHA, 6 commits with their parent edges, 0 tags, 0 releases, 0 workflow runs, 1 open pull request, 0 issues.
+    - The stored `README.md` and `LICENSE` bytes equal GitHub's at the pinned SHA (same SHA-256 and git blob SHA, integrity verified).
+    - No Node claim or failure was invented.
+  - **Issues found** (not fixed in this session):
+    - A. Only 2 of 36 files were read. File selection is root-only, and the repository keeps its code in `frontend/` (Next.js) and `backend/` (Python). Nothing in the report said why.
+    - B. A false "omitted package.json" entry (`entrypoints_unavailable`) for a repository with no root `package.json`, which also made `files` coverage partial.
+    - C. HB-2.1 was not implemented for open pull requests: PR #1's head commit is the pinned commit, but it was not linked.
+- Not changed: no files. Nothing was pushed.
+
+### 27. Fixes for the session 24 review and the prompt-lab audit, November 30, 2026
+- Tool: Kiro IDE agent. Model as reported by the session: Claude Opus 5.5.
+- Human did: asked to fix every open bug from session 24 and issues A to C from session 26, with regression tests, keeping the root-Node.js MVP boundary.
+- Agent did (reproduced):
+  - **Gate fixes** (`packages/domain`):
+    - Bug 1: any documentation prose line that mentions another member of the adapter family now gives `meaning_mismatch`, affirmative or not.
+    - Bug 2: conditions and qualifiers ("if", "when", "older", "can", "only", and others) make a line non-affirmative.
+    - Bug 3: any load of the documented member blocks the inference: subpaths, `require.resolve`, template literals and `import()`. A subpath load of the imported member elsewhere is a context the gate cannot establish.
+    - Bug 4: a qualifying run that cannot be published is labelled `integrity_blocked` or `runs_not_collected`, never `contradictory_run`.
+    - Bug 5: each suppressed adapter entry keeps its own pointer and errors.
+    - Minor: citing a run when history or runs were not collected now answers NO EVIDENCE; a bad citation is still rejected first. `runsWithJobs` counts truncated job lists. STATED text discloses nearer runs with incomplete job lists.
+  - **Ingestion and API fixes:**
+    - PR and issue `html_url` values must be this repository's `/pull/N` or `/issues/N`. Others are not stored, and coverage becomes `partial` with a note.
+    - B: no `package.json` omission when the tree has no root `package.json`, decided from the tree, so a too-large root `package.json` is still reported.
+    - A: the files coverage note and a findings note state "REVENANT analyzes root Node.js/TypeScript files and .github/workflows/ only. It did not analyze nested subfolder packages or other ecosystems." They also list detected nested or other-ecosystem manifests (vendored `node_modules` excluded). The web "Not known" list always states this scope.
+    - C: `/history` also links PRs whose head commit is in the window, each link labelled `via: merge_commit` ("merged") or `via: head` ("PR head"). `counts.pullRequestHeadsInWindow` was added. An unmerged test-merge SHA is still never used. No migration: the links are a query.
+  - **Tests.** Domain +13, api +5 (new `audit-fixes.test.ts`, including a prompt-lab-shaped SYNTHETIC monorepo), mcp +1, web +2. Updated expectations: contracts fixture, the m2 replay, the history test, two-stage selection.
+    - Run against the unfixed domain source, the 11 new domain tests failed and the 73 old ones passed, so the new tests catch the bugs.
+    - `scripts/mutation-history-gate.mjs` gained 8 mutations, one per fix. One old mutation was retargeted at the rewritten ambiguity check.
+  - **Probe on a copy of the owner's database** (not the live file): with the new code, `col_06ab6ad5…` shows PR #1 as a "PR head" link on the pinned commit, and the scope note. The stored collection still has its old omission row: collections are immutable, so a re-import is needed to see fix B.
+- Checks:
+  - `npm run typecheck`: exit 0.
+  - `npm test`: 635 pass, 0 fail on Node 22.23.2 and 24.22.3 (contracts 61, domain 264, api 233, mcp 30, web 47).
+  - `npm run build:web`: built.
+  - Mutation check: 23/23.
+  - `node scripts/smoke-web.mjs`: 32/32.
+  - `accept-web.mjs --skip-import --skip-demo` against a scratch server on 4182 with the new code: 38/38, 2 skipped, 0 focus issues. Its database held both recorded captures and a fresh live import of `prompt-lab` (`col_362e639d…`, 9 requests). That import showed files `complete`, no omission and the scope note, but hit the rate limit at pull requests (0 of 60 left).
+  - The full `accept-web.mjs --skip-import` (with the demo) failed at the demo, because **Docker Desktop was stopped**: the button was disabled and no verification started (24/26). Not re-run.
+- Not done: a demo run with Docker; restarting the 4180 server, which still runs the earlier code. Nothing was pushed.

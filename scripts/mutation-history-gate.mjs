@@ -18,9 +18,18 @@ const muts = [
   ['src/evidence-gate.ts', "  if (qualifying.length > 0) {", '  if (false) {', 'empty request hides evidence'],
   ['src/evidence-gate.ts', "  if (manifest.declared.includes(a)) return", '  if (false) return', 'adapter: both declared allowed'],
   ['src/evidence-gate.ts', "        if (module === a) {", '        if (false) {', 'adapter: both imported allowed'],
-  ['src/evidence-gate.ts', "        if (other !== null && other !== a && adapterFamilyOf(other) === family) {", '        if (false) {', 'adapter: ambiguous docs allowed'],
+  ['src/evidence-gate.ts', '        if (other !== undefined) {', '        if (false) {', 'adapter: ambiguous docs allowed'],
   ['src/evidence-gate.ts', "  if (ADAPTER_NEGATION.test(line)) return null;", '', 'adapter: negation ignored'],
   ['src/evidence-gate.ts', "      if (TEST_PATH.test(record.path)) return fail(", '      if (false) return fail(', 'adapter: test files allowed'],
+  // Session 24 review fixes.
+  ['src/evidence-gate.ts', "const other = adapterNamesIn(line).find((n) => n !== a && adapterFamilyOf(n) === family);", 'const other = readDocumentedAdapter(line) !== null && readDocumentedAdapter(line) !== a ? readDocumentedAdapter(line)! : undefined;', 'bug 1: only affirmative mentions count'],
+  ['src/evidence-gate.ts', "|or|if|when|whenever|", '|or|', 'bug 2: conditional wording accepted'],
+  ['src/evidence-gate.ts', "const module = packageRoot(specifier);", 'const module = specifier;', 'bug 3: subpath loads ignored'],
+  ['src/evidence-gate.ts', "require(?:\\s*\\.\\s*resolve)?\\s*\\(", 'require\\(', 'bug 3: require.resolve ignored'],
+  ['src/evidence-gate.ts', "reason: r.reason ?? blocked }))", "reason: r.reason ?? ('contradictory_run' as const) }))", 'bug 4: blocked run blamed'],
+  ['src/evidence-gate.ts', "if (history === undefined || chain === null || !history.runsCollected) return searchForLastKnownGood(ctx, scan);", "if (history === undefined || chain === null || !history.runsCollected) return rejected('last_known_good', [gateError('incomplete_coverage', 'x', id)]);", 'minor: not collected rejects'],
+  ['src/evidence-gate.ts', "r.run.jobsState === 'fetched' || r.run.jobsState === 'truncated'", "r.run.jobsState === 'fetched'", 'minor: truncated not counted'],
+  ['src/analysis.ts', "        last = { result: ask(module, 'adapter_mismatch', [d.id, c.id]), c };", "        last = { result: ask(module, 'adapter_mismatch', [d.id, c.id]), c: adapterImports.find((x) => x.module === module)! };", 'bug 5: pointer from another candidate'],
 ];
 let killed = 0;
 for (const [file, from, to, name] of muts) {

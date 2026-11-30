@@ -323,6 +323,22 @@ export async function collect(options: CollectOptions): Promise<CollectionResult
   };
 }
 
+/** The analysis boundary of this version, stated wherever a collection could look like more was analysed. */
+export const SCOPE_BOUNDARY =
+  'REVENANT analyzes root Node.js/TypeScript files and .github/workflows/ only. It did not analyze nested subfolder packages or other ecosystems.';
+/** Prefix of the files coverage note that lists manifests outside that boundary. findings.ts reads it back. */
+export const NOT_ANALYZED_PREFIX = 'Not analyzed (outside the root Node.js scope):';
+const OTHER_MANIFEST = /(?:^|\/)(?:package\.json|requirements\.txt|pyproject\.toml|setup\.py|Pipfile|go\.mod|Cargo\.toml|Gemfile|composer\.json|pom\.xml|build\.gradle)$/;
+const MAX_LISTED = 10;
+
+/** Manifests in the tree that this version does not analyze: nested package.json files and other ecosystems' manifests. */
+export function manifestsOutsideScope(entries: readonly TreeEntry[]): string[] {
+  return entries
+    .filter((e) => e.type === 'blob' && e.path !== 'package.json' && OTHER_MANIFEST.test(e.path) && !/(?:^|\/)node_modules\//.test(e.path))
+    .map((e) => e.path)
+    .sort();
+}
+
 interface FilesPhase {
   readonly files: FileData[];
   readonly omissions: Omission[];
@@ -390,10 +406,19 @@ async function collectFiles(options: CollectOptions, repository: CollectedReposi
     const stage2 = selectStage2(entries, manifest.entryPoints, taken, limits, limits.files - stage1.selected.length);
     omissions.push(...stage2.omissions);
     stage2Candidates = stage2.selected;
-  } else {
-    entryPointsSkipped = true;
-    omissions.push({ path: 'package.json', reason: 'entrypoints_unavailable', size: manifestCandidate?.size ?? null, gitBlobSha: manifestCandidate?.sha ?? null });
   }
+  // Decided from the tree, not from the selection: a root package.json that is too large is never selected, but it exists.
+  const rootManifest = entries.find((e) => e.path === 'package.json' && e.type === 'blob');
+  const noRootManifest = rootManifest === undefined;
+  if (manifest === null || !manifest.ok) {
+    if (!noRootManifest) {
+      // A root package.json exists but was not selected, fetched, decoded or parsed, so its entry points are unknown.
+      entryPointsSkipped = true;
+      omissions.push({ path: 'package.json', reason: 'entrypoints_unavailable', size: manifestCandidate?.size ?? rootManifest.size ?? null, gitBlobSha: manifestCandidate?.sha ?? rootManifest.sha });
+    }
+    // With no root package.json in the tree there is nothing to omit: the entry-point stage does not apply.
+  }
+  const outside = manifestsOutsideScope(entries);
 
   for (const candidate of stage1.selected) {
     if (candidate === manifestCandidate) continue;
@@ -414,9 +439,15 @@ async function collectFiles(options: CollectOptions, repository: CollectedReposi
       requested: limits.files,
       returned: files.length,
       note:
-        omissions.length === 0
+        (omissions.length === 0
           ? `${files.length} selected files stored.`
-          : `${files.length} selected files stored. ${omissions.length} omitted (${reasonText}).${entryPointsSkipped ? ' Entry-point stage skipped.' : ''}`,
+          : `${files.length} selected files stored. ${omissions.length} omitted (${reasonText}).${entryPointsSkipped ? ' Entry-point stage skipped.' : ''}`) +
+        (noRootManifest ? ' No root package.json in the tree, so the entry-point stage did not apply and no dependency questions can be asked.' : '') +
+        (outside.length > 0
+          ? ` ${NOT_ANALYZED_PREFIX} ${outside.slice(0, MAX_LISTED).join(', ')}${outside.length > MAX_LISTED ? ` and ${outside.length - MAX_LISTED} more` : ''}. ${SCOPE_BOUNDARY}`
+          : noRootManifest
+            ? ` ${SCOPE_BOUNDARY}`
+            : ''),
       errorCode: firstErrorCode,
     },
   };

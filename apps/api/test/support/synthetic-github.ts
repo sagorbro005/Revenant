@@ -56,6 +56,8 @@ export interface SyntheticPull {
   headSha: string;
   draft?: boolean;
   updatedAt?: string;
+  /** Override the URL GitHub would report (to test validation). */
+  htmlUrl?: string;
 }
 
 export interface SyntheticIssue {
@@ -65,6 +67,8 @@ export interface SyntheticIssue {
   /** Served with a pull_request field, as GitHub lists PRs in the issues endpoint. */
   isPullRequest?: boolean;
   updatedAt?: string;
+  /** Override the URL GitHub would report (to test validation). */
+  htmlUrl?: string;
 }
 
 export interface SyntheticRepo {
@@ -346,7 +350,7 @@ export class SyntheticGitHub implements Transport {
           state: x.state,
           draft: x.draft ?? false,
           title: x.title,
-          html_url: `${webBase}/pull/${x.number}`,
+          html_url: x.htmlUrl ?? `${webBase}/pull/${x.number}`,
           created_at: '2021-01-01T00:00:00Z',
           updated_at: x.updatedAt ?? '2021-02-01T00:00:00Z',
           closed_at: x.state === 'closed' ? '2021-02-01T00:00:00Z' : null,
@@ -367,7 +371,7 @@ export class SyntheticGitHub implements Transport {
           number: x.number,
           state: x.state,
           title: x.title,
-          html_url: `${webBase}/${x.isPullRequest === true ? 'pull' : 'issues'}/${x.number}`,
+          html_url: x.htmlUrl ?? `${webBase}/${x.isPullRequest === true ? 'pull' : 'issues'}/${x.number}`,
           created_at: '2021-01-01T00:00:00Z',
           updated_at: x.updatedAt ?? '2021-03-01T00:00:00Z',
           closed_at: x.state === 'closed' ? '2021-03-01T00:00:00Z' : null,

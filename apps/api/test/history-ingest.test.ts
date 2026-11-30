@@ -316,7 +316,9 @@ describe('GET /api/collections/:id/history and findings over HTTP', () => {
       assert.equal(m.summary, 'Merge pull request #7 from somewhere', 'first line only; #7 is text, not a link');
       assert.deepEqual(m.parents, [{ sha: merge[2]!.sha, inWindow: true }, { sha: side.sha, inWindow: true }]);
       assert.deepEqual(m.runs.map((r) => [r.runId, r.conclusion, r.jobsState]), [[700, 'success', 'fetched']]);
-      assert.deepEqual(m.pullRequests.map((p) => p.number), [7]);
+      assert.deepEqual(m.pullRequests.map((p) => [p.number, p.via]), [[7, 'merge_commit']]);
+      // PR 7's head commit is the side commit, which is in the window, so it also gets a "PR head" link there (HB-2.1).
+      assert.deepEqual(h.otherCommits[0]!.pullRequests.map((p) => [p.number, p.via]), [[7, 'head']]);
       assert.deepEqual(h.chain[2]!.tags, ['v1.0.0']);
       assert.equal(h.chain[2]!.releases[0]!.tagName, 'v1.0.0');
       assert.equal(h.chain[3]!.parents[0]!.inWindow, true);

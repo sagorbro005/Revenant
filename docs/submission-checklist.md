@@ -1,6 +1,6 @@
 # Submission checklist (Kiroween 2026)
 
-Status as of November 29, 2026, after the public-release preparation. Sources: the blueprint's submission table (`REVENANT-Kiroween-2026-Plan.md` section 1) and the current repository state. **The official rules have not been read**: https://kiroween.devpost.com/rules returned HTTP 403 to the fetch tool. Every item below must be re-checked against them. Nothing here claims eligibility or compliance.
+Status as of November 30, 2026, after the prompt-lab audit and the review fixes (build log sessions 26 and 27; 635 tests). Sources: the blueprint's submission table (`REVENANT-Kiroween-2026-Plan.md` section 1) and the current repository state. **The official rules have not been read**: https://kiroween.devpost.com/rules returned HTTP 403 to the fetch tool. Every item below must be re-checked against them. Nothing here claims eligibility or compliance.
 
 Dates are Dhaka time, from the blueprint and not re-checked on Devpost:
 - Kiro credit request deadline: **December 2, 2:00 a.m.**
@@ -33,6 +33,12 @@ Dates are Dhaka time, from the blueprint and not re-checked on Devpost:
 | D6 | Judges' instructions: URL, what to click, what is synthetic, limits | **Drafted** in `docs/devpost-submission.md` for a local run. The live URL is a placeholder until D1. |
 | D7 | Frozen release tag and judging deployment | Not done |
 | D8 | Devpost draft saved early | Not done |
+
+## Before the final tag
+
+- Start Docker Desktop and re-run `node scripts/accept-web.mjs --skip-import` with the demo: on November 30 it could not run (Docker stopped).
+- Restart the server on 4180, so it serves the fixed code.
+- Optionally re-import `sagorbro005/prompt-lab` when the rate limit allows, to show fix B on a live collection (stored collections are immutable).
 
 ## Gaps against the blueprint's judging notes (optional, owner's choice)
 

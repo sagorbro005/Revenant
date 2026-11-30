@@ -86,12 +86,12 @@ const history = {
   collectionId: COL, repository: 'sass/node-sass-middleware', pinnedSha: SHA, defaultBranch: 'master',
   chain: [
     commit(SHA, 0, [{ sha: P1, inWindow: true }], { runs: [{ runId: 900, attempt: 1, workflowPath: '.github/workflows/ci.yml', workflowName: 'CI', event: 'push', status: 'completed', conclusion: 'failure', jobsState: 'not_fetched', url: 'https://github.com/sass/node-sass-middleware/actions/runs/900' }] }),
-    commit(P1, 1, [{ sha: P2, inWindow: true }, { sha: SIDE, inWindow: true }], { summary: 'Merge pull request #7 from x', pullRequests: [{ number: 7, title: 'Add feature', url: 'https://github.com/sass/node-sass-middleware/pull/7' }], runs: [{ runId: 800, attempt: 2, workflowPath: '.github/workflows/ci.yml', workflowName: 'CI', event: 'push', status: 'completed', conclusion: 'success', jobsState: 'fetched', url: 'https://github.com/sass/node-sass-middleware/actions/runs/800' }] }),
+    commit(P1, 1, [{ sha: P2, inWindow: true }, { sha: SIDE, inWindow: true }], { summary: 'Merge pull request #7 from x', pullRequests: [{ number: 7, title: 'Add feature', url: 'https://github.com/sass/node-sass-middleware/pull/7', via: 'merge_commit' }, { number: 9, title: 'Open work', url: 'https://github.com/sass/node-sass-middleware/pull/9', via: 'head' }], runs: [{ runId: 800, attempt: 2, workflowPath: '.github/workflows/ci.yml', workflowName: 'CI', event: 'push', status: 'completed', conclusion: 'success', jobsState: 'fetched', url: 'https://github.com/sass/node-sass-middleware/actions/runs/800' }] }),
     commit(P2, 2, [{ sha: OUT, inWindow: false }], { tags: ['v1.0.0'], releases: [{ tagName: 'v1.0.0', name: 'One', prerelease: false }] }),
   ],
   stop: 'window_boundary',
   otherCommits: [commit(SIDE, null, [{ sha: P2, inWindow: true }], { summary: 'Side work #12' })],
-  coverage: [], counts: { pullRequests: 3, mergedPullRequestsInWindow: 1, issues: 2 },
+  coverage: [], counts: { pullRequests: 3, mergedPullRequestsInWindow: 1, pullRequestHeadsInWindow: 1, issues: 2 },
   notes: ['The order is first-parent ancestry from the pinned head. Dates are shown as context only and never decide the order.'],
 };
 
@@ -638,6 +638,14 @@ describe('Milestone 2: last known good, drift and project history (mocked API; S
     expect(within(rows[2]!).getByText('[job_not_success]')).toBeTruthy();
   });
 
+  it('a qualifying run blocked by another record\'s integrity failure is labelled with that blocker, not a rule it met', async () => {
+    const lkg = { ...findings.lastKnownGood, searched: { ...findings.lastKnownGood.searched, history: { head: SHA, lastScanned: P1, chainLength: 2, stop: 'root', runsCollected: 2, runsOnChain: 1, runsWithJobs: 1, rejected: [{ runId: 800, sha: P1, chainPosition: 1, reason: 'integrity_blocked' }] } } };
+    withFindings({ ...findings, lastKnownGood: lkg });
+    at(`/collections/${COL}`);
+    expect(await within(await screen.findByRole('region', { name: 'Last known good' })).findByText(/meets every rule, but another run record failed its integrity check/)).toBeTruthy();
+    expect(within(lead()).getByText('[integrity_blocked]')).toBeTruthy();
+  });
+
   it('a gate refusal is shown as not published, with its codes', async () => {
     withFindings({ ...findings, lastKnownGood: { status: 'REJECTED', kind: 'last_known_good', errors: [{ code: 'incomplete_coverage', detail: 'A qualifying run exists.' }] } });
     at(`/collections/${COL}`);
@@ -668,6 +676,10 @@ describe('Milestone 2: last known good, drift and project history (mocked API; S
     expect(within(merge).getByText('Merge pull request #7 from x')).toBeTruthy();
     expect(within(merge).queryByRole('link', { name: /^#12$/ })).toBeNull();
     expect(within(merge).getByRole('link', { name: '#7' }).getAttribute('href')).toBe('https://github.com/sass/node-sass-middleware/pull/7');
+    // Each link says how it was established, as text.
+    expect(within(merge).getByText('merged')).toBeTruthy();
+    expect(within(merge).getByRole('link', { name: '#9' })).toBeTruthy();
+    expect(within(merge).getByText('PR head')).toBeTruthy();
     expect(within(merge).getByText('success')).toBeTruthy();
     expect(within(merge).getByText(/\(attempt 2\)/)).toBeTruthy();
     expect(within(items[0]!).getByText('failure')).toBeTruthy();
@@ -708,5 +720,13 @@ describe('Milestone 2: last known good, drift and project history (mocked API; S
     withFindings(findings, { ...history, stop: 'guessed' });
     at(`/collections/${COL}`);
     expect(await within(await screen.findByRole('region', { name: 'Project history' })).findByText(/invalid_response/)).toBeTruthy();
+  });
+});
+
+describe('Analysis scope disclosure (prompt-lab audit)', () => {
+  it('the Not known list always states the root Node.js scope', async () => {
+    at(`/collections/${COL}`);
+    const notKnown = await screen.findByRole('region', { name: 'Not known' });
+    expect(within(notKnown).getByText(/REVENANT analyzes root Node.js\/TypeScript files and .github\/workflows\/ only. It did not analyze nested subfolder packages or other ecosystems/)).toBeTruthy();
   });
 });

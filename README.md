@@ -10,7 +10,7 @@ REVENANT investigates abandoned public GitHub repositories and helps restore the
 |---|---|
 | Evidence gate (`packages/domain`) | The only place claim logic lives. API, web UI and MCP serialize its output. Fails closed: wrong repository or revision, digest mismatch, wrong span, wrong source kind or unestablished context are rejected, never published. |
 | Read-only GitHub ingestion, SQLite, CLI and local API (`apps/api`) | GET-only requests to `api.github.com`, Zod-validated, with a 45-request budget. A collection pins the default-branch head and stores up to 100 commits, tags, releases and at most 30 selected files of up to 100 KiB, each with its digest. Immutable records. |
-| History archaeology (milestone 2) | One page of push workflow runs on the default branch, job details of up to 8 candidate runs, one page of pull requests and one page of issues. A first-parent commit timeline (`GET /api/collections/:id/history`). Pull requests link to commits only when merged with a merge commit in the window. |
+| History archaeology (milestone 2) | One page of push workflow runs on the default branch, job details of up to 8 candidate runs, one page of pull requests and one page of issues. A first-parent commit timeline (`GET /api/collections/:id/history`). Pull requests link to commits only through GitHub metadata: "merged" when their merge commit is in the window, "PR head" when their head commit is. An unmerged pull request's test-merge SHA is never used. |
 | Findings | Imports of declared dependencies (STATED); the reason for an imported dependency (STATED from an accepted decision record, else NO EVIDENCE); documented versus CI Node.js runtime (INFERRED); documented versus imported adapter, for Sass compilers and SQL drivers (INFERRED); **last known good** (STATED only "within the scanned history": the nearest first-parent commit whose push run and every job of it succeeded, as GitHub recorded it; otherwise NO EVIDENCE with the scanned range and rejected runs). Recovery steps are proposals and are never executed. |
 | Browser interface (`apps/web`) | Import a public repository (marked "Static investigation only": imported code is never executed or automatically repaired); collection page with coverage, an explicit "Not known" list, findings led by Last known good and Drift, a keyboard-accessible project history timeline, and a source view that opens each citation at its exact lines. |
 | Controlled repair demo (`/demo`, labelled **Try a sample repair** in the UI) | For the labelled **SYNTHETIC fixture** `revival-sass-demo` only. **Run sample repair** runs the before and after checks in offline, non-root containers on a pinned Node 24.22.3 image, shows the measured failure, the patch and its digest, the verdict, and a receipt. The fixture is broken on purpose; it is not a discovered failure. |
@@ -36,7 +36,7 @@ docker pull node:24.22.3-bookworm@sha256:9d266751ca3d7fdbe651c878ffd5ad0a42fed49
 
 ```sh
 npm ci --ignore-scripts
-npm test                    # 614 tests (including fast-check property tests), no network
+npm test                    # 635 tests (including fast-check property tests), no network
 npm run typecheck           # strict TypeScript, 0 diagnostics
 npm run readiness           # read-only report: Node, dependencies, web build, LICENSE, Docker, image, API, runner lock
 
@@ -69,7 +69,7 @@ The recorded captures in [fixtures/github-recorded/node-sass-middleware](./fixtu
 npm test --prefix packages/domain
 ```
 
-On November 29, 2026 this ran 251 tests, all passing, on Node 22.23.2 and 24.22.3 (38 on November 22). The public entry point is `createClaimReport(scope, store, request)`. The application supplies the repository, pinned revision and evidence store. The untrusted caller supplies only a claim kind and evidence IDs; it can never supply quotes, URLs, SHAs or line numbers.
+On November 30, 2026 this ran 264 tests, all passing, on Node 22.23.2 and 24.22.3 (38 on November 22). The public entry point is `createClaimReport(scope, store, request)`. The application supplies the repository, pinned revision and evidence store. The untrusted caller supplies only a claim kind and evidence IDs; it can never supply quotes, URLs, SHAs or line numbers.
 
 ## Rules
 

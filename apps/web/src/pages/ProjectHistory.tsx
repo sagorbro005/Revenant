@@ -80,11 +80,11 @@ function CommitItem({ c, inChain }: { c: HistoryCommit; inChain: boolean }) {
         </dd>
         {c.pullRequests.length > 0 && (
           <>
-            <dt>Merged pull requests</dt>
+            <dt>Pull requests</dt>
             <dd>
               <ul className="inline-list">
                 {c.pullRequests.map((p) => (
-                  <li key={p.number}><a href={p.url}>#{p.number}</a> {p.title}</li>
+                  <li key={`${p.number}-${p.via}`}><a href={p.url}>#{p.number}</a> {p.title} <span className="badge pr-role">{p.via === 'merge_commit' ? 'merged' : 'PR head'}</span></li>
                 ))}
               </ul>
             </dd>
@@ -124,7 +124,7 @@ export function ProjectHistory({ collectionId }: { collectionId: string }) {
     <>
       <p>
         {h.chain.length} commit(s) on the first-parent chain from the pinned head, newest first. {STOP_TEXT[h.stop]} {h.otherCommits.length} other collected commit(s).{' '}
-        {h.counts.pullRequests} pull request(s) collected, {h.counts.mergedPullRequestsInWindow} merged into this window; {h.counts.issues} issue(s) collected.
+        {h.counts.pullRequests} pull request(s) collected: {h.counts.mergedPullRequestsInWindow} merged into this window, {h.counts.pullRequestHeadsInWindow} with their head commit in this window; {h.counts.issues} issue(s) collected.
       </p>
       <ul className="hint">{h.notes.map((n) => <li key={n}>{n}</li>)}</ul>
       <p><a href="#after-history" className="skip-inline">Skip project history</a></p>

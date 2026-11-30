@@ -806,11 +806,26 @@ export function listPullRequestLinks(db: Db, collectionId: string): Array<{ sha:
     .all(collectionId) as Array<{ sha: string; number: number; title: string; url: string }>;
 }
 
-export function historyCounts(db: Db, collectionId: string): { pullRequests: number; mergedPullRequestsInWindow: number; issues: number } {
+/**
+ * Pull requests whose head commit is in the window (HB-2.1, "PR head"). GitHub metadata, merged or not. An unmerged
+ * PR's merge_commit_sha (a test merge) is never used for a link.
+ */
+export function listPullRequestHeadLinks(db: Db, collectionId: string): Array<{ sha: string; number: number; title: string; url: string }> {
+  return db
+    .prepare(
+      `SELECT pr.head_sha AS sha, pr.number, pr.title, pr.html_url AS url FROM collection_pull_requests pr
+       WHERE pr.collection_id = ? AND EXISTS (SELECT 1 FROM collection_commits c WHERE c.collection_id = pr.collection_id AND c.sha = pr.head_sha)
+       ORDER BY pr.number`,
+    )
+    .all(collectionId) as Array<{ sha: string; number: number; title: string; url: string }>;
+}
+
+export function historyCounts(db: Db, collectionId: string): { pullRequests: number; mergedPullRequestsInWindow: number; pullRequestHeadsInWindow: number; issues: number } {
   const n = (sql: string) => (db.prepare(sql).get(collectionId) as { n: number }).n;
   return {
     pullRequests: n('SELECT COUNT(*) AS n FROM collection_pull_requests WHERE collection_id = ?'),
     mergedPullRequestsInWindow: n('SELECT COUNT(*) AS n FROM collection_pr_links WHERE collection_id = ?'),
+    pullRequestHeadsInWindow: n('SELECT COUNT(*) AS n FROM collection_pull_requests pr WHERE pr.collection_id = ? AND EXISTS (SELECT 1 FROM collection_commits c WHERE c.collection_id = pr.collection_id AND c.sha = pr.head_sha)'),
     issues: n('SELECT COUNT(*) AS n FROM collection_issues WHERE collection_id = ?'),
   };
 }

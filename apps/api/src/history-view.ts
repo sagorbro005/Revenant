@@ -4,7 +4,7 @@
 import { firstParentChain } from '@revenant/domain';
 import type { HistoryCommit, HistoryResponse } from '@revenant/contracts';
 import type { Db } from './db/open.ts';
-import { getCollection, getWindowCommits, historyCounts, listPullRequestLinks, listRuns } from './db/store.ts';
+import { getCollection, getWindowCommits, historyCounts, listPullRequestHeadLinks, listPullRequestLinks, listRuns } from './db/store.ts';
 
 const SUMMARY_CAP = 200;
 
@@ -20,7 +20,10 @@ export function collectionHistory(db: Db, collectionId: string): HistoryResult {
   const { chain, stop } = window.length === 0 ? { chain: [] as string[], stop: 'not_collected' as const } : firstParentChain(window, view.pinnedSha);
   const position = new Map(chain.map((sha, i) => [sha, i]));
   const runs = listRuns(db, collectionId);
-  const prs = listPullRequestLinks(db, collectionId);
+  const prs = [
+    ...listPullRequestLinks(db, collectionId).map((p) => ({ ...p, via: 'merge_commit' as const })),
+    ...listPullRequestHeadLinks(db, collectionId).map((p) => ({ ...p, via: 'head' as const })),
+  ].sort((a, b) => a.number - b.number || (a.via < b.via ? -1 : 1));
 
   const toView = (c: (typeof window)[number]): HistoryCommit => {
     const first = c.message.split(/\r?\n/, 1)[0] ?? '';
@@ -36,14 +39,14 @@ export function collectionHistory(db: Db, collectionId: string): HistoryResult {
       runs: runs
         .filter((r) => r.headSha === c.sha)
         .map((r) => ({ runId: r.runId, attempt: r.attempt, workflowPath: r.workflowPath, workflowName: r.workflowName, event: r.event, status: r.status, conclusion: r.conclusion, jobsState: r.jobsState, url: r.url })),
-      pullRequests: prs.filter((p) => p.sha === c.sha).map((p) => ({ number: p.number, title: p.title, url: p.url })),
+      pullRequests: prs.filter((p) => p.sha === c.sha).map((p) => ({ number: p.number, title: p.title, url: p.url, via: p.via })),
     };
   };
   const bySha = new Map(window.map((c) => [c.sha, c]));
   const notes = [
     'The order is first-parent ancestry from the pinned head. Dates are shown as context only and never decide the order.',
     'Tags and releases are milestones. They do not show that a build worked.',
-    'A pull request is linked only when it was merged and GitHub reports its merge commit in this window. Issues are not linked to commits in this version.',
+    'A pull request is linked to a commit in two ways only, both from GitHub metadata: "merged" when it was merged and its merge commit is in this window, and "PR head" when its head commit is in this window (merged or not). An unmerged pull request\'s test-merge SHA is never used. Issues are not linked to commits in this version.',
     'Commit summaries are untrusted author text. A "#N" in a summary is a mention, not a link.',
   ];
   if (stop === 'window_boundary') notes.push('The chain reaches the edge of the collected window; older history was not collected.');

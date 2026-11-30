@@ -249,23 +249,25 @@ export function analyzeCollection(input: AnalysisInput): Analysis {
     const families = new Set([...d.names].map((n) => adapterFamilyOf(n)));
     const modules = [...new Set(adapterImports.map((c) => c.module))].filter((m) => families.has(adapterFamilyOf(m)) && !(d.names.size === 1 && d.names.has(m)));
     for (const module of modules) {
-      let last: ClaimResult | null = null;
+      // Keep each result with the candidate that produced it, so a suppressed entry never shows one candidate's
+      // pointer with another candidate's errors.
+      let last: { result: ClaimResult; c: (typeof adapterImports)[number] } | null = null;
       for (const c of adapterImports.filter((x) => x.module === module)) {
-        last = ask(module, 'adapter_mismatch', [d.id, c.id]);
-        if (last.status !== 'REJECTED') break;
+        last = { result: ask(module, 'adapter_mismatch', [d.id, c.id]), c };
+        if (last.result.status !== 'REJECTED') break;
       }
       if (last === null) continue;
-      if (last.status !== 'REJECTED') findings.push(last);
-      else if (last.errors.every((e) => e.code === 'meaning_mismatch' && e.evidenceId === d.id)) unlistedRejections += 1;
+      const { result, c } = last;
+      if (result.status !== 'REJECTED') findings.push(result);
+      else if (result.errors.every((e) => e.code === 'meaning_mismatch' && e.evidenceId === d.id)) unlistedRejections += 1;
       else {
-        const c = adapterImports.find((x) => x.module === module)!;
         suppressed.push({
           kind: 'adapter_mismatch',
           subject: module,
           evidenceIds: [d.id, c.id],
           pointers: pointers([d.id, c.id]),
-          errors: last.errors,
-          why: explain(last.errors, `The documentation and the code may name different adapters, but the gate could not establish it (${last.errors.map((e) => e.code).join(', ')}).`),
+          errors: result.errors,
+          why: explain(result.errors, `The documentation and the code may name different adapters, but the gate could not establish it (${result.errors.map((e) => e.code).join(', ')}).`),
         });
       }
     }

@@ -184,6 +184,25 @@ describe('REVENANT MCP server: reports, evidence and plans (recorded capture of 
     assert.match(drift.summary, /not proof that no drift exists/);
     assert.equal((await call('check_project_drift', { projectId: `col_${'0'.repeat(24)}` })).isError, true);
   });
+  it('SYNTHETIC repository without a root package.json (prompt-lab layout): no invented claims, scope stated, no false omission', async () => {
+    const files = [
+      { path: 'README.md', content: '# x\n\n- Node.js 18+\n' },
+      { path: 'frontend/package.json', content: '{"name":"frontend"}\n' },
+      { path: 'backend/requirements.txt', content: 'fastapi\n' },
+    ];
+    const github = new SyntheticGitHub(defaultRepo({ files }));
+    const { call, app, collectionId } = await world({ github });
+    const report = await call('get_revival_report', { projectId: collectionId });
+    assert.equal(report.isError, false, report.text);
+    assert.deepEqual(report.data.findings, []);
+    assert.deepEqual(report.data.omittedInputs, { count: 0, byReason: {} });
+    assert.equal(report.data.coverage.find((c: { source: string }) => c.source === 'files').state, 'complete');
+    assert.ok(report.data.analysis.notes.some((n: string) => n.includes('did not analyze nested subfolder packages or other ecosystems') && n.includes('Detected but not analyzed: backend/requirements.txt, frontend/package.json.')));
+    const web = FindingsResponseSchema.parse((await app.inject({ method: 'GET', url: `/api/collections/${collectionId}/findings` })).json());
+    assert.deepEqual(report.data.analysis.notes, web.notes, 'notes are passed through verbatim');
+    const drift = await call('check_project_drift', { projectId: collectionId });
+    assert.deepEqual(drift.data.findings, []);
+  });
   it('SYNTHETIC repository: a STATED last known good and an INFERRED adapter drift come back verbatim from the API', async () => {
     const commits = linearCommits(4);
     const files = [

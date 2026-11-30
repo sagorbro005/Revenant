@@ -140,8 +140,11 @@ export const HistoryCommitSchema = z.object({
       url: z.string().url(),
     }),
   ),
-  /** Merged PRs whose merge commit is this commit (GitHub metadata). Nothing else creates a link. */
-  pullRequests: z.array(z.object({ number: z.number().int().positive(), title: z.string(), url: z.string().url() })),
+  /**
+   * PRs linked to this commit by GitHub metadata only: `merge_commit` = merged, and this is its merge commit;
+   * `head` = this is the PR's head commit (HB-2.1, "PR head"). Nothing else creates a link.
+   */
+  pullRequests: z.array(z.object({ number: z.number().int().positive(), title: z.string(), url: z.string().url(), via: z.enum(['merge_commit', 'head']) })),
 });
 
 export const HistoryResponseSchema = z.object({
@@ -154,7 +157,12 @@ export const HistoryResponseSchema = z.object({
   stop: z.enum(['root', 'window_boundary', 'invalid_graph', 'not_collected']),
   otherCommits: z.array(HistoryCommitSchema),
   coverage: z.array(CoverageEntrySchema),
-  counts: z.object({ pullRequests: z.number().int().nonnegative(), mergedPullRequestsInWindow: z.number().int().nonnegative(), issues: z.number().int().nonnegative() }),
+  counts: z.object({
+    pullRequests: z.number().int().nonnegative(),
+    mergedPullRequestsInWindow: z.number().int().nonnegative(),
+    pullRequestHeadsInWindow: z.number().int().nonnegative(),
+    issues: z.number().int().nonnegative(),
+  }),
   notes: z.array(z.string()),
 });
 export type HistoryResponse = z.infer<typeof HistoryResponseSchema>;

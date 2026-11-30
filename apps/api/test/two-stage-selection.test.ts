@@ -75,11 +75,13 @@ describe('Two-stage selection: package.json is fetched and validated before entr
     }
   });
 
-  it('skips stage 2 when package.json is missing', async () => {
+  it('skips stage 2 when package.json is missing, without inventing an omitted package.json', async () => {
     const db = memoryDb();
     const view = await runImport(db, withFiles((f) => f.filter((x) => x.path !== 'package.json')));
     assert.equal(paths(db, view.id).includes('src/index.js'), false);
-    assert.ok(view.omissions.some((o) => o.path === 'package.json' && o.reason === 'entrypoints_unavailable'));
+    // The repository has no root package.json, so nothing was omitted (prompt-lab audit, issue B).
+    assert.equal(view.omissions.some((o) => o.path === 'package.json'), false);
+    assert.match(view.coverage.find((c) => c.source === 'files')!.note, /No root package\.json in the tree/);
   });
 
   it('skips stage 2 when package.json exceeds the size limit', async () => {

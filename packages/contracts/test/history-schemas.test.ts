@@ -37,7 +37,7 @@ describe('Milestone 2 finding schemas', () => {
 
 describe('History response schema', () => {
   const commit = { sha: SHA, firstParentPosition: 0, authorDate: null, summary: 's', url: null, parents: [{ sha: SHA2, inWindow: false }], tags: [], releases: [], runs: [], pullRequests: [] };
-  const ok = { collectionId: 'col_x', repository: 'o/r', pinnedSha: SHA, defaultBranch: 'main', chain: [commit], stop: 'window_boundary', otherCommits: [], coverage: [], counts: { pullRequests: 0, mergedPullRequestsInWindow: 0, issues: 0 }, notes: [] };
+  const ok = { collectionId: 'col_x', repository: 'o/r', pinnedSha: SHA, defaultBranch: 'main', chain: [commit], stop: 'window_boundary', otherCommits: [], coverage: [], counts: { pullRequests: 0, mergedPullRequestsInWindow: 0, pullRequestHeadsInWindow: 0, issues: 0 }, notes: [] };
   it('accepts a well-formed view', () => {
     assert.ok(HistoryResponseSchema.safeParse(ok).success);
   });

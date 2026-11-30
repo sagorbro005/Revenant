@@ -149,6 +149,13 @@ export interface SearchedRecord {
   readonly result: 'not_eligible' | 'no_matching_decision' | 'integrity_failed' | 'not_qualifying';
 }
 
+/**
+ * Why a scanned run is not the last known good. `integrity_blocked` and `runs_not_collected` mark a run that meets every
+ * rule on its own but cannot be published, because another ci_run record failed its integrity check or the run
+ * coverage says runs were not collected. They never blame the run itself.
+ */
+export type ScanReason = RunRejection | 'off_chain' | 'integrity_blocked' | 'runs_not_collected';
+
 /** The bounded first-parent scan behind a last_known_good NO EVIDENCE result. */
 export interface HistoryScan {
   readonly head: string;
@@ -158,7 +165,7 @@ export interface HistoryScan {
   readonly runsCollected: number;
   readonly runsOnChain: number;
   readonly runsWithJobs: number;
-  readonly rejected: ReadonlyArray<{ readonly runId: number; readonly sha: string; readonly chainPosition: number | null; readonly reason: RunRejection | 'off_chain' }>;
+  readonly rejected: ReadonlyArray<{ readonly runId: number; readonly sha: string; readonly chainPosition: number | null; readonly reason: ScanReason }>;
 }
 
 export interface NoEvidenceClaim {
@@ -506,7 +513,7 @@ function claimObservedFailure(ctx: Context, items: EvidenceItem[]): ClaimResult 
 // ---------------------------------------------------------------------------
 // last_known_good (milestone 2, HB-4)
 
-const RUN_REASON_TEXT: Record<RunRejection | 'off_chain', string> = {
+const RUN_REASON_TEXT: Record<ScanReason, string> = {
   run_not_success: 'the run did not complete with conclusion success',
   not_push_on_default_branch: 'the run was not a push to the default branch',
   workflow_path: 'the workflow file is not under .github/workflows/',
@@ -516,6 +523,8 @@ const RUN_REASON_TEXT: Record<RunRejection | 'off_chain', string> = {
   job_not_success: 'at least one job did not complete with conclusion success',
   contradictory_run: 'another run of the same workflow for the same commit did not succeed',
   off_chain: 'its commit is not on the scanned first-parent chain',
+  integrity_blocked: 'it meets every rule, but another collected ci_run record failed its integrity check, so the nearest and contradiction rules cannot be checked',
+  runs_not_collected: 'it meets every rule, but the run coverage says CI runs were not collected',
 };
 
 const STOP_TEXT: Record<HistoryScan['stop'], string> = {
@@ -577,9 +586,9 @@ function claimLastKnownGood(ctx: Context, items: EvidenceItem[]): ClaimResult {
   if (!checked.ok) return rejected('last_known_good', [checked.error]);
   const id = checked.citation.evidenceId;
   const { history, chain } = scan;
-  if (history === undefined || chain === null || !history.runsCollected) {
-    return rejected('last_known_good', [gateError('incomplete_coverage', 'No trusted commit history and run coverage were provided, so the run cannot be placed in the history.', id)]);
-  }
+  // Without trusted history, or when the coverage says runs were not collected, the answer is always NO EVIDENCE (HB-4.5),
+  // whatever is cited. The cited record was still checked above, so a bad citation is rejected first.
+  if (history === undefined || chain === null || !history.runsCollected) return searchForLastKnownGood(ctx, scan);
   if (chain.stop === 'invalid_graph') {
     return rejected('last_known_good', [gateError('relation_not_satisfied', 'The collected commit graph is malformed (a cycle or an invalid parent), so no first-parent chain can be established.', id)]);
   }
@@ -612,6 +621,7 @@ function claimLastKnownGood(ctx: Context, items: EvidenceItem[]): ClaimResult {
 
   const run = entry.run;
   const unexamined = scan.runs.filter((r) => r.position !== null && r.position < position && r.reason === 'jobs_not_fetched').length;
+  const incompleteNearer = scan.runs.filter((r) => r.position !== null && r.position < position && r.reason === 'jobs_incomplete').length;
   const cov = history.runsCoverage;
   const jobs = run.jobs.map((j) => `${JSON.stringify(j.name)} (${j.conclusion})`).join(', ');
   return {
@@ -624,6 +634,7 @@ function claimLastKnownGood(ctx: Context, items: EvidenceItem[]): ClaimResult {
       `completed with conclusion success, and all ${run.jobs.length} ${run.jobs.length === 1 ? 'job' : 'jobs'} of that attempt completed with success: ${jobs}. ` +
       (run.runAttempt > 1 ? 'Earlier attempts of this run were not fetched. ' : '') +
       (unexamined > 0 ? `${unexamined} nearer ${unexamined === 1 ? 'run' : 'runs'} passed at the run level but job details were not examined. ` : '') +
+      (incompleteNearer > 0 ? `${incompleteNearer} nearer ${incompleteNearer === 1 ? 'run has' : 'runs have'} an incomplete job list, so ${incompleteNearer === 1 ? 'it' : 'they'} could not be checked. ` : '') +
       `No nearer commit on the scanned chain has a qualifying collected run. This is what GitHub recorded for that run; it does not show that the commit builds today. ` +
       `Run coverage was ${cov.partial ? 'partial' : 'complete'}: ${cov.description}`,
     citations: [checked.citation],
@@ -633,7 +644,10 @@ function claimLastKnownGood(ctx: Context, items: EvidenceItem[]): ClaimResult {
 function searchForLastKnownGood(ctx: Context, scan: RunScan): ClaimResult {
   const { scope, store } = ctx;
   const { history, chain } = scan;
-  const qualifying = history !== undefined && chain !== null && chain.stop !== 'invalid_graph' && scan.unreadable.length === 0 ? scan.runs.filter((r) => r.reason === null) : [];
+  const publishable = history !== undefined && history.runsCollected && chain !== null && chain.stop !== 'invalid_graph' && scan.unreadable.length === 0;
+  const qualifying = publishable ? scan.runs.filter((r) => r.reason === null) : [];
+  // A run that meets every rule but cannot be published is labelled with the actual blocker, never with a rule it meets.
+  const blocked: ScanReason = history === undefined || !history.runsCollected ? 'runs_not_collected' : 'integrity_blocked';
   if (qualifying.length > 0) {
     const ids = new Set(qualifying.map((r) => r.record.id));
     const evidence = store.evidence.filter((e) => ids.has(e.recordId)).map((e) => e.id);
@@ -649,7 +663,7 @@ function searchForLastKnownGood(ctx: Context, scan: RunScan): ClaimResult {
   const stop: HistoryScan['stop'] = chain === null ? 'not_collected' : chain.stop;
   const scanned = chain?.chain ?? [];
   const rejectedRuns = scan.runs
-    .map((r) => ({ runId: r.run.runId, sha: r.run.headSha, chainPosition: r.position, reason: r.reason ?? ('contradictory_run' as const) }))
+    .map((r) => ({ runId: r.run.runId, sha: r.run.headSha, chainPosition: r.position, reason: r.reason ?? blocked }))
     .sort((a, b) => (a.chainPosition ?? Infinity) - (b.chainPosition ?? Infinity) || a.runId - b.runId);
   const historyScan: HistoryScan = {
     head: scope.snapshotSha,
@@ -658,7 +672,8 @@ function searchForLastKnownGood(ctx: Context, scan: RunScan): ClaimResult {
     stop,
     runsCollected: scan.records.length,
     runsOnChain: scan.runs.filter((r) => r.position !== null).length,
-    runsWithJobs: scan.runs.filter((r) => r.run.jobsState === 'fetched').length,
+    // Examined = a job list was fetched, complete or not.
+    runsWithJobs: scan.runs.filter((r) => r.run.jobsState === 'fetched' || r.run.jobsState === 'truncated').length,
     rejected: rejectedRuns,
   };
   const runsCollected = history?.runsCollected ?? false;
@@ -722,7 +737,9 @@ export function adapterFamilyOf(name: string): AdapterFamily | null {
 
 const TEST_PATH = /(?:^|\/)(?:test|tests|__tests__|spec|specs)\/|\.(?:test|spec)\.[cm]?[jt]sx?$/i;
 const ADAPTER_VERB = /\b(?:uses|requires|is built with|compiles with|depends on)\s+(?:the\s+)?[`'"]?([A-Za-z0-9@][A-Za-z0-9@/._-]*)/i;
-const ADAPTER_NEGATION = /\b(?:not|no|no longer|never|instead|without|formerly|previously|used to|deprecated|replaced?|migrat\w*|switch\w*|unless|optional(?:ly)?|or)\b|n't\b/i;
+// Negations, alternatives, conditions and qualifiers. A line with any of them is not an affirmative statement of the adapter.
+const ADAPTER_NEGATION =
+  /\b(?:not|no|no longer|never|instead|without|formerly|previously|used to|deprecated|replaced?|migrat\w*|switch\w*|unless|optional(?:ly)?|or|if|when|whenever|once|until|while|where|either|except|may|might|can|could|should|would|older|legacy|earlier|previous|prior|some|sometimes|only)\b|n't\b/i;
 const PACKAGE_TOKEN = /[A-Za-z0-9@][A-Za-z0-9@/._-]*/g;
 
 /** Every known adapter named in the line by its exact package name, in order. */
@@ -752,7 +769,14 @@ function importContextProblem(path: string, lines: readonly string[], topLevel: 
   return null;
 }
 
-const LOOSE_IMPORT = /(?:require\(\s*|from\s+|import\s*\(?\s*)['"]([^'"]+)['"]/g;
+// Any load of a module by a literal specifier: require, require.resolve, import, import(), from, with ' " or `.
+const LOOSE_IMPORT = /(?:require(?:\s*\.\s*resolve)?\s*\(\s*|from\s+|import\s*\(?\s*)(['"`])([^'"`$]+)\1/g;
+
+/** The package a specifier loads: "node-sass/package.json" -> "node-sass", "@scope/pkg/x" -> "@scope/pkg". */
+function packageRoot(specifier: string): string {
+  const parts = specifier.split('/');
+  return specifier.startsWith('@') ? parts.slice(0, 2).join('/') : parts[0]!;
+}
 
 function inferAdapterMismatch(ctx: Context, items: EvidenceItem[]): ClaimResult {
   const countError = checkCount(items, 2, 2);
@@ -796,10 +820,12 @@ function inferAdapterMismatch(ctx: Context, items: EvidenceItem[]): ClaimResult 
       const prose = documentationProseLines(record.path, lines);
       if (prose === null) continue;
       for (const [i, line] of lines.entries()) {
-        const other = prose[i] ? readDocumentedAdapter(line) : null;
-        if (other !== null && other !== a && adapterFamilyOf(other) === family) {
+        if (!prose[i]) continue;
+        // Any mention counts, affirmative or not ("We migrated to sass", "Both node-sass and sass are supported").
+        const other = adapterNamesIn(line).find((n) => n !== a && adapterFamilyOf(n) === family);
+        if (other !== undefined) {
           return rejected('adapter_mismatch', [
-            gateError('meaning_mismatch', `The documentation is ambiguous: ${record.path} line ${i + 1} names "${other}", and the cited line names "${a}".`),
+            gateError('meaning_mismatch', `The documentation is ambiguous: ${record.path} line ${i + 1} mentions "${other}", and the cited line names "${a}".`),
           ]);
         }
       }
@@ -808,12 +834,13 @@ function inferAdapterMismatch(ctx: Context, items: EvidenceItem[]): ClaimResult 
     const topLevel = topLevelCodeLines(lines);
     for (const [i, line] of lines.entries()) {
       for (const m of line.matchAll(LOOSE_IMPORT)) {
-        const module = m[1]!;
+        const specifier = m[2]!;
+        const module = packageRoot(specifier);
         if (adapterFamilyOf(module) !== family) continue;
         if (module === a) {
-          return rejected('adapter_mismatch', [gateError('relation_not_satisfied', `${record.path} line ${i + 1} also loads "${a}", so both members are imported.`)]);
+          return rejected('adapter_mismatch', [gateError('relation_not_satisfied', `${record.path} line ${i + 1} also loads "${specifier}", so both members are imported.`)]);
         }
-        if (readImportedModule(line) !== module || importContextProblem(record.path, lines, topLevel, i) !== null) {
+        if (specifier !== module || readImportedModule(line) !== module || importContextProblem(record.path, lines, topLevel, i) !== null) {
           return rejected('adapter_mismatch', [
             gateError(
               'relation_not_satisfied',

@@ -261,7 +261,13 @@ export async function collectHistory(input: HistoryInput): Promise<HistoryPhase>
   } else {
     try {
       const page = await client.listPullRequests(fullName, limits.pullRequests);
+      let badUrls = 0;
       for (const p of page.data) {
+        // Stored and later rendered as a link, so it must be this repository's pull request page. Nothing else is stored.
+        if (p.html_url.toLowerCase() !== `https://github.com/${fullName}/pull/${p.number}`.toLowerCase()) {
+          badUrls += 1;
+          continue;
+        }
         const t = cap(p.title, TITLE_CAP);
         pullRequests.push({
           number: p.number,
@@ -283,12 +289,13 @@ export async function collectHistory(input: HistoryInput): Promise<HistoryPhase>
       const merged = pullRequests.filter((p) => p.mergedAt !== null).length;
       coverage.push({
         source: 'pull_requests',
-        state: page.hasNext ? 'truncated' : 'complete',
+        state: badUrls > 0 ? 'partial' : page.hasNext ? 'truncated' : 'complete',
         requested: limits.pullRequests,
         returned: pullRequests.length,
         note:
           `${pullRequests.length} pull ${pullRequests.length === 1 ? 'request' : 'requests'} stored (${merged} merged), most recently updated first; updated ${range(pullRequests.map((p) => p.updatedAt))}.` +
           (page.hasNext ? ' Less recently updated pull requests exist beyond this page.' : '') +
+          (badUrls > 0 ? ` ${badUrls} pull ${badUrls === 1 ? 'request' : 'requests'} with an unexpected URL ${badUrls === 1 ? 'was' : 'were'} not stored.` : '') +
           ' Titles, numbers and merge metadata only.',
         errorCode: null,
       });
@@ -307,9 +314,14 @@ export async function collectHistory(input: HistoryInput): Promise<HistoryPhase>
     try {
       const page = await client.listIssues(fullName, limits.issues);
       let prItems = 0;
+      let badUrls = 0;
       for (const i of page.data) {
         if (i.pull_request !== undefined) {
           prItems += 1;
+          continue;
+        }
+        if (i.html_url.toLowerCase() !== `https://github.com/${fullName}/issues/${i.number}`.toLowerCase()) {
+          badUrls += 1;
           continue;
         }
         const t = cap(i.title, TITLE_CAP);
@@ -327,13 +339,14 @@ export async function collectHistory(input: HistoryInput): Promise<HistoryPhase>
       }
       coverage.push({
         source: 'issues',
-        state: page.hasNext ? 'truncated' : 'complete',
+        state: badUrls > 0 ? 'partial' : page.hasNext ? 'truncated' : 'complete',
         requested: limits.issues,
         returned: issues.length,
         note:
           `${issues.length} ${issues.length === 1 ? 'issue' : 'issues'} stored, most recently updated first; updated ${range(issues.map((x) => x.updatedAt))}. ` +
           `${prItems} pull ${prItems === 1 ? 'request' : 'requests'} in the same list ${prItems === 1 ? 'was' : 'were'} not stored as issues.` +
           (page.hasNext ? ' Less recently updated items exist beyond this page.' : '') +
+          (badUrls > 0 ? ` ${badUrls} ${badUrls === 1 ? 'issue' : 'issues'} with an unexpected URL ${badUrls === 1 ? 'was' : 'were'} not stored.` : '') +
           ' Titles and numbers only; no issue is linked to a commit in this version.',
         errorCode: null,
       });

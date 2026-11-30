@@ -23,6 +23,8 @@ const RUN_REASON: Record<string, string> = {
   no_jobs: 'no jobs',
   job_not_success: 'a job did not succeed',
   contradictory_run: 'contradicted by another run of the same workflow',
+  integrity_blocked: 'meets every rule, but another run record failed its integrity check',
+  runs_not_collected: 'meets every rule, but CI runs were not collected',
   off_chain: 'commit not on the first-parent chain',
 };
 const STOP_TEXT: Record<string, string> = {

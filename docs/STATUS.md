@@ -1,6 +1,6 @@
 # REVENANT status
 
-Last updated: November 29, 2026, after the public-release preparation (hygiene audit, README, `docs/devpost-submission.md`, full local verification gate). Nothing is pushed or published. Update this file at the end of every deliverable.
+Last updated: November 30, 2026, after the prompt-lab audit and the fixes for the session 24 review findings. Nothing is pushed or published. Update this file at the end of every deliverable.
 
 ## Resume in a fresh chat
 
@@ -77,6 +77,18 @@ If another process is already importing the same repository, `import` waits up t
 
 ## Current verification (November 23, 2026, after the verification-integrity fixes; milestone 2 rows added November 29)
 
+**Fix gate, November 30, 2026, 08:16 to 08:26 UTC (after the session 24 review fixes and the prompt-lab audit fixes):**
+
+| Check | Result |
+|---|---|
+| `npm run typecheck` | exit 0 |
+| `npm test`, Node 22.23.2 and 24.22.3 | 635 pass, 0 fail on both: contracts 61, domain 264, api 233, mcp 30, web 47 |
+| `npm run build:web` | built |
+| `node scripts/mutation-history-gate.mjs` | 23/23 caught (15 earlier plus 8 for the new fixes) |
+| `node scripts/smoke-web.mjs` | 32/32 |
+| `node scripts/accept-web.mjs --skip-import --skip-demo`, scratch server on port 4182 running the new code | 38/38 passed, 2 skipped, 0 focus issues. Its database was seeded with both recorded captures and a fresh live import of `sagorbro005/prompt-lab`, which used 9 requests and was rate-limited at pull requests. |
+| Same, with the demo | **Not run.** Docker Desktop was stopped, so the first attempt failed at the demo (Run sample repair was disabled and no verification started; 24/26). The server on 4180 still runs the code from before these fixes until it is restarted. |
+
 **Release-preparation gate, November 29, 2026, 08:24 to 08:30 UTC, Node 22.23.2, npm 12.0.1, at `c1a29ab` plus the documentation changes of this session (no code changes):**
 
 | Check | Result |
@@ -125,12 +137,12 @@ Never run: the CI workflow on GitHub.
 
 ## Known limitations (current)
 
-- **Open bugs from the November 29 independent review** (`docs/build-log.md` session 24, not yet fixed): the `adapter_mismatch` rule can publish INFERRED when other documentation lines name a different adapter non-affirmatively, when the documented line is conditional, or when the documented adapter is loaded by a subpath or `require.resolve`; a NO EVIDENCE `last_known_good` can label a qualifying run `contradictory_run` when another run record is unreadable; a suppressed adapter candidate can pair one candidate's pointer with another's errors. The recorded capture's findings are not affected (no adapter or last-known-good claim is published there).
+- **The November 29 review bugs and the prompt-lab audit issues are fixed** (`docs/build-log.md` sessions 26 and 27). Remaining limits from that audit, by design: only root files are selected, so a repository with its code in subfolders (like `sagorbro005/prompt-lab`) gets README and LICENSE only, and the report says so; other ecosystems (Python and others) are not analyzed.
 
 - Unauthenticated GitHub access allows 60 requests per hour. A fresh small import costs about 15 (measured on `sass/node-sass-middleware`), plus one request per candidate CI run whose jobs are fetched (at most 8); a cached re-import costs 9 plus job requests. The total budget stays 45.
 - CI history is bounded: one page of 50 push runs on the default branch, job details for at most 8 candidates, one page of 50 pull requests and 50 issue-list items. A last known good is the nearest qualifying run **within the scanned history**: an uncollected older or nearer run is not seen. GitHub may not list runs for old or archived repositories; that gives NO EVIDENCE, not a failure.
 - Last known good requires every job of the latest attempt to succeed (owner decision 1). Earlier attempts are not fetched. It reports what GitHub recorded; REVENANT did not run that revision.
-- Pull requests link to commits only when merged with a merge commit in the window. Squash or rebase merges whose commit SHA differs, and issues, are not linked. `#N` in commit messages is shown as text.
+- Pull requests link to commits only through GitHub metadata: "merged" when their merge commit is in the window, "PR head" when their head commit is (merged or not). An unmerged pull request's test-merge SHA is never used. Squash or rebase merges whose commits are not in the window, and issues, are not linked. `#N` in commit messages is shown as text.
 - The history timeline shows the full collected window (up to 100 commits). On the recorded capture it has 270 Tab stops; the skip link jumps past it.
 - Prose that only illustrates a requirement (for example "Requires Node.js 18" in an upgrade guide) is still read as a declaration. The gate cannot judge intent in ordinary prose.
 - The demo runner is a local controller on Docker Desktop (WSL2), not a separate hosted worker. Dependency acquisition has network access with scripts disabled, and its destinations are not firewall-enforced. Only the synthetic fixture can be repaired.

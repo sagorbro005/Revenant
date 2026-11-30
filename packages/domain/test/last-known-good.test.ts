@@ -251,3 +251,37 @@ describe('analyzeCollection: lastKnownGood and the history step', () => {
     assert.ok(a.suppressed.some((s) => s.kind === 'last_known_good' && s.errors.some((e) => e.code === 'digest_mismatch')));
   });
 });
+
+describe('last_known_good regressions (session 24 review)', () => {
+  it('bug 4: a tampered record elsewhere never labels a qualifying run with a rule it meets', () => {
+    const t = runRecord(failedRun(102, C0));
+    const r = ask([runRecord(run(101, C1)), { ...t, content: `${t.content} ` }], []);
+    assert.equal(r.status, 'NO EVIDENCE');
+    if (r.status !== 'NO EVIDENCE') return;
+    assert.deepEqual(r.searched.history!.rejected, [{ runId: 101, sha: C1, chainPosition: 1, reason: 'integrity_blocked' }]);
+    assert.ok(!JSON.stringify(r).includes('contradictory_run'));
+  });
+  it('minor: with runs not collected, citing a qualifying record answers NO EVIDENCE, and the run is labelled runs_not_collected', () => {
+    const h = history({ runsCollected: false, runsCoverage: { partial: true, description: 'ci_runs not collected.' } });
+    for (const ids of [[ev(101)], []]) {
+      const r = ask([runRecord(run(101, C1))], ids, h);
+      assert.equal(r.status, 'NO EVIDENCE', JSON.stringify(ids));
+      if (r.status === 'NO EVIDENCE') assert.deepEqual(r.searched.history!.rejected.map((x) => x.reason), ['runs_not_collected']);
+    }
+  });
+  it('minor: without trusted history, citing a record answers NO EVIDENCE; a bad citation is still rejected first', () => {
+    const r = createClaimReport(scope(), store([runRecord(run(101, C1))], null), { kind: 'last_known_good', evidenceIds: [ev(101)] });
+    assert.equal(r.status, 'NO EVIDENCE');
+    const wrong = createClaimReport(scope(), store([runRecord(run(101, C1), { kind: 'documentation' })], null), { kind: 'last_known_good', evidenceIds: [ev(101)] });
+    assert.deepEqual(codes(wrong), ['wrong_source_kind']);
+  });
+  it('minor: runs whose job list was fetched but truncated count as examined', () => {
+    const r = ask([runRecord(run(101, C1, { jobsState: 'truncated', jobsTotal: 60 })), runRecord(failedRun(102, C2))], []);
+    assert.equal(r.status === 'NO EVIDENCE' ? r.searched.history!.runsWithJobs : null, 1);
+  });
+  it('minor: a STATED result discloses nearer runs whose job lists were incomplete', () => {
+    const r = ask([runRecord(run(100, C0, { jobsState: 'truncated', jobsTotal: 60 })), runRecord(run(101, C1))], [ev(101)]);
+    assert.equal(r.status, 'STATED');
+    assert.match(r.status === 'STATED' ? r.text : '', /1 nearer run has an incomplete job list, so it could not be checked/);
+  });
+});

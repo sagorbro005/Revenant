@@ -177,3 +177,84 @@ describe('analyzeCollection: adapter pairing', () => {
     assert.equal(a.suppressed.filter((x) => x.kind === 'adapter_mismatch').length, 0);
   });
 });
+
+describe('adapter_mismatch regressions (session 24 review)', () => {
+  const withLine = (extra: string) => `# demo\n\nThis project uses node-sass to compile its theme.\n\n${extra}\n`;
+  it('bug 1: any prose line that mentions another family member blocks the inference, affirmative or not', () => {
+    for (const extra of ['We migrated the build to sass in v3.', 'Both node-sass and sass are supported.', 'The build runs on sass.', 'See the sass docs for options.']) {
+      const r = ask([], { readme: withLine(extra) });
+      assert.deepEqual(codes(r), ['meaning_mismatch'], extra);
+      assert.match(detail(r), /README\.md line 5 mentions "sass"/, extra);
+    }
+  });
+  it('bug 1: the other mention may be in another documentation file', () => {
+    const r = ask([rec('rec_guide', 'documentation', 'docs/guide.md', '# Guide\n\nWe switched to sass last year.\n')]);
+    assert.deepEqual(codes(r), ['meaning_mismatch']);
+    assert.match(detail(r), /docs\/guide\.md line 3 mentions "sass"/);
+  });
+  it('bug 1: mentions in code blocks are not prose and do not block, and mentions of the same member are fine', () => {
+    assert.equal(ask([], { readme: withLine('```sh\nnpm install sass\n```') }).status, 'INFERRED');
+    assert.equal(ask([], { readme: withLine('node-sass compiles the theme files.') }).status, 'INFERRED');
+    assert.equal(ask([], { readme: withLine('Works with node-sass-middleware.') }).status, 'INFERRED', 'a package that only contains a member name is not a member');
+  });
+  it('bug 2: conditional or qualified lines are not affirmative', () => {
+    for (const line of [
+      'If you build the legacy theme, it requires node-sass.',
+      'When targeting IE11 the theme uses node-sass.',
+      'Older releases of this package depends on node-sass.',
+      'The theme can use node-sass.',
+      'Some builds use node-sass.',
+      'Only the docs site uses node-sass.',
+    ]) {
+      assert.equal(readDocumentedAdapter(line), null, line);
+      assert.deepEqual(codes(ask([], { readme: `# demo\n\n${line}\n` })), ['meaning_mismatch'], line);
+    }
+    assert.equal(readDocumentedAdapter('This project uses node-sass to compile its theme.'), 'node-sass');
+  });
+  it('bug 3: any load of the documented member, including subpaths, require.resolve and template literals, blocks the inference', () => {
+    for (const load of [
+      "const pkg = require('node-sass/package.json');",
+      "const where = require.resolve('node-sass');",
+      'const s = require(`node-sass`);',
+      "import render from 'node-sass/lib/render.js';",
+      "const lazy = import('node-sass');",
+    ]) {
+      const r = ask([rec('rec_extra', 'source_file', 'lib/extra.js', `${load}\n`)]);
+      assert.deepEqual(codes(r), ['relation_not_satisfied'], load);
+      assert.match(detail(r), /lib\/extra\.js line 1 also loads "node-sass/, load);
+    }
+  });
+  it('bug 3: a subpath load of the imported member elsewhere is a context the gate cannot establish', () => {
+    const r = ask([rec('rec_extra', 'source_file', 'lib/extra.js', "const pkg = require('sass/package.json');\n")]);
+    assert.deepEqual(codes(r), ['relation_not_satisfied']);
+    assert.match(detail(r), /context the gate cannot establish/);
+  });
+  it('a dynamic template literal is not read as a load of any package', () => {
+    assert.equal(ask([rec('rec_extra', 'source_file', 'lib/extra.js', 'const x = require(`${base}/node-sass`);\n')]).status, 'INFERRED');
+  });
+});
+
+describe('analyzeCollection: suppressed adapter entries (bug 5)', () => {
+  const manifestText = JSON.stringify({ dependencies: { sass: '^1.0.0' } });
+  it('each suppressed entry pairs its own pointer with its own errors', () => {
+    const a = analyzeCollection({
+      repositoryId: REPO, repositoryFullName: FULL, snapshotSha: SHA, manifestText, coverage: SCOPE.coverage, notCollected: [],
+      records: [
+        rec('rec_readme', 'documentation', 'README.md', README),
+        rec('rec_a', 'source_file', 'lib/a.js', "const sass = require('sass');\n"),
+        rec('rec_b', 'source_file', 'lib/b.js', "let s;\ntry {\n  s = require('sass');\n} catch {}\n"),
+      ],
+    });
+    const s = a.suppressed.filter((x) => x.kind === 'adapter_mismatch');
+    assert.equal(s.length, 1);
+    const entry = s[0]!;
+    const fresh = createClaimReport(
+      { ...SCOPE, subjectModule: 'sass' },
+      { records: [rec('rec_readme', 'documentation', 'README.md', README), rec('rec_a', 'source_file', 'lib/a.js', "const sass = require('sass');\n"), rec('rec_b', 'source_file', 'lib/b.js', "let s;\ntry {\n  s = require('sass');\n} catch {}\n")],
+        evidence: entry.pointers.map((p, i) => ({ id: entry.evidenceIds[i]!, recordId: p.recordId, startLine: p.startLine, endLine: p.endLine })), manifest: { dependencies: ['sass'], declared: ['sass'] } },
+      { kind: 'adapter_mismatch', evidenceIds: [...entry.evidenceIds] },
+    );
+    assert.equal(fresh.status, 'REJECTED');
+    assert.deepEqual(entry.errors, fresh.status === 'REJECTED' ? fresh.errors : null, 'the listed errors are exactly what the gate returns for the listed pointers');
+  });
+});

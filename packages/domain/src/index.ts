@@ -15,6 +15,7 @@ export type {
   GateError,
   GateErrorCode,
   HistoryScan,
+  ScanReason,
   InferredClaim,
   NoEvidenceClaim,
   RejectedClaim,

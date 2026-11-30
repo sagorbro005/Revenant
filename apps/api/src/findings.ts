@@ -3,6 +3,7 @@ import { analyzeCollection } from '@revenant/domain';
 import type { Analysis, TrustedHistory } from '@revenant/domain';
 import type { CollectionView } from './db/store.ts';
 import type { Db } from './db/open.ts';
+import { NOT_ANALYZED_PREFIX, SCOPE_BOUNDARY } from './ingest/collect.ts';
 import { getCollection, getRecord, getWindowCommits, listCollectionRecords, toCiRunRecords, toGateRecords } from './db/store.ts';
 export type FindingsResult =
   | { readonly kind: 'not_found' }
@@ -63,6 +64,12 @@ export function collectionFindings(db: Db, collectionId: string): FindingsResult
     notCollected,
     ...(history === undefined ? {} : { history }),
   });
-  const notes = manifest !== null && manifest.integrity !== 'verified' ? ['The stored package.json failed its integrity check and was not used.', ...analysis.notes] : analysis.notes;
+  const notes = manifest !== null && manifest.integrity !== 'verified' ? ['The stored package.json failed its integrity check and was not used.', ...analysis.notes] : [...analysis.notes];
+  // Say plainly what this version does not analyze, so an empty report is not read as "nothing to find".
+  const filesNote = view.coverage.find((c) => c.source === 'files')?.note ?? '';
+  const outside = filesNote.includes(NOT_ANALYZED_PREFIX) ? filesNote.slice(filesNote.indexOf(NOT_ANALYZED_PREFIX) + NOT_ANALYZED_PREFIX.length).split(`. ${SCOPE_BOUNDARY}`)[0]!.trim() : '';
+  if (manifestMeta === undefined || outside !== '') {
+    notes.push(`${SCOPE_BOUNDARY}${manifestMeta === undefined ? ' No root package.json was found in the tree.' : ''}${outside !== '' ? ` Detected but not analyzed: ${outside}.` : ''}`);
+  }
   return { kind: 'ok', body: { ...analysis, notes, collectionId, snapshotSha: view.pinnedSha, coverage } };
 }

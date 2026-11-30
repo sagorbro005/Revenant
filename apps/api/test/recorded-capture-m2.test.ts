@@ -95,7 +95,11 @@ describe('Recorded capture node-sass-middleware-m2 (real data, ingest/2, replaye
     assert.equal(body.counts.mergedPullRequestsInWindow, linked);
     assert.equal(body.chain[0]!.sha, PINNED_SHA);
     assert.equal(body.chain.length + body.otherCommits.length, 100);
-    assert.equal(body.chain.flatMap((c) => c.pullRequests).length + body.otherCommits.flatMap((c) => c.pullRequests).length, linked);
+    const links = [...body.chain, ...body.otherCommits].flatMap((c) => c.pullRequests);
+    assert.equal(links.filter((p) => p.via === 'merge_commit').length, linked);
+    assert.equal(links.filter((p) => p.via === 'head').length, body.counts.pullRequestHeadsInWindow);
+    const heads = (db.prepare('SELECT COUNT(*) AS n FROM collection_pull_requests p WHERE p.collection_id = ? AND p.head_sha IN (SELECT sha FROM collection_commits c WHERE c.collection_id = p.collection_id)').get(view.id) as { n: number }).n;
+    assert.equal(body.counts.pullRequestHeadsInWindow, heads);
   });
 
   it('stores no logins, emails, bodies or actors from the new endpoints', () => {

@@ -72,6 +72,11 @@ export function unknowns(view: CollectionViewData): Unknown[] {
     text: `At most ${view.limits.files} files of up to ${Math.round(view.limits.fileBytes / 1024)} KiB were selected by fixed rules. Other files in the repository were not read.`,
     basis: 'collection limits',
   });
+  out.push({
+    topic: 'Analysis scope',
+    text: 'REVENANT analyzes root Node.js/TypeScript files and .github/workflows/ only. It did not analyze nested subfolder packages or other ecosystems; see the Selected files coverage note for any it detected.',
+    basis: 'scope of this version',
+  });
   out.push({ topic: 'File authorship', text: 'Unknown. Stored files have no author: file contents do not establish who wrote or approved them.', basis: 'records store author = null' });
   out.push({
     topic: 'Findings',
