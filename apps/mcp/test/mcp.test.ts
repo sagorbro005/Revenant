@@ -23,7 +23,7 @@ import type { Transport } from '../../api/src/github/transport.ts';
 import { tempDir } from '../../api/test/support/replay.ts';
 import { RevenantApi, parseApiBase } from '../src/api.ts';
 import type { FetchLike } from '../src/api.ts';
-import { createRevenantServer } from '../src/tools.ts';
+import { createRevenantServer, excerptAround } from '../src/tools.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const MAIN = join(HERE, '..', 'src', 'main.ts');
@@ -202,6 +202,39 @@ describe('REVENANT MCP server: reports, evidence and plans (recorded capture of 
     assert.deepEqual(report.data.analysis.notes, web.notes, 'notes are passed through verbatim');
     const drift = await call('check_project_drift', { projectId: collectionId });
     assert.deepEqual(drift.data.findings, []);
+  });
+  it('the report summary states the collection\'s actual completeness (Voice-Khata audit)', async () => {
+    const tiny = new SyntheticGitHub(defaultRepo({ files: [{ path: 'package.json', content: '{"name":"tiny"}\n' }], tags: [], releases: [], commits: linearCommits(1) }));
+    const complete = await world({ github: tiny });
+    const r = await complete.call('get_revival_report', { projectId: complete.collectionId });
+    assert.equal(r.data.project.completeness, 'complete');
+    assert.match(r.summary, /completeness complete; see coverage\.$/);
+    assert.doesNotMatch(r.summary, /partial/);
+    const partial = await world();
+    const p = await partial.call('get_revival_report', { projectId: partial.collectionId });
+    assert.match(p.summary, /Collection is bounded \(at most 30 selected files\); completeness partial; see coverage\.$/);
+  });
+  it('a long line keeps the matched word visible in its search excerpt (Voice-Khata audit)', async () => {
+    const long = `${'a'.repeat(520)} SQLite ${'b'.repeat(150)}`;
+    const github = new SyntheticGitHub(defaultRepo({ files: [{ path: 'README.md', content: `# x\n\n${long}\n` }] }));
+    const { call, collectionId } = await world({ github });
+    const r = await call('search_project_evidence', { projectId: collectionId, query: 'sqlite' });
+    assert.equal(r.data.matchCount, 1);
+    const text = r.data.results[0].text as string;
+    assert.match(text, /SQLite/, 'the match is inside the excerpt');
+    assert.match(text, /^…/);
+    assert.match(text, /… \(line excerpt: 300 of 678 characters\)$/);
+  });
+  it('excerptAround: short lines unchanged; windows stay inside the line; non-ASCII and case changes keep the match', () => {
+    assert.equal(excerptAround('short line with node-sass', 'node-sass'), 'short line with node-sass');
+    const start = excerptAround(`node-sass ${'x'.repeat(400)}`, 'NODE-SASS');
+    assert.ok(start.startsWith('node-sass') && !start.startsWith('…'), 'a match at the start has no leading marker');
+    const end = excerptAround(`${'x'.repeat(400)} node-sass`, 'node-sass');
+    assert.ok(end.includes('node-sass … ') === false && /node-sass \(line excerpt/.test(end), 'a match at the end has no trailing marker');
+    const bangla = `${'বাংলা '.repeat(80)}SQLite${' শেষ'.repeat(30)}`;
+    assert.match(excerptAround(bangla, 'sqlite'), /SQLite/);
+    const dotted = `${'İ'.repeat(350)}target${'y'.repeat(50)}`;
+    assert.match(excerptAround(dotted, 'TARGET'), /target/, 'a character whose lower case is longer does not shift the window');
   });
   it('SYNTHETIC repository: a STATED last known good and an INFERRED adapter drift come back verbatim from the API', async () => {
     const commits = linearCommits(4);

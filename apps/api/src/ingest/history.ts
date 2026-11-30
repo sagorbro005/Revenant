@@ -66,6 +66,8 @@ export interface HistoryInput {
   readonly pinnedSha: string;
   readonly commits: ReadonlyArray<{ readonly sha: string; readonly parents: readonly string[] }>;
   readonly limits: Limits;
+  /** Set when an earlier source was stopped by the request budget or the rate limit (HB-1.2): every source here is then not collected. */
+  readonly stoppedBefore?: { readonly code: string; readonly detail: string } | null;
 }
 
 const WORKFLOW_PATH = /^\.github\/workflows\/[^/]+\.ya?ml$/;
@@ -109,7 +111,8 @@ export async function collectHistory(input: HistoryInput): Promise<HistoryPhase>
   const { client, fullName, defaultBranch, limits } = input;
   const coverage: CoverageEntry[] = [];
   // Once the budget or the rate limit stops one source, every later source is not collected (HB-1.2).
-  const stop: { at: { code: string; detail: string } | null } = { at: null };
+  const stop: { at: { code: string; detail: string } | null } = { at: input.stoppedBefore ?? null };
+  const stoppedEarlier = stop.at !== null;
   const fail = (e: { code: string; detail: string }) => {
     if (STOPPING.has(e.code) && stop.at === null) stop.at = e;
   };
@@ -117,7 +120,9 @@ export async function collectHistory(input: HistoryInput): Promise<HistoryPhase>
   // 1. Workflow runs.
   const runs: CiRunData[] = [];
   let runsCollected = false;
-  {
+  if (stoppedEarlier) {
+    coverage.push(notReceived('ci_runs', limits.ciRuns, stop.at!, true));
+  } else {
     try {
       const page = await client.listWorkflowRuns(fullName, defaultBranch, limits.ciRuns);
       const prefix = `https://github.com/${fullName}/actions/runs/`.toLowerCase();
@@ -175,7 +180,7 @@ export async function collectHistory(input: HistoryInput): Promise<HistoryPhase>
       state: 'not_collected',
       requested: null,
       returned: null,
-      note: ciRuns?.errorCode === 'not_recorded' ? NOT_IN_CAPTURE : 'Not collected: workflow runs were not collected.',
+      note: ciRuns?.errorCode === 'not_recorded' ? NOT_IN_CAPTURE : stoppedEarlier ? ciRuns!.note : 'Not collected: workflow runs were not collected.',
       errorCode: ciRuns?.errorCode ?? null,
     });
   } else {

@@ -1,6 +1,6 @@
 # REVENANT status
 
-Last updated: November 30, 2026, after the prompt-lab audit and the fixes for the session 24 review findings. Nothing is pushed or published. Update this file at the end of every deliverable.
+Last updated: November 30, 2026, after the lock-down pass (Voice-Khata and expressjs/cors live audits, edge-case tests, one fix). **Code frozen for submission at this commit**, apart from fixes the owner approves. Nothing is pushed or published.
 
 ## Resume in a fresh chat
 
@@ -77,6 +77,18 @@ If another process is already importing the same repository, `import` waits up t
 
 ## Current verification (November 23, 2026, after the verification-integrity fixes; milestone 2 rows added November 29)
 
+**Code-freeze gate, November 30, 2026, 09:25 to 09:29 UTC:**
+
+| Check | Result |
+|---|---|
+| `npm run typecheck` | exit 0 |
+| `npm test`, Node 22.23.2 and 24.22.3 | 647 pass, 0 fail on both: contracts 61, domain 264, api 242, mcp 33, web 47 |
+| `npm run build:web` | built |
+| `node scripts/mutation-history-gate.mjs` | 23/23 |
+| `node scripts/smoke-web.mjs` | 32/32 |
+| `npm run readiness` | **not ready**: Docker engine not reachable (Docker Desktop stopped); everything else ok |
+| Live audits (read-only) | `sagorbro005/Voice-Khata` and `expressjs/cors` matched GitHub on every checked fact (build log sessions 28 and 29) |
+
 **Fix gate, November 30, 2026, 08:16 to 08:26 UTC (after the session 24 review fixes and the prompt-lab audit fixes):**
 
 | Check | Result |
@@ -137,6 +149,8 @@ Never run: the CI workflow on GitHub.
 
 ## Known limitations (current)
 
+- **Last known good can rest on any workflow**, including a security scan. On `expressjs/cors` it was STATED on a CodeQL run, while the same commit's test workflow (28 jobs, all success on GitHub) was not fetched, because job details are fetched highest run ID first and the search stops at the first qualifying run. The text names the workflow. Whether to prefer test workflows is an open owner decision (decision 1 allows any workflow).
+- **Imports inside a wrapper function are not published.** `require` lines inside `(function () { … })` (as in `expressjs/cors`) are refused as not top-level and listed under "checked but not published": a false negative, never a false positive.
 - **The November 29 review bugs and the prompt-lab audit issues are fixed** (`docs/build-log.md` sessions 26 and 27). Remaining limits from that audit, by design: only root files are selected, so a repository with its code in subfolders (like `sagorbro005/prompt-lab`) gets README and LICENSE only, and the report says so; other ecosystems (Python and others) are not analyzed.
 
 - Unauthenticated GitHub access allows 60 requests per hour. A fresh small import costs about 15 (measured on `sass/node-sass-middleware`), plus one request per candidate CI run whose jobs are fetched (at most 8); a cached re-import costs 9 plus job requests. The total budget stays 45.

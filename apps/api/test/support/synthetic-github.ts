@@ -248,7 +248,8 @@ export class SyntheticGitHub implements Transport {
         owner: { login: r.owner, avatar_url: 'https://example.invalid/a.png' },
       });
     }
-    if (path === `${base}/branches/${encodeURIComponent(r.defaultBranch)}`) {
+    // GitHub's form for branch names with slashes: each path segment encoded on its own.
+    if (path === `${base}/branches/${r.defaultBranch.split('/').map(encodeURIComponent).join('/')}`) {
       return this.#ok({ name: r.defaultBranch, commit: { sha: this.headSha(), commit: { tree: { sha: this.treeSha() } } } });
     }
     if (path === `${base}/commits`) {

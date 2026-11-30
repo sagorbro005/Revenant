@@ -251,7 +251,10 @@ export async function collect(options: CollectOptions): Promise<CollectionResult
   coverage.push(filesPhase.coverage);
 
   // 6. Milestone 2 sources, after every existing source (owner decision 4).
+  // A budget or rate-limit stop in any earlier source stops every later source (HB-1.2, owner decision 4).
+  const earlier = coverage.find((c) => c.errorCode === 'rate_limited' || c.errorCode === 'request_budget_exhausted');
   const history = await collectHistory({
+    stoppedBefore: filesPhase.stop ?? (earlier === undefined ? null : { code: earlier.errorCode!, detail: earlier.note }),
     client,
     fullName: repository.fullName,
     defaultBranch: repository.defaultBranch,
@@ -343,6 +346,8 @@ interface FilesPhase {
   readonly files: FileData[];
   readonly omissions: Omission[];
   readonly coverage: CoverageEntry;
+  /** The first budget or rate-limit stop during file fetches, even if another error came first. */
+  readonly stop: { readonly code: string; readonly detail: string } | null;
 }
 
 type FetchOutcome =
@@ -358,7 +363,8 @@ async function collectFiles(options: CollectOptions, repository: CollectedReposi
     entries = page.data.tree;
     treeTruncated = page.data.truncated;
   } catch (error) {
-    return { files: [], omissions: [], coverage: failedEntry('files', limits.files, describe(error)) };
+    const e = describe(error);
+    return { files: [], omissions: [], coverage: failedEntry('files', limits.files, e), stop: e.code === 'rate_limited' || e.code === 'request_budget_exhausted' ? e : null };
   }
 
   const omissions: Omission[] = [];
@@ -366,6 +372,7 @@ async function collectFiles(options: CollectOptions, repository: CollectedReposi
 
   const files: FileData[] = [];
   let firstErrorCode: string | null = null;
+  let stop: FilesPhase['stop'] = null;
 
   const take = async (candidate: Candidate): Promise<FetchOutcome> => {
     const outcome = await fetchFile(options, repository.providerId, repository.fullName, candidate);
@@ -383,6 +390,9 @@ async function collectFiles(options: CollectOptions, repository: CollectedReposi
     } else {
       omissions.push({ path: displayPath(candidate.path), reason: outcome.reason, size: candidate.size, gitBlobSha: candidate.sha });
       if (outcome.errorCode !== null && firstErrorCode === null) firstErrorCode = outcome.errorCode;
+      if (stop === null && (outcome.errorCode === 'rate_limited' || outcome.errorCode === 'request_budget_exhausted')) {
+        stop = { code: outcome.errorCode, detail: `Stopped while fetching files (${outcome.errorCode}).` };
+      }
     }
     return outcome;
   };
@@ -433,6 +443,7 @@ async function collectFiles(options: CollectOptions, repository: CollectedReposi
   return {
     files,
     omissions,
+    stop,
     coverage: {
       source: 'files',
       state,

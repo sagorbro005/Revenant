@@ -1,6 +1,6 @@
 # Submission checklist (Kiroween 2026)
 
-Status as of November 30, 2026, after the prompt-lab audit and the review fixes (build log sessions 26 and 27; 635 tests). Sources: the blueprint's submission table (`REVENANT-Kiroween-2026-Plan.md` section 1) and the current repository state. **The official rules have not been read**: https://kiroween.devpost.com/rules returned HTTP 403 to the fetch tool. Every item below must be re-checked against them. Nothing here claims eligibility or compliance.
+Status as of November 30, 2026, at the code freeze (build log session 29; 647 tests). Sources: the blueprint's submission table (`REVENANT-Kiroween-2026-Plan.md` section 1) and the current repository state. **The official rules have not been read**: https://kiroween.devpost.com/rules returned HTTP 403 to the fetch tool. Every item below must be re-checked against them. Nothing here claims eligibility or compliance.
 
 Dates are Dhaka time, from the blueprint and not re-checked on Devpost:
 - Kiro credit request deadline: **December 2, 2:00 a.m.**
@@ -37,7 +37,8 @@ Dates are Dhaka time, from the blueprint and not re-checked on Devpost:
 ## Before the final tag
 
 - Start Docker Desktop and re-run `node scripts/accept-web.mjs --skip-import` with the demo: on November 30 it could not run (Docker stopped).
-- Restart the server on 4180, so it serves the fixed code.
+- Restart the server on 4180 (`npm run start`) and restart the revenant MCP server in Kiro, so both serve the frozen code.
+- Owner decision: should last known good prefer test workflows over scans such as CodeQL? See STATUS, known limitations.
 - Optionally re-import `sagorbro005/prompt-lab` when the rate limit allows, to show fix B on a live collection (stored collections are immutable).
 
 ## Gaps against the blueprint's judging notes (optional, owner's choice)
