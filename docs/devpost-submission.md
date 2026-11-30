@@ -98,7 +98,7 @@ npm run readiness                                              # optional: says 
 ```
 
 What to click:
-1. **Home** lists stored collections with their data origin ("Recorded capture (replayed)" for the offline capture). The import form accepts any public GitHub URL. That makes real read-only requests: about 15 per import, and 60 per hour without a token.
+1. **Home** says imports are "Static investigation only: imported repository code is never executed or automatically repaired." It lists stored collections with their data origin ("Recorded capture (replayed)" for the offline capture). The import form accepts any public GitHub URL. That makes real read-only requests: about 15 per import, and 60 per hour without a token.
 2. **Open the `sass/node-sass-middleware` collection.** Check:
    - the pinned SHA, nine coverage rows, "Repair input: No", and the **Not known** list;
    - **Last known good**: NO EVIDENCE, with the scanned chain (38 commits) and 0 runs;
@@ -107,8 +107,8 @@ What to click:
    - **Checked but not published**;
    - **Recovery steps**, all proposals.
 3. **Project history**: the first-parent chain, newest first. Parent links move focus to that commit, older parents say "outside the collected window", tags are milestones, and merged pull requests are linked. "Skip project history" jumps past it.
-4. **Controlled repair demo** (top navigation): labelled **SYNTHETIC FIXTURE** throughout.
-   - Click **Run verification** (about 20 s with a warm cache).
+4. **Try a sample repair** (top navigation, route `/demo`): labelled **SYNTHETIC FIXTURE** throughout, with the explanation "This example was intentionally broken. REVENANT runs it before and after a prepared fix."
+   - Click **Run sample repair** (about 20 s with a warm cache).
    - You see the before run failing at `build` with `TypeError: util.isString is not a function`, and the gate's STATED observation citing the log lines and `scripts/build-theme.js` line 9. Then the patch and its digest, the after run passing install, build, test and the CSS oracle, the theme swatch, the verdict and the receipt download.
 5. **Kiro (optional)**: configure `apps/mcp/kiro-mcp.json` as described in the README, then ask Kiro to call `list_projects` and `get_revival_report`.
 
@@ -126,7 +126,7 @@ What is real and what is synthetic:
 | 0:35–1:05 | Last known good (NO EVIDENCE, 38 commits, 0 runs), Drift, then click the STATED `middleware.js line 3` citation into the source view | "Every result has a label. STATED: line 3 really imports node-sass, and here is the line. NO EVIDENCE: there is no record of why. No CI run proves an earlier commit worked, and REVENANT will not guess one." |
 | 1:05–1:20 | Project history timeline: Tab to a parent link, Enter, then the skip link | "History follows first-parent ancestry, not dates, and it works from the keyboard." |
 | 1:20–1:30 | `docs/demo-feasibility.md` result row | "We tried to break this real project on Node 24. It passed. So the repair demo uses a labelled synthetic fixture." |
-| 1:30–2:05 | `/demo`: SYNTHETIC label, Run verification, before failure with the STATED observation, patch and digest, after pass, theme swatch, RESTORED verdict, receipt | "Broken on purpose: util.isString is gone on Node 24. Offline, non-root containers on a pinned image. Restored only when every check passed and the environment matched." |
+| 1:30–2:05 | "Try a sample repair" (`/demo`): SYNTHETIC label and its plain explanation, Run sample repair, before failure with the STATED observation, patch and digest, after pass, theme swatch, RESTORED verdict, receipt | "Broken on purpose: util.isString is gone on Node 24. Offline, non-root containers on a pinned image. Restored only when every check passed and the environment matched." |
 | 2:05–2:30 | Kiro IDE: the MCP servers panel with `revenant`, then chat calling `get_last_known_good_state` and `verify_repair` | "Kiro calls the same gate through MCP. verify_repair re-hashes the receipt and logs and re-derives the verdict. It never runs anything." |
 | 2:30–2:45 | `.kiro/specs/`, `.kiro/steering/`, `.kiro/hooks/` in the explorer, then the limits list | "Built spec by spec in Kiro, with steering rules and hooks. Static analysis only for real projects; the only verified repair is synthetic, and it says so." |
 

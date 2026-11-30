@@ -24,7 +24,7 @@ export function App() {
         <Link to="/" className="brand">REVENANT</Link>
         <nav aria-label="Main">
           <Link to="/">Investigate</Link>
-          <Link to="/demo">Controlled repair demo</Link>
+          <Link to="/demo">Try a sample repair</Link>
         </nav>
       </header>
       <main id="main" ref={main}>

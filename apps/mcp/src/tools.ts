@@ -325,7 +325,7 @@ export function createRevenantServer(api: RevenantApi): McpServer {
       if (v === null) {
         return result('none: no verification has been run yet.', {
           source: source(api), status: 'none',
-          reason: 'Start one in the web app (/demo, Run verification). This tool only retrieves existing results; it does not start runs.',
+          reason: 'Start one in the web app (/demo, Run sample repair). This tool only retrieves existing results; it does not start runs.',
         });
       }
       if (v.state === 'running') return result(`running: verification ${v.id} is in phase "${v.phase}". Call again when it is done.`, { source: source(api), status: 'running', verificationId: v.id, phase: v.phase });

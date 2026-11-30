@@ -398,3 +398,30 @@ The work was imported unchanged into git as commit `835baa7`.
   - `node scripts/accept-web.mjs --skip-import` against the running server: 45/45 passed, 0 skipped, 0 focus issues. It ran one **real** container verification of the SYNTHETIC fixture, `ver_ac5422e22286ef7b576a5e73`: restored in 19 s, cache reused, 7/7 logs re-hashed, receipt v3 recomputed.
   - Not run this session: `npm test` on Node 24.22.3.
 - Not done: the official-rules check, deployment, the public repository, the video, the Devpost submission. Nothing was pushed, published, deployed or paid for.
+
+### 24. Rigorous test pass and independent review, November 29, 2026
+- Tool: Kiro IDE agent (Claude Opus 5.5) and the Kiro `semantic_reviewer` sub-agent, which reviewed the milestone 2 diff `fcf9936..fbec957` in a clean context. The sub-agent read the code, ran the offline domain tests and wrote probe scripts in the OS temp directory. It changed no repository files.
+- Reproduced:
+  - a clean `git clone` of `fbec957` (no `.kiro/settings/`, no `data/`), `npm ci --ignore-scripts` (0 vulnerabilities), `npm run typecheck` exit 0;
+  - `npm test` 614 pass, 0 fail, on Node 22.23.2 and on Node 24.22.3;
+  - `node scripts/mutation-history-gate.mjs` 15/15.
+- **Open bugs found by the review** (reproduced by the reviewer with probes, not yet fixed; none affects the recorded capture's findings, which publish no adapter or last-known-good claim):
+  1. `adapter_mismatch` ignores other documentation lines that name a different family member unless they are affirmative ("We migrated the build to sass", "Both node-sass and sass are supported"), so it can publish INFERRED where HB-5.3 requires no claim.
+  2. Conditional lines ("If you build the legacy theme, it requires node-sass.") count as affirmative.
+  3. The "documented member imported anywhere" check misses subpath and `require.resolve` loads (`require('node-sass/package.json')`, `require.resolve('node-sass')`, template-literal requires).
+  4. When any ci_run record is unreadable, a NO EVIDENCE `last_known_good` lists qualifying runs with the reason `contradictory_run`, which is false. The result still fails closed.
+  5. A suppressed adapter candidate can show one candidate's pointer with another candidate's errors (`analysis.ts`).
+  - Minor: with `runsCollected: false` and a qualifying record, the gate rejects instead of answering NO EVIDENCE (not reachable through the API); `runsWithJobs` does not count truncated job lists.
+  - Suspicions, not reproduced: PR and issue `html_url` values are stored without a repository check; a re-run between the run list and the job request could mislabel the attempt.
+- The end-to-end layer (live import through the browser, a container run) was not repeated in this session: the 45/45 acceptance run of session 23 is the latest.
+
+### 25. UI copy: "Try a sample repair", November 29, 2026
+- Tool: Kiro IDE agent. Model as reported by the session: Claude Opus 5.5.
+- Human did: asked for clearer UI copy with no route, API, schema or gate change.
+- Agent did:
+  - Renamed the nav link, the Home card and the `/demo` heading to "Try a sample repair". The Home link is now "Open sample repair", the run button "Run sample repair" ("Running sample repair…"), and its section heading the same.
+  - Kept the SYNTHETIC FIXTURE badge, with the plain explanation next to it.
+  - Marked Home imports "Static investigation only: imported repository code is never executed or automatically repaired."
+  - Updated the MCP hint text, UI tests, smoke and acceptance scripts, README, STATUS and the Devpost draft. The dated November 23 acceptance record keeps the old label as it was then.
+- Checks (Node 22.23.2): `npm run typecheck` exit 0; `npm test` 614 pass, 0 fail; `npm run build:web` built; `node scripts/smoke-web.mjs` 32/32 (one new check). `accept-web.mjs` was not re-run after the rename.
+- Not done: fixing the session 24 review findings. Nothing was pushed.

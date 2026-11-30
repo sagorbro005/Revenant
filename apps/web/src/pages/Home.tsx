@@ -83,6 +83,9 @@ export function Home({ sleep = (ms: number) => new Promise<void>((r) => setTimeo
             {busy ? 'Importing…' : 'Import repository'}
           </button>
         </div>
+        <p className="investigation-only">
+          <strong>Static investigation only:</strong> imported repository code is never executed or automatically repaired.
+        </p>
         <p id="import-help" className="hint">
           Read-only GitHub requests. Without a token GitHub allows 60 requests per hour; one import uses about 6 to 36.
         </p>
@@ -93,13 +96,10 @@ export function Home({ sleep = (ms: number) => new Promise<void>((r) => setTimeo
 
       <section className="panel demo-card" aria-labelledby="demo-card-title">
         <p className="badge synthetic">SYNTHETIC FIXTURE</p>
-        <h2 id="demo-card-title">Controlled repair demo</h2>
-        <p>
-          A deliberately broken test project made for REVENANT, used to show the full repair workflow. It is not a real-world failure that
-          REVENANT discovered.
-        </p>
+        <h2 id="demo-card-title">Try a sample repair</h2>
+        <p>This example was intentionally broken. REVENANT runs it before and after a prepared fix. It is not a real-world failure that REVENANT discovered.</p>
         <Link to="/demo" className="button-link">
-          Open the controlled repair demo
+          Open sample repair
         </Link>
       </section>
 

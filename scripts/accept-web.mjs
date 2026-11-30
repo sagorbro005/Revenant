@@ -354,8 +354,8 @@ try {
   await settle();
   if (!SKIP_DEMO) {
     const previous = await evaluate(`fetch('/api/demo').then((r) => r.json()).then((i) => (i.current ?? i.latest)?.id ?? null)`);
-    const run = await tabTo('demo', (a) => a.tag === 'button' && a.name === 'Run verification', 600);
-    check('demo: Run verification reachable by Tab', run !== null, describe(run));
+    const run = await tabTo('demo', (a) => a.tag === 'button' && a.name === 'Run sample repair', 600);
+    check('demo: Run sample repair reachable by Tab', run !== null, describe(run));
     const t0 = Date.now();
     await press('Enter');
     // Wait for THIS verification: its ID must differ from the one shown before the click, and it must be done.

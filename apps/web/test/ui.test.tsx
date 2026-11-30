@@ -184,8 +184,12 @@ describe('Home', () => {
     at('/');
     expect(await screen.findByRole('link', { name: 'sass/node-sass-middleware' })).toBeTruthy();
     expect(screen.getByText('Live GitHub read')).toBeTruthy();
-    const card = screen.getByRole('region', { name: 'Controlled repair demo' });
+    const card = screen.getByRole('region', { name: 'Try a sample repair' });
     expect(within(card).getByText('SYNTHETIC FIXTURE')).toBeTruthy();
+    expect(within(card).getByText(/This example was intentionally broken. REVENANT runs it before and after a prepared fix/)).toBeTruthy();
+    expect(within(card).getByRole('link', { name: 'Open sample repair' }).getAttribute('href')).toBe('/demo');
+    expect(screen.getByRole('link', { name: 'Try a sample repair' }).getAttribute('href')).toBe('/demo');
+    expect(screen.getByText(/imported repository code is never executed or automatically repaired/)).toBeTruthy();
     expect(within(card).getByText(/not a real-world failure/)).toBeTruthy();
   });
 });
@@ -410,7 +414,7 @@ describe('Source view', () => {
   });
 });
 
-describe('Controlled repair demo page (mocked API; SYNTHETIC data)', () => {
+describe('Try a sample repair page (/demo; mocked API; SYNTHETIC data)', () => {
   const H = (c: string) => c.repeat(64);
   const step = (name: string, exitCode: number, seconds: number, c: string, logTail = '', truncated = false) => ({
     name, exitCode, seconds, command: `npm ${name}`,
@@ -468,6 +472,8 @@ describe('Controlled repair demo page (mocked API; SYNTHETIC data)', () => {
     at('/demo');
     expect(await screen.findByText(/did not discover this failure/)).toBeTruthy();
     expect(screen.getByText('SYNTHETIC FIXTURE')).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: 'Try a sample repair' })).toBeTruthy();
+    expect(screen.getByText('This example was intentionally broken. REVENANT runs it before and after a prepared fix.')).toBeTruthy();
     expect(screen.getByText('INFERRED')).toBeTruthy();
     expect(screen.getByLabelText('Patch').textContent).toMatch(/\+  if \(typeof name !== 'string'\) \{/);
     expect(screen.getByText(H('9'))).toBeTruthy();
@@ -475,10 +481,10 @@ describe('Controlled repair demo page (mocked API; SYNTHETIC data)', () => {
     expect(calls.filter((c) => c.method === 'POST')).toHaveLength(0);
   });
 
-  it('Run verification shows progress, the real before failure with its gate observation, the after pass, the verdict and a receipt link', async () => {
+  it('Run sample repair shows progress, the real before failure with its gate observation, the after pass, the verdict and a receipt link', async () => {
     const state = mockDemo({ pollsUntilDone: 2 });
     at('/demo');
-    fireEvent.click(await screen.findByRole('button', { name: 'Run verification' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Run sample repair' }));
     expect(await screen.findByText(/Running the required checks on the unmodified fixture/)).toBeTruthy();
     expect(await screen.findByRole('heading', { name: 'Verdict: RESTORED' }, { timeout: 4000 })).toBeTruthy();
     expect(state.posted).toBe(1);
@@ -540,7 +546,7 @@ describe('Controlled repair demo page (mocked API; SYNTHETIC data)', () => {
     mockDemo({ info: info({ docker: { available: false, detail: 'The Docker engine is not reachable. Start Docker Desktop and try again.' } }) });
     at('/demo');
     expect(await screen.findByText(/Runner unavailable: The Docker engine is not reachable/)).toBeTruthy();
-    expect((screen.getByRole('button', { name: 'Run verification' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Run sample repair' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('a failed demo request shows an error with retry', async () => {

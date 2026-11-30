@@ -128,3 +128,5 @@ h3 { font-size: 1.05rem; margin: 1.5rem 0 0.5rem; }
 .skip-inline { font-weight: 600; }
 .run-status { font-weight: 600; }
 caption { text-align: left; padding: 0.25rem 0; }
+.investigation-only { margin: 0.75rem 0 0; }
+.synthetic-plain { margin: 0 0 1rem; }

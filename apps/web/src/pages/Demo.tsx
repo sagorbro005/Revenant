@@ -1,4 +1,4 @@
-// Controlled repair demo for the SYNTHETIC fixture revival-sass-demo. Every result shown comes from a real container run.
+// "Try a sample repair": the controlled repair demo for the SYNTHETIC fixture revival-sass-demo. Every result shown comes from a real container run.
 import type { DemoInfo, RunView, Verification } from '@revenant/contracts';
 import { useEffect, useRef, useState } from 'react';
 import { ApiError, api, explainError } from '../api.ts';
@@ -67,7 +67,8 @@ export function Demo({ poll = 1000 }: { poll?: number }) {
   const header = (
     <>
       <p className="badge synthetic">SYNTHETIC FIXTURE</p>
-      <h1 tabIndex={-1}>Controlled repair demo</h1>
+      <h1 tabIndex={-1}>Try a sample repair</h1>
+      <p className="synthetic-plain">This example was intentionally broken. REVENANT runs it before and after a prepared fix.</p>
     </>
   );
   if (load.kind === 'loading') return <>{header}<p role="status">Loading the demo…</p></>;
@@ -123,7 +124,7 @@ export function Demo({ poll = 1000 }: { poll?: number }) {
       </section>
 
       <section aria-labelledby="run-title">
-        <h2 id="run-title">Run verification</h2>
+        <h2 id="run-title">Run sample repair</h2>
         <p>
           Runs the fixture’s required checks (<span className="mono">npm ci</span>, <span className="mono">npm run build</span>, <span className="mono">npm test</span>, and REVENANT’s
           CSS check) in a fresh, offline, non-root container on Node 24.22.3. Then it applies the patch below to a clean copy and runs the same checks again.
@@ -132,7 +133,7 @@ export function Demo({ poll = 1000 }: { poll?: number }) {
           <p className="msg error" role="alert">Runner unavailable: {info.docker.detail}</p>
         )}
         <button type="button" onClick={() => void run()} disabled={running || !info.docker.available}>
-          {running ? 'Verification running…' : 'Run verification'}
+          {running ? 'Running sample repair…' : 'Run sample repair'}
         </button>
         {startError !== null && <p className="msg error" role="alert">{startError.code}: {startError.message} {explainError(startError.code)}</p>}
         {verification !== null && (

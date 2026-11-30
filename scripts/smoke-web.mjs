@@ -83,7 +83,8 @@ try {
 
   const home = render('/', 'home.png');
   check('home: import form label', home.includes('Public GitHub repository URL'));
-  check('home: demo entry labelled synthetic', home.includes('SYNTHETIC FIXTURE') && home.includes('Controlled repair demo'));
+  check('home: sample repair entry labelled synthetic, with the plain explanation', home.includes('SYNTHETIC FIXTURE') && home.includes('Try a sample repair') && home.includes('This example was intentionally broken.'));
+  check('home: imports marked static investigation only', home.includes('imported repository code is never executed or automatically repaired'));
   check('home: stored collection listed with origin', home.includes('sass/node-sass-middleware') && home.includes('Recorded capture (replayed)'));
 
   const col = render(`/collections/${collectionId}`, 'collection.png');
@@ -124,10 +125,10 @@ try {
 
   render(`/collections/${collectionId}`, 'collection-500.png', '500,1400');
   const demo = render('/demo', 'demo.png');
-  check('demo: synthetic label and disclaimer', demo.includes('SYNTHETIC FIXTURE') && demo.includes('did not discover this failure'));
+  check('demo: synthetic label, plain explanation and disclaimer', demo.includes('SYNTHETIC FIXTURE') && demo.includes('>Try a sample repair</h1>') && demo.includes('runs it before and after a prepared fix') && demo.includes('did not discover this failure'));
   check('demo: gate finding for the runtime mismatch', demo.includes('INFERRED') && demo.includes('declares Node 20'));
   check('demo: patch preview with its digest', demo.includes('Minimal patch (preview)') && /[0-9a-f]{64}/.test(demo));
-  check('demo: run control present', demo.includes('Run verification'));
+  check('demo: run control present', demo.includes('Run sample repair'));
 } finally {
   server.kill();
   await new Promise((r) => setTimeout(r, 300));
