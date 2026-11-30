@@ -476,3 +476,62 @@ The work was imported unchanged into git as commit `835baa7`.
   - `accept-web.mjs --skip-import --skip-demo` against a scratch server on 4182 with the new code: 38/38, 2 skipped, 0 focus issues. Its database held both recorded captures and a fresh live import of `prompt-lab` (`col_362e639d…`, 9 requests). That import showed files `complete`, no omission and the scope note, but hit the rate limit at pull requests (0 of 60 left).
   - The full `accept-web.mjs --skip-import` (with the demo) failed at the demo, because **Docker Desktop was stopped**: the button was disabled and no verification started (24/26). Not re-run.
 - Not done: a demo run with Docker; restarting the 4180 server, which still runs the earlier code. Nothing was pushed.
+
+### 28. Live audit of sagorbro005/Voice-Khata, November 30, 2026
+- Tool: Kiro IDE agent. Model as reported by the session: Claude Opus 5.5.
+- Human did: asked for a read-only investigation of `https://github.com/sagorbro005/Voice-Khata` with REVENANT at `f6e1156`, and an accuracy check.
+- Agent did (reproduced):
+  - Checked that the server on 4180 started after `f6e1156` (its `/history` returned the new `pullRequestHeadsInWindow` field).
+  - Imported at 09:01 UTC: `col_ddd55c271e67b34b9d4d2ff8`, live GitHub read, pinned `4732299f3d15a758036372367434f63b8f66d175`, status completed, completeness **complete**, 10 requests. Nothing from the repository was cloned, installed or run.
+  - Called six MCP tools through Kiro, with literal searches for "requirements.txt" and "SQLite". Results:
+    - 0 findings;
+    - last known good: NO EVIDENCE (4 commits to the root, 0 runs);
+    - no drift;
+    - 2 recovery steps, both not available;
+    - notes with the root-Node scope and "Detected but not analyzed: backend/requirements.txt".
+  - Audited with 9 read-only GitHub API requests and 1 raw download.
+    - All correct: repository ID 1311424812, `main`, no license (GitHub reports none, and there is no LICENSE file), 4 commits with their parents, 0 tags, releases, runs, PRs and issues.
+    - The stored README is byte-identical to GitHub's (SHA-256 `32da6682…`, blob `a6a8ef51…`).
+    - The 10 search-hit lines match. No invented `package.json` omission.
+    - The web page rendered the scope note, "Omitted inputs (0)" and completeness "complete".
+  - Two wording quirks found:
+    - A. The `get_revival_report` summary always said "bounded and partial", even when completeness was complete.
+    - B. A 679-character README line matched "SQLite" at about character 530, but the excerpt was cut at 300, so the match was not visible.
+- No files changed in that step.
+
+### 29. Lock-down and stress test, November 30, 2026
+- Tool: Kiro IDE agent. Model as reported by the session: Claude Opus 5.5.
+- Human did: asked for the two quirk fixes, a live stress test on a real Node.js repository with GitHub Actions, an edge-case coverage check, and a final gate.
+- Agent did (reproduced):
+  - **Quirk fixes** (`apps/mcp/src/tools.ts`):
+    - The summary now says "Collection is bounded (at most N selected files); completeness <value>".
+    - New `excerptAround` centres a 300-character window on the first case-insensitive match, with `…` markers. Lower-case offsets are mapped back per character, so characters whose lower case is longer (for example `İ`) do not shift the window.
+    - 3 MCP tests added.
+    - The Kiro-spawned MCP server process still runs the old file until Kiro restarts it: it printed the old summary in this session.
+  - **Live stress test: `expressjs/cors`** (09:16 UTC, `col_436dd7054afb53771453ba7f`, pinned `5317ebe670db2aaebc1d496eb5d33493deefb3ed` on `master`, 17 requests). 6 read-only GitHub API requests verified it.
+    - **Schemas:** 9 push runs on `master` and 1 job list parsed with no schema rejection. GitHub reports the same 9 runs (3 workflows × 3 commits, all success, attempt 1).
+    - **last_known_good: STATED**, correct within its rules. The cited run is CodeQL run `24051136810` on the pinned head; GitHub shows it has 1 job, "Analyze", success.
+      - The same commit's `ci.yml` run `24051136807` has 28 jobs, all success, on GitHub, but REVENANT did not fetch them: it fetches the highest run ID first at the nearest commit and stops at the first qualifying run.
+      - The claim names the workflow, so it is not false. But a CodeQL scan is weak evidence of a working build. Recorded as a design question for the owner; owner decision 1 allows any workflow under `.github/workflows/`.
+    - **module_import:** no STATED import. Both `require` lines (`lib/index.js` lines 5 and 6) are inside `(function () { … })`, so the gate refused them as not top-level and listed them under "checked but not published". That is a false negative, not a false positive; the gate fails closed by design.
+    - **runtime_mismatch:** none published. The README declares no single Node version, and `ci.yml` sets the version through a matrix expression. 62 README/CI pairs were rejected by the gate. Correct.
+    - **adapter_mismatch:** no adapter package is declared. Correct.
+    - Metadata checked: 100 commits (truncated), 30 tags (truncated), 1 release, 7 files, 50 PRs (3 merged, all 3 linked), 11 issues plus 39 PRs in the issues list.
+  - **Edge-case coverage.** New `apps/api/test/edge-cases.test.ts` (9 tests) for the cases with no test so far:
+    - default branches `master`, `trunk` and `release/2.x`;
+    - 105 commits, 55 PRs, 55 issues and 41 candidate files at once (truncated, and 11 `file_limit` omissions);
+    - an empty repository (404 branch: failed `default_branch_not_found`; 409 commits: completed with commits failed);
+    - a 429 mid-import through the HTTP server (server keeps answering; a later import completes);
+    - a 403 with remaining 0 on the first request (failed `rate_limited`);
+    - a rate limit after an earlier 404 blob.
+    - Already covered: binary, symlink and submodule files (`untrusted-content.test.ts`), oversized files (`too_large` tests), 0 runs, and a malformed `package.json` (`two-stage-selection.test.ts`).
+  - **Bug found and fixed.** A rate limit during the file fetches did not stop the later CI, PR and issue requests (HB-1.2). `collect.ts` now passes the first budget or rate-limit stop, from the files phase or any earlier source, into `collectHistory`. Every later source is then `not_collected` with that code, and no request is made. Both rate-limit tests failed on the old code and pass now.
+  - **Test double fixed:** `SyntheticGitHub` now routes branch names with slashes segment by segment, like the client.
+- Checks:
+  - `npm run typecheck`: exit 0.
+  - `npm test`: 647 pass, 0 fail on Node 22.23.2 and 24.22.3 (contracts 61, domain 264, api 242, mcp 33, web 47).
+  - `npm run build:web`: built.
+  - Mutation check: 23/23.
+  - `node scripts/smoke-web.mjs`: 32/32.
+  - `npm run readiness`: **not ready**: Docker engine not reachable, and the pinned image not checkable. Node, dependencies, web build, LICENSE, API and runner lock were ok.
+- Not done: the acceptance run with the demo (Docker stopped). Nothing was pushed.
