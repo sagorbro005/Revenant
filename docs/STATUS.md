@@ -1,6 +1,6 @@
 # REVENANT status
 
-Last updated: December 1, 2026, after the web UI redesign (build log session 30). No API, route, schema or gate change. Nothing is pushed or published.
+Last updated: December 1, 2026, after the professional UI/UX completion pass (build log session 31). No backend, route, API, schema or evidence-policy change. Nothing is pushed or deployed.
 
 ## Resume in a fresh chat
 
@@ -76,6 +76,8 @@ Other commands: `npm run readiness` (read-only demo readiness report; always exi
 If another process is already importing the same repository, `import` waits up to 120 seconds without changing anything, then exits with code 3 and the owner's process ID.
 
 ## Current verification (November 23, 2026, after the verification-integrity fixes; milestone 2 rows added November 29)
+
+**Professional UI completion gate, December 1, 2026:** typecheck 0; `npm test` 660 pass on Node 22.23.2 and 24.22.3 (web 60); build ok; smoke 32/32; browser acceptance 41/41, 0 focus issues, 0 contrast failures, no heading jumps, no Tab traps and no 360 px overflow. Production CSP confirmed (`style-src 'self'`, `script-src 'self'`); rendered demo DOM had 0 inline style attributes. Demo execution not re-run (Docker stopped).
 
 **UI redesign gate, December 1, 2026:** typecheck exit 0; `npm test` 658 pass, 0 fail (web 58); build ok; smoke 32/32; `accept-web.mjs --skip-import --skip-demo` 41/41, 0 focus issues, 0 contrast failures, no heading jumps, no keyboard traps, no 360 px overflow. Demo leg not run (Docker stopped).
 
