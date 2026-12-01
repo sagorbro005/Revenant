@@ -4,6 +4,40 @@ import { useEffect, useRef, useState } from 'react';
 import { ApiError, api, explainError } from '../api.ts';
 import { displayLines } from '../model.ts';
 import { FindingCard, lineLabel } from './FindingCards.tsx';
+import { CheckIcon, DownloadIcon, LayersIcon, PatchIcon, PlayIcon, ReceiptIcon, ShieldCheckIcon, XIcon } from '../components/Icons.tsx';
+
+type StageState = 'done' | 'current' | 'pending' | 'failed';
+const STAGES = ['Provision', 'Before (broken)', 'Patch and after', 'Verdict and receipt'] as const;
+const STAGE_TEXT: Record<StageState, string> = { done: 'done', current: 'in progress', pending: 'waiting', failed: 'stopped' };
+
+/** Pipeline stages from the verification's own state and phase. Display only; the verdict comes from the server. */
+export function pipelineStages(v: Verification | null): StageState[] {
+  if (v === null) return ['pending', 'pending', 'pending', 'pending'];
+  const order = ['provisioning', 'before', 'after', 'done'];
+  if (v.state === 'running') {
+    const at = Math.max(0, order.indexOf(v.phase));
+    return STAGES.map((_, i) => (i < at ? 'done' : i === at ? 'current' : 'pending'));
+  }
+  const reached = [true, v.before !== null, v.after !== null, v.verdict !== null];
+  const ok = v.verdict?.verdict === 'restored';
+  return reached.map((r, i) => (i === 3 ? (r ? (ok ? 'done' : 'failed') : 'failed') : r ? 'done' : 'pending'));
+}
+
+function Pipeline({ v }: { v: Verification | null }) {
+  const st = pipelineStages(v);
+  const icons = [<LayersIcon key="a" size={15} />, <XIcon key="b" size={15} />, <PatchIcon key="c" size={15} />, <ReceiptIcon key="d" size={15} />];
+  return (
+    <ol className="pipeline" aria-label="Verification pipeline">
+      {STAGES.map((name, i) => (
+        <li key={name} className={`stage stage-${st[i]}`} aria-current={st[i] === 'current' ? 'step' : undefined}>
+          <span className="stage-node" aria-hidden="true">{st[i] === 'done' ? <CheckIcon size={15} /> : icons[i]}</span>
+          <span className="stage-name">{i + 1}. {name}</span>
+          <span className="stage-state">{STAGE_TEXT[st[i]!]}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
 
 type Load = { kind: 'loading' } | { kind: 'error'; error: ApiError } | { kind: 'ok'; info: DemoInfo };
 type Open = { path: string; lines: [number, number] | null } | null;
@@ -132,7 +166,9 @@ export function Demo({ poll = 1000 }: { poll?: number }) {
         {!info.docker.available && (
           <p className="msg error" role="alert">Runner unavailable: {info.docker.detail}</p>
         )}
-        <button type="button" onClick={() => void run()} disabled={running || !info.docker.available}>
+        <Pipeline v={verification} />
+        <button type="button" className="btn-run" onClick={() => void run()} disabled={running || !info.docker.available}>
+          <PlayIcon size={15} />
           {running ? 'Running sample repair…' : 'Run sample repair'}
         </button>
         {startError !== null && <p className="msg error" role="alert">{startError.code}: {startError.message} {explainError(startError.code)}</p>}
@@ -144,7 +180,7 @@ export function Demo({ poll = 1000 }: { poll?: number }) {
       </section>
 
       {verification !== null && verification.before !== null && (
-        <section aria-labelledby="before-title">
+        <section aria-labelledby="before-title" className="run-card run-card-before">
           <h2 id="before-title">Before: unmodified fixture</h2>
           <RunPanel verificationId={verification.id} run={verification.before} />
           {verification.observedFailure !== null && verification.observedFailure.status !== 'REJECTED' && (
@@ -170,7 +206,7 @@ export function Demo({ poll = 1000 }: { poll?: number }) {
       </section>
 
       {verification !== null && verification.after !== null && (
-        <section aria-labelledby="after-title">
+        <section aria-labelledby="after-title" className="run-card run-card-after">
           <h2 id="after-title">After: patched copy, same checks</h2>
           <RunPanel verificationId={verification.id} run={verification.after} />
           {verification.after.testsUnchanged === true && <p className="hint">Test files unchanged by the patch (checked in the container).</p>}
@@ -180,13 +216,19 @@ export function Demo({ poll = 1000 }: { poll?: number }) {
 
       {verification !== null && verification.verdict !== null && (
         <section aria-labelledby="verdict-title" className={`panel verdict verdict-${verification.verdict.verdict}`}>
-          <h2 id="verdict-title">Verdict: {VERDICT_LABEL[verification.verdict.verdict]}</h2>
+          <div className="verdict-head">
+            <span className="verdict-icon" aria-hidden="true">{verification.verdict.verdict === 'restored' ? <ShieldCheckIcon size={26} /> : <XIcon size={26} />}</span>
+            <h2 id="verdict-title">Verdict: {VERDICT_LABEL[verification.verdict.verdict]}</h2>
+          </div>
           <p>{verification.verdict.explanation}</p>
           {verification.error !== null && <p className="msg error">{verification.error}</p>}
           {verification.receipt !== null && (
-            <p>
-              <a href={`/api/demo/verifications/${verification.id}/receipt`} download>Download the verification receipt</a>{' '}
-              <span className="hint mono">sha256 {verification.receiptSha256?.slice(0, 16)}…</span>
+            <p className="row wrap receipt-row">
+              <a href={`/api/demo/verifications/${verification.id}/receipt`} download className="button-link">
+                <DownloadIcon size={16} />
+                Download the verification receipt
+              </a>
+              <span className="chip-static mono" title={verification.receiptSha256 ?? ''}><ShieldCheckIcon size={13} /> sha256 {verification.receiptSha256?.slice(0, 16)}…</span>
             </p>
           )}
           <p className="hint">This result is for the synthetic fixture only. It says nothing about any real repository.</p>
@@ -201,7 +243,7 @@ function RunPanel({ verificationId, run }: { verificationId: string; run: RunVie
     <div className="panel">
       <p className="row wrap">
         <strong className="mono">{run.runId}</strong>
-        <span className={`badge ${run.status === 'passed' ? 'run-pass' : 'run-fail'}`}>{run.status === 'passed' ? 'ALL CHECKS PASSED' : run.status === 'check_failed' ? `FAILED: ${run.failedCheck}` : run.status.toUpperCase()}</span>
+        <span className={`badge status-chip ${run.status === 'passed' ? 'run-pass' : 'run-fail'}`}>{run.status === 'passed' ? <CheckIcon size={13} /> : <XIcon size={13} />}{run.status === 'passed' ? 'ALL CHECKS PASSED' : run.status === 'check_failed' ? `FAILED: ${run.failedCheck}` : run.status.toUpperCase()}</span>
       </p>
       <p className="hint">
         Node {run.environment['node'] ?? '?'} · network interfaces: {run.environment['net'] ?? '?'} · uid {run.environment['uid'] ?? '?'} · {run.startedAt}
@@ -248,23 +290,28 @@ function ThemeArtifact({ run }: { run: RunView }) {
   const verified = oracle.themes?.[theme]?.missing?.length === 0;
   const accent = /background-color:(#[0-9a-f]{6})/i.exec(oracle.themes?.[theme]?.normalized ?? '')?.[1] ?? null;
   return (
-    <div className="panel">
-      <fieldset className="row wrap">
+    <div className="panel studio">
+      <fieldset className="row wrap radio-pills">
         <legend>Generated theme (after-run output)</legend>
         {themes.map((t) => (
-          <label key={t} className="radio">
+          <label key={t} className={`radio radio-pill${t === theme ? ' is-on' : ''}`}>
             <input type="radio" name="theme" value={t} checked={t === theme} onChange={() => setTheme(t)} /> {t}
           </label>
         ))}
       </fieldset>
       {verified && accent !== null && HEX.test(accent) ? (
-        <div className="swatch-preview" style={{ backgroundColor: accent }} role="img" aria-label={`Swatch for ${theme}: ${accent}`}>
-          <span>{theme} · {accent}</span>
+        <div className="swatch-frame">
+          <div className="swatch-preview" style={{ backgroundColor: accent }} role="img" aria-label={`Swatch for ${theme}: ${accent}`}>
+            <span>{theme} · {accent}</span>
+          </div>
         </div>
       ) : (
         <p className="hint">The CSS check did not confirm this theme, so no preview is shown.</p>
       )}
-      <pre className="excerpt" aria-label={`${theme}.css`}>{css}</pre>
+      <div className="code-block">
+        <div className="code-head"><span className="mono">{theme}.css</span><span className="code-kind">CSS output, line breaks added for reading</span></div>
+        <pre className="excerpt" aria-label={`${theme}.css`}>{css.replace(/;(?!\n)/g, ';\n').replace(/\{(?!\n)/g, '{\n').replace(/\}(?!\n)/g, '}\n')}</pre>
+      </div>
     </div>
   );
 }

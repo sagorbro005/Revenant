@@ -4,6 +4,7 @@ import { Collection } from './pages/Collection.tsx';
 import { Demo } from './pages/Demo.tsx';
 import { Home } from './pages/Home.tsx';
 import { SourceView } from './pages/SourceView.tsx';
+import { FlaskIcon, LogoMark, SearchIcon } from './components/Icons.tsx';
 
 export function App() {
   const route = useRoute();
@@ -21,11 +22,23 @@ export function App() {
     <>
       <a href="#main" className="skip">Skip to content</a>
       <header className="top">
-        <Link to="/" className="brand">REVENANT</Link>
-        <nav aria-label="Main">
-          <Link to="/">Investigate</Link>
-          <Link to="/demo">Try a sample repair</Link>
-        </nav>
+        <div className="top-inner">
+          <Link to="/" className="brand" label="REVENANT home">
+            <LogoMark />
+            <span>REVENANT</span>
+          </Link>
+          <span className="tagline">Evidence-gated resurrection</span>
+          <nav aria-label="Main" className="nav-pills">
+            <Link to="/" current={route.name === 'home' || route.name === 'collection' || route.name === 'record'}>
+              <SearchIcon size={15} />
+              Investigate
+            </Link>
+            <Link to="/demo" current={route.name === 'demo'}>
+              <FlaskIcon size={15} />
+              Try a sample repair
+            </Link>
+          </nav>
+        </div>
       </header>
       <main id="main" ref={main}>
         {route.name === 'home' && <Home />}
@@ -41,6 +54,7 @@ export function App() {
       </main>
       <footer className="foot">
         <p>Bring dead software back to life. Never resurrect a lie.</p>
+        <p className="foot-sub">Read-only GitHub access · static analysis for imported repositories · every claim passes the evidence gate</p>
       </footer>
     </>
   );

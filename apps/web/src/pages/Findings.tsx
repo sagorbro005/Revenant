@@ -7,7 +7,25 @@ import { useEffect, useState } from 'react';
 import { ApiError, api } from '../api.ts';
 import { Link } from '../router.tsx';
 
-type State = { readonly kind: 'loading' } | { readonly kind: 'error'; readonly error: ApiError } | { readonly kind: 'ok'; readonly data: FindingsResponse };
+export type FindingsState = { readonly kind: 'loading' } | { readonly kind: 'error'; readonly error: ApiError } | { readonly kind: 'ok'; readonly data: FindingsResponse };
+
+/** One findings request per collection page, shared by the summary strip and the Findings section so they never disagree. */
+export function useFindings(collectionId: string): { state: FindingsState; retry: () => void } {
+  const [state, setState] = useState<FindingsState>({ kind: 'loading' });
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    setState({ kind: 'loading' });
+    api.getFindings(collectionId).then(
+      (data) => alive && setState({ kind: 'ok', data }),
+      (e: unknown) => alive && setState({ kind: 'error', error: e instanceof ApiError ? e : new ApiError('unknown', 'Unexpected error', 0) }),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [collectionId, attempt]);
+  return { state, retry: () => setAttempt((n) => n + 1) };
+}
 
 function sourceHref(collectionId: string, recordId: string, start: number, end: number): string {
   return `/records/${recordId}?collection=${collectionId}&lines=${start === end ? start : `${start}-${end}`}`;
@@ -125,28 +143,18 @@ function LastKnownGood({ result, cite }: { result: FindingsResponse['lastKnownGo
   );
 }
 
-export function Findings({ collectionId }: { collectionId: string }) {
-  const [state, setState] = useState<State>({ kind: 'loading' });
-  const [attempt, setAttempt] = useState(0);
+type Filter = 'all' | 'STATED' | 'INFERRED' | 'NO EVIDENCE';
+const FILTERS: readonly Filter[] = ['all', 'STATED', 'INFERRED', 'NO EVIDENCE'];
 
-  useEffect(() => {
-    let alive = true;
-    setState({ kind: 'loading' });
-    api.getFindings(collectionId).then(
-      (data) => alive && setState({ kind: 'ok', data }),
-      (e: unknown) => alive && setState({ kind: 'error', error: e instanceof ApiError ? e : new ApiError('unknown', 'Unexpected error', 0) }),
-    );
-    return () => {
-      alive = false;
-    };
-  }, [collectionId, attempt]);
+export function Findings({ collectionId, state, retry }: { collectionId: string; state: FindingsState; retry: () => void }) {
+  const [filter, setFilter] = useState<Filter>('all');
 
   if (state.kind === 'loading') return <p role="status">Checking stored records against the evidence gate…</p>;
   if (state.kind === 'error') {
     return (
       <div className="msg error" role="alert">
         <p>Findings could not be loaded ({state.error.code}). {state.error.message} This does not mean there are no findings.</p>
-        <button type="button" onClick={() => setAttempt((n) => n + 1)}>Retry loading findings</button>
+        <button type="button" onClick={retry}>Retry loading findings</button>
       </div>
     );
   }
@@ -159,9 +167,15 @@ export function Findings({ collectionId }: { collectionId: string }) {
         {c.path} {lineLabel(c.startLine, c.endLine)}
       </Link>
     );
+  const keep = (status: string) => filter === 'all' || status === filter;
   const indexed = data.findings.map((f, i) => ({ f, i }));
-  const drift = indexed.filter((x) => DRIFT_KINDS.has(x.f.kind));
-  const other = indexed.filter((x) => !DRIFT_KINDS.has(x.f.kind));
+  const driftAll = indexed.filter((x) => DRIFT_KINDS.has(x.f.kind));
+  const otherAll = indexed.filter((x) => !DRIFT_KINDS.has(x.f.kind));
+  const drift = driftAll.filter((x) => keep(x.f.status));
+  const other = otherAll.filter((x) => keep(x.f.status));
+  // Counts include last known good, so a pill never says 0 while a result of that status is on the page.
+  const countOf = (st: Filter) => (st === 'all' ? data.findings.length + 1 : data.findings.filter((x) => x.status === st).length + (data.lastKnownGood.status === st ? 1 : 0));
+  const hidden = (n: number) => <p className="panel hint filtered-note">{n} result(s) here hidden by the {filter} filter.</p>;
   const driftSuppressed = data.suppressed.filter((x) => DRIFT_KINDS.has(x.kind)).length;
   const list = (items: Array<{ f: Finding; i: number }>) => (
     <ol className="findings">
@@ -174,16 +188,26 @@ export function Findings({ collectionId }: { collectionId: string }) {
         Every finding below was produced by REVENANT’s evidence gate from stored records at commit <span className="mono">{data.snapshotSha.slice(0, 12)}</span>. The
         gate re-reads the cited bytes; a citation that does not support the claim is rejected. Scope: {data.coverage.description}
       </p>
+      <div className="filter-pills" role="group" aria-label="Show findings by status">
+        {FILTERS.map((st) => (
+          <button key={st} type="button" className={`filter-pill pill-${st.replace(' ', '-')}`} aria-pressed={filter === st} onClick={() => setFilter(st)}>
+            {`${st === 'all' ? 'All' : st} (${countOf(st)})`}
+          </button>
+        ))}
+      </div>
+
       <section aria-labelledby="last-known-good" className="lead">
         <h3 id="last-known-good" tabIndex={-1}>Last known good</h3>
         <p className="hint">The nearest commit on the first-parent chain whose collected GitHub Actions push run, and every job of it, succeeded. This is what GitHub recorded; REVENANT did not run it.</p>
-        <LastKnownGood result={data.lastKnownGood} cite={cite} />
+        {keep(data.lastKnownGood.status) ? <LastKnownGood result={data.lastKnownGood} cite={cite} /> : hidden(1)}
       </section>
 
       <section aria-labelledby="drift-title" className="lead">
         <h3 id="drift-title">Drift</h3>
         <p className="hint">Documentation compared with CI configuration (Node.js runtime) and with imported adapters (Sass compilers, SQL drivers), at the pinned commit.</p>
-        {drift.length === 0 ? (
+        {drift.length === 0 && driftAll.length > 0 ? (
+          hidden(driftAll.length)
+        ) : drift.length === 0 ? (
           <p className="panel">The gate published no drift finding.{driftSuppressed > 0 ? ` ${driftSuppressed} drift candidate(s) were checked and not published; see below.` : ''} This is not proof that no drift exists.</p>
         ) : (
           list(drift)
@@ -194,6 +218,8 @@ export function Findings({ collectionId }: { collectionId: string }) {
         <h3 id="other-findings-title">Other findings</h3>
         {data.findings.length === 0 ? (
           <p className="panel">The gate published no findings for this collection.</p>
+        ) : other.length === 0 && otherAll.length > 0 ? (
+          hidden(otherAll.length)
         ) : other.length === 0 ? (
           <p className="panel">No other findings.</p>
         ) : (
@@ -236,9 +262,10 @@ export function Findings({ collectionId }: { collectionId: string }) {
 
       <h2 id="steps-title">Recovery steps (proposed)</h2>
       <p className="hint">Derived only from the findings and coverage above, in order. Nothing here has been executed.</p>
-      <ol className="steps" aria-labelledby="steps-title">
+      <ol className="steps stepper" aria-labelledby="steps-title">
         {data.steps.map((s) => (
-          <li key={s.id} className="panel">
+          <li key={s.id} className={`panel step step-${s.availability}`}>
+            <span className="step-num" aria-hidden="true">{s.order}</span>
             <p className="row wrap">
               <strong>{s.title}</strong>
               <span className={`badge ${s.availability === 'proposed' ? 'avail-proposed' : 'avail-na'}`}>{s.availability === 'proposed' ? 'PROPOSED' : 'NOT AVAILABLE YET'}</span>

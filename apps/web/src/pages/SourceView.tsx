@@ -4,6 +4,7 @@ import type { MouseEvent } from 'react';
 import { ApiError, api, explainError } from '../api.ts';
 import { Link, navigate } from '../router.tsx';
 import { displayLines, formatBytes, shortSha } from '../model.ts';
+import { ExternalIcon, FileIcon, ShieldAlertIcon, ShieldCheckIcon } from '../components/Icons.tsx';
 
 interface Props {
   readonly recordId: string;
@@ -74,9 +75,6 @@ export function SourceView({ recordId, collectionId, lines }: Props) {
         <div>
           <dt>Integrity</dt>
           <dd>
-            <span className={`state ${record.integrity === 'verified' ? 'state-complete' : 'state-failed'}`}>
-              {record.integrity === 'verified' ? 'Verified' : 'FAILED'}
-            </span>{' '}
             {record.integrity === 'verified' ? 'Stored bytes still match their recorded digest and git blob SHA.' : 'Stored bytes no longer match the recorded digest. Do not rely on this text.'}
           </dd>
         </div>
@@ -87,16 +85,25 @@ export function SourceView({ recordId, collectionId, lines }: Props) {
         <div><dt>SHA-256</dt><dd className="mono break">{record.contentDigest}</dd></div>
         <div><dt>Git blob</dt><dd className="mono break">{record.gitBlobSha}</dd></div>
       </dl>
-      <p className="row wrap">
-        <span role="status" aria-live="polite">{sel === null ? 'No lines selected. Click a line number; shift-click to extend.' : `Selected lines ${sel[0]}${sel[1] === sel[0] ? '' : `–${sel[1]}`}.`}</span>
-        {gh !== null ? (
-          <a href={gh} target="_blank" rel="noopener noreferrer">
-            Open on GitHub at this commit{sel === null ? '' : ' and lines'}
-          </a>
-        ) : (
-          <span className="hint">GitHub link available when opened from a collection.</span>
-        )}
-      </p>
+      <div className="code-frame">
+        <div className="code-bar">
+          <span className="code-path mono break"><FileIcon size={15} />{record.path}</span>
+          <span className={`state shield ${record.integrity === 'verified' ? 'state-complete' : 'state-failed'}`}>
+            {record.integrity === 'verified' ? <ShieldCheckIcon size={14} /> : <ShieldAlertIcon size={14} />}
+            {record.integrity === 'verified' ? 'Verified' : 'FAILED'}
+          </span>
+          <span className="chip-static mono" title={record.contentDigest}>sha256 {record.contentDigest.slice(0, 12)}…</span>
+          <span className="chip-static">{all.length} line(s)</span>
+          {gh !== null ? (
+            <a href={gh} target="_blank" rel="noopener noreferrer" className="btn-ghost">
+              <ExternalIcon size={14} />
+              Open on GitHub at this commit{sel === null ? '' : ' and lines'}
+            </a>
+          ) : (
+            <span className="hint">GitHub link available when opened from a collection.</span>
+          )}
+        </div>
+        <p className="code-status" role="status" aria-live="polite">{sel === null ? 'No lines selected. Click a line number; shift-click to extend.' : `Selected lines ${sel[0]}${sel[1] === sel[0] ? '' : `–${sel[1]}`}.`}</p>
       <div className="source" role="region" aria-label={`Source of ${record.path}`} tabIndex={0}>
         <table>
           <tbody>
@@ -116,6 +123,7 @@ export function SourceView({ recordId, collectionId, lines }: Props) {
             })}
           </tbody>
         </table>
+      </div>
       </div>
     </>
   );

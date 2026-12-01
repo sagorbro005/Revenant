@@ -36,7 +36,7 @@ docker pull node:24.22.3-bookworm@sha256:9d266751ca3d7fdbe651c878ffd5ad0a42fed49
 
 ```sh
 npm ci --ignore-scripts
-npm test                    # 647 tests (including fast-check property tests), no network
+npm test                    # 658 tests (including fast-check property tests), no network
 npm run typecheck           # strict TypeScript, 0 diagnostics
 npm run readiness           # read-only report: Node, dependencies, web build, LICENSE, Docker, image, API, runner lock
 

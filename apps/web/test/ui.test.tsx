@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../src/App.tsx';
+import { Home } from '../src/pages/Home.tsx';
 import { matchRoute, parseLines } from '../src/router.tsx';
 import { displayLines, unknowns } from '../src/model.ts';
 
@@ -198,7 +199,8 @@ describe('Collection page', () => {
   it('shows real metadata, all coverage rows, and the Not known section from coverage', async () => {
     at(`/collections/${COL}`);
     expect(await screen.findByRole('heading', { level: 1, name: 'sass/node-sass-middleware' })).toBeTruthy();
-    expect(screen.getByText(SHA)).toBeTruthy();
+    // The full pinned SHA is in the facts list (and, once findings load, in the last-known-good scan range).
+    expect(within(document.querySelector('dl.facts') as HTMLElement).getByText(SHA)).toBeTruthy();
     expect(screen.getByText(/Bounded file selection/)).toBeTruthy();
     const coverage = screen.getByRole('region', { name: 'Coverage' });
     expect(within(coverage).getAllByRole('row')).toHaveLength(9); // header + 8 sources
@@ -549,6 +551,30 @@ describe('Try a sample repair page (/demo; mocked API; SYNTHETIC data)', () => {
     expect((screen.getByRole('button', { name: 'Run sample repair' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it('the pipeline stepper shows the live phase while running, then every stage done for a restored verdict', async () => {
+    mockDemo({ info: info({ current: verification('running') }), pollsUntilDone: 1 });
+    at('/demo');
+    const pipeline = await screen.findByRole('list', { name: 'Verification pipeline' });
+    const stages = () => within(pipeline).getAllByRole('listitem');
+    expect(stages().map((li) => li.textContent)).toEqual(['1. Provisiondone', '2. Before (broken)in progress', '3. Patch and afterwaiting', '4. Verdict and receiptwaiting']);
+    expect(stages()[1]!.getAttribute('aria-current')).toBe('step');
+    await screen.findByRole('heading', { name: 'Verdict: RESTORED' }, { timeout: 4000 });
+    expect(stages().map((li) => li.querySelector('.stage-state')!.textContent)).toEqual(['done', 'done', 'done', 'done']);
+    expect(stages().some((li) => li.getAttribute('aria-current') !== null)).toBe(false);
+  });
+  it('a non-restored verdict marks the last pipeline stage as stopped', async () => {
+    mockDemo({ info: info({ latest: verification('done', { verdict: { verdict: 'still_failing', explanation: 'The patched run still fails.' } }) }) });
+    at('/demo');
+    const pipeline = await screen.findByRole('list', { name: 'Verification pipeline' });
+    await screen.findByRole('heading', { name: 'Verdict: STILL FAILING' });
+    expect(within(pipeline).getAllByRole('listitem').map((li) => li.querySelector('.stage-state')!.textContent)).toEqual(['done', 'done', 'done', 'stopped']);
+  });
+  it('before nothing has run, every stage waits', async () => {
+    mockDemo();
+    at('/demo');
+    const pipeline = await screen.findByRole('list', { name: 'Verification pipeline' });
+    expect(within(pipeline).getAllByRole('listitem').map((li) => li.querySelector('.stage-state')!.textContent)).toEqual(['waiting', 'waiting', 'waiting', 'waiting']);
+  });
   it('a failed demo request shows an error with retry', async () => {
     mockDemo({ failInfo: true });
     at('/demo');
@@ -728,5 +754,108 @@ describe('Analysis scope disclosure (prompt-lab audit)', () => {
     at(`/collections/${COL}`);
     const notKnown = await screen.findByRole('region', { name: 'Not known' });
     expect(within(notKnown).getByText(/REVENANT analyzes root Node.js\/TypeScript files and .github\/workflows\/ only. It did not analyze nested subfolder packages or other ecosystems/)).toBeTruthy();
+  });
+});
+
+describe('Workspace UI (redesign)', () => {
+  it('the nav marks the current page with aria-current', async () => {
+    at('/');
+    const nav = screen.getByRole('navigation', { name: 'Main' });
+    expect(within(nav).getByRole('link', { name: 'Investigate' }).getAttribute('aria-current')).toBe('page');
+    expect(within(nav).getByRole('link', { name: 'Try a sample repair' }).getAttribute('aria-current')).toBeNull();
+  });
+  it('example chips fill the URL field and import nothing until submitted', async () => {
+    at('/');
+    fireEvent.click(screen.getByRole('button', { name: 'Fill in expressjs/cors' }));
+    expect((screen.getByLabelText('Public GitHub repository URL') as HTMLInputElement).value).toBe('https://github.com/expressjs/cors');
+    expect(document.activeElement?.id).toBe('repo-url');
+    expect(calls.filter((c) => c.method === 'POST')).toHaveLength(0);
+    for (const name of ['sass/node-sass-middleware', 'sagorbro005/prompt-lab']) expect(screen.getByRole('button', { name: `Fill in ${name}` })).toBeTruthy();
+  });
+  it('shows an import progress indicator only while importing', async () => {
+    const base = handler;
+    handler = (url, init) => (url === '/api/imports' ? { status: 202, body: { collectionId: COL, status: 'running', dataOrigin: 'live_github', shared: false } } : url === `/api/collections/${COL}` ? { status: 200, body: { ...view, status: 'running' } } : base(url, init));
+    render(<Home sleep={() => new Promise(() => {})} />);
+    expect(screen.queryByRole('progressbar')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Public GitHub repository URL'), { target: { value: 'https://github.com/a/b' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Import repository' }));
+    expect(await screen.findByRole('progressbar', { name: 'Import in progress' })).toBeTruthy();
+  });
+  it('filters stored collections by text, status and origin', async () => {
+    const list = [
+      { id: COL, status: 'completed', dataOrigin: 'live_github', repository: 'sass/node-sass-middleware', pinnedSha: SHA, collectedAt: view.startedAt, completeness: 'partial' },
+      { id: 'col_' + 'a'.repeat(24), status: 'failed', dataOrigin: 'live_github', repository: null, pinnedSha: null, collectedAt: view.startedAt, completeness: null },
+      { id: 'col_' + 'b'.repeat(24), status: 'completed', dataOrigin: 'recorded_github', repository: 'expressjs/cors', pinnedSha: '5'.repeat(40), collectedAt: view.startedAt, completeness: 'partial' },
+    ];
+    const base = handler;
+    handler = (url, init) => (url === '/api/collections' ? { status: 200, body: { collections: list } } : base(url, init));
+    at('/');
+    await screen.findByRole('link', { name: 'expressjs/cors' });
+    const table = () => screen.getByRole('table');
+    expect(within(table()).getAllByRole('row')).toHaveLength(4);
+    fireEvent.change(screen.getByLabelText('Filter collections'), { target: { value: 'cors' } });
+    expect(within(table()).getAllByRole('row')).toHaveLength(2);
+    expect(screen.getByText('Showing 1 of 3 collection(s).')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Filter collections'), { target: { value: '' } });
+    fireEvent.change(screen.getByLabelText('Status'), { target: { value: 'failed' } });
+    expect(within(table()).getByText('(not resolved)')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Status'), { target: { value: 'all' } });
+    fireEvent.change(screen.getByLabelText('Data origin'), { target: { value: 'recorded_github' } });
+    expect(within(table()).getAllByRole('row').map((r) => r.querySelector('a')?.textContent ?? null).filter(Boolean)).toEqual(['expressjs/cors']);
+    fireEvent.change(screen.getByLabelText('Filter collections'), { target: { value: 'nothing-matches' } });
+    expect(screen.getByText('No collection matches these filters.')).toBeTruthy();
+  });
+  it('the summary strip repeats the pinned commit, last known good, finding counts and coverage from the API', async () => {
+    at(`/collections/${COL}`);
+    const strip = await screen.findByRole('region', { name: 'Summary' });
+    expect(within(strip).getByText(SHA.slice(0, 12))).toBeTruthy();
+    expect(await within(strip).findByText('1 STATED · 1 INFERRED · 1 NO EVIDENCE')).toBeTruthy();
+    expect(within(strip).getByRole('link', { name: 'NO EVIDENCE' }).getAttribute('href')).toBe('#last-known-good');
+    expect(within(strip).getByText('3')).toBeTruthy();
+    expect(await within(strip).findByText(/3 on the first-parent chain/)).toBeTruthy();
+  });
+  it('the summary strip says "unavailable" when findings fail, never a guessed status', async () => {
+    const base = handler;
+    handler = (url, init) => (url.endsWith('/findings') ? { status: 500, body: { error: { code: 'internal_error', message: 'Internal error.' } } } : base(url, init));
+    at(`/collections/${COL}`);
+    const strip = await screen.findByRole('region', { name: 'Summary' });
+    expect((await within(strip).findAllByText('unavailable')).length).toBe(2);
+  });
+  it('finding filter pills slice the results without changing the section order', async () => {
+    at(`/collections/${COL}`);
+    const region = await screen.findByRole('region', { name: 'Findings' });
+    await within(region).findByText(/imports "node-sass"/);
+    const pill = (n: RegExp) => within(region).getByRole('button', { name: n });
+    expect(pill(/^All \(4\)$/).getAttribute('aria-pressed')).toBe('true');
+    expect(pill(/^NO EVIDENCE \(2\)$/)).toBeTruthy();
+    fireEvent.click(pill(/^INFERRED \(1\)$/));
+    expect(pill(/^INFERRED/).getAttribute('aria-pressed')).toBe('true');
+    expect(within(region).queryByText(/imports "node-sass"/)).toBeNull();
+    expect(within(screen.getByRole('region', { name: 'Drift' })).getByText(/declares Node.js 20/)).toBeTruthy();
+    expect(within(screen.getByRole('region', { name: 'Last known good' })).getByText(/hidden by the INFERRED filter/)).toBeTruthy();
+    expect(within(region).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Last known good', 'Drift', 'Other findings']);
+    fireEvent.click(pill(/^STATED/));
+    expect(within(region).getByText(/imports "node-sass"/)).toBeTruthy();
+    expect(within(screen.getByRole('region', { name: 'Drift' })).getByText(/hidden by the STATED filter/)).toBeTruthy();
+    fireEvent.click(pill(/^All/));
+    expect(within(region).getAllByRole('listitem').filter((li) => li.classList.contains('finding'))).toHaveLength(3);
+  });
+  it('the history filter narrows the timeline and keeps the skip link and anchors', async () => {
+    at(`/collections/${COL}`);
+    const region = await screen.findByRole('region', { name: 'Project history' });
+    await within(region).findByRole('list', { name: 'First-parent chain, newest first' });
+    fireEvent.change(within(region).getByLabelText('Filter commits, tags, or PRs'), { target: { value: 'v1.0.0' } });
+    const items = within(within(region).getByRole('list', { name: 'First-parent chain, newest first' })).getAllByRole('listitem').filter((li) => li.classList.contains('commit'));
+    expect(items.map((li) => li.id)).toEqual([`commit-${P2}`]);
+    expect(within(region).getByText(/Showing 1 of 3 chain commit\(s\)/)).toBeTruthy();
+    fireEvent.change(within(region).getByLabelText('Filter commits, tags, or PRs'), { target: { value: 'pr head' } });
+    expect(within(region).getAllByRole('listitem').filter((li) => li.classList.contains('commit')).map((li) => li.id)).toEqual([`commit-${P1}`]);
+    fireEvent.change(within(region).getByLabelText('Filter commits, tags, or PRs'), { target: { value: 'zzz' } });
+    expect(within(region).getByText(/No chain commit matches/)).toBeTruthy();
+    expect(within(region).getByRole('link', { name: 'Skip project history' })).toBeTruthy();
+    expect(document.getElementById(`commit-${SHA}`)).toBeNull();
+    fireEvent.change(within(region).getByLabelText('Filter commits, tags, or PRs'), { target: { value: '' } });
+    expect(document.getElementById(`commit-${SHA}`)?.className).toMatch(/commit-head-node/);
+    expect(within(document.getElementById(`commit-${SHA}`)!).getByText('pinned head')).toBeTruthy();
   });
 });

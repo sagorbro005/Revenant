@@ -1,6 +1,6 @@
 # REVENANT status
 
-Last updated: November 30, 2026, after the lock-down pass (Voice-Khata and expressjs/cors live audits, edge-case tests, one fix). **Code frozen for submission at this commit**, apart from fixes the owner approves. Nothing is pushed or published.
+Last updated: December 1, 2026, after the web UI redesign (build log session 30). No API, route, schema or gate change. Nothing is pushed or published.
 
 ## Resume in a fresh chat
 
@@ -76,6 +76,8 @@ Other commands: `npm run readiness` (read-only demo readiness report; always exi
 If another process is already importing the same repository, `import` waits up to 120 seconds without changing anything, then exits with code 3 and the owner's process ID.
 
 ## Current verification (November 23, 2026, after the verification-integrity fixes; milestone 2 rows added November 29)
+
+**UI redesign gate, December 1, 2026:** typecheck exit 0; `npm test` 658 pass, 0 fail (web 58); build ok; smoke 32/32; `accept-web.mjs --skip-import --skip-demo` 41/41, 0 focus issues, 0 contrast failures, no heading jumps, no keyboard traps, no 360 px overflow. Demo leg not run (Docker stopped).
 
 **Code-freeze gate, November 30, 2026, 09:25 to 09:29 UTC:**
 

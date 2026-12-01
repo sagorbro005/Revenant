@@ -535,3 +535,42 @@ The work was imported unchanged into git as commit `835baa7`.
   - `node scripts/smoke-web.mjs`: 32/32.
   - `npm run readiness`: **not ready**: Docker engine not reachable, and the pinned image not checkable. Node, dependencies, web build, LICENSE, API and runner lock were ok.
 - Not done: the acceptance run with the demo (Docker stopped). Nothing was pushed.
+
+### 30. Web UI redesign, December 1, 2026
+- Tool: Kiro IDE agent. Model as reported by the session: Claude Opus 5.5.
+- Human did: asked for a modern dark "forensic" UI in `apps/web`, keeping every API, route, gate rule, the CSP (`style-src 'self'`, `script-src 'self'`) and the accessibility rules that `accept-web.mjs` checks. No new dependencies.
+- Agent did:
+  - **Design system** (`styles.css`, rewritten). Layered surfaces `#090b10`, `#10141d`, `#161c28`, hairline borders, a background-image glow, amber accent `#f5a642`, and the status colours: emerald STATED and passed, sky INFERRED, amber NO EVIDENCE and synthetic, coral failures. Every text colour was chosen at 4.5:1 or more on the lightest surface. Transitions are off under `prefers-reduced-motion`. No web fonts and no external assets.
+  - **Icons.** `src/components/Icons.tsx`: inline SVGs, all `aria-hidden` and not focusable, so no accessible name changes.
+  - **App shell.** Sticky frosted header with a logo mark, a tagline badge, and pill navigation with `aria-current="page"` (new `current` prop on `Link`).
+  - **Home.**
+    - Two-column hero (one column under 900 px).
+    - Example chips fill `#repo-url` and import nothing.
+    - An indeterminate progress bar (`role="progressbar"`) shows while importing.
+    - The sample repair spotlight card has a 3-step flow.
+    - The stored collections table gets a text, status and origin filter, pill badges, and copy buttons for the pinned SHAs.
+  - **Collection page.**
+    - A summary strip with four cards: pinned commit and branch, last known good, finding counts, files and history.
+    - Findings and the strip now share one findings request (`useFindings`), so they can never disagree. Before, the strip fetched findings separately; a test caught that the Findings section's retry then saw the wrong request count.
+  - **Findings.** Status filter pills (All, STATED, INFERRED, NO EVIDENCE) with counts that include last known good. The section order and headings stay the same, and a section emptied by the filter says so. Cards get status icons, file header bars on excerpts, and a framed uncertainty grid. Recovery steps are a numbered stepper.
+  - **History.**
+    - A "Filter commits, tags, or PRs" field.
+    - A Git-graph rail with nodes; the pinned head glows and carries a "pinned head" badge.
+    - Tag and release milestones, CI chips with pass/fail icons, and parent links as pills.
+    - The `<ol>`, the `#commit-<sha>` anchors and the skip link are unchanged.
+  - **Source view.** An IDE frame: path bar, Verified/FAILED shield, SHA-256 chip, line count, GitHub button, sticky line gutter, row hover, amber selected lines.
+  - **Try a sample repair.**
+    - A 4-stage pipeline stepper (Provision, Before, Patch and after, Verdict and receipt), driven by the verification's state and phase (`pipelineStages`, display only).
+    - Before and after cards with coral and emerald accents, and a tinted diff.
+    - Theme radio pills, a framed swatch, and the CSS output with line breaks added for reading (labelled as such).
+    - A glowing RESTORED verdict card with a receipt button and a SHA-256 chip.
+  - **Tests.** 11 new UI tests: aria-current, example chips, the progress bar, collection filters, the summary strip and its "unavailable" state, finding filter pills, the history filter, and the pipeline (running, restored, stopped, waiting). One existing assertion was scoped to the facts list, because the full pinned SHA now also appears in the last-known-good scan, which loads sooner.
+- Checks (Node 22.23.2):
+  - `npm run typecheck`: exit 0.
+  - `npm test`: 658 pass, 0 fail (contracts 61, domain 264, api 242, mcp 33, web 58).
+  - `npm run build:web`: built (CSS 23 kB).
+  - `node scripts/smoke-web.mjs`: 32/32.
+  - `node scripts/accept-web.mjs --skip-import --skip-demo`, against a scratch server on 4182 with a copy of the owner's database and verifications: **41/41 passed, 0 focus issues**. Every page had one h1, no heading jumps, no unnamed controls and 0 contrast failures (84 to 1,297 text elements per page). Tab cycles returned with no trap, and there was no horizontal scroll at 360 px.
+  - The demo run was not exercised: Docker Desktop was stopped.
+  - Desktop screenshots of home, collection and demo were reviewed. After review, the stored collections table keeps status, origin, SHA and date on one line and scrolls inside its frame on narrow screens; acceptance was re-run at 41/41.
+- Not done: a live demo run with the new UI. Nothing was pushed.

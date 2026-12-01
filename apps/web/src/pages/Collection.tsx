@@ -1,8 +1,10 @@
-import type { CollectionViewData, RecordMeta } from '@revenant/contracts';
+import type { CollectionViewData, FindingsResponse, HistoryResponse, RecordMeta } from '@revenant/contracts';
+import { BranchIcon, CommitIcon, LayersIcon, ShieldCheckIcon } from '../components/Icons.tsx';
 import { useEffect, useState } from 'react';
 import { ApiError, api, explainError } from '../api.ts';
 import { Link } from '../router.tsx';
-import { Findings } from './Findings.tsx';
+import { Findings, useFindings } from './Findings.tsx';
+import type { FindingsState } from './Findings.tsx';
 import { ProjectHistory } from './ProjectHistory.tsx';
 import { ORIGIN_LABEL, SOURCE_LABEL, STATE_LABEL, formatBytes, formatTime, shortSha, unknowns } from '../model.ts';
 
@@ -12,6 +14,60 @@ type FilesState =
   | { readonly kind: 'error'; readonly error: ApiError }
   | { readonly kind: 'ok'; readonly records: readonly RecordMeta[] };
 
+/**
+ * Four summary cards from the same API responses the sections below render (view, findings, history).
+ * It repeats gate output; it never derives a claim of its own. A failed request shows "unavailable", never a guess.
+ */
+function SummaryStrip({ view, findings }: { view: CollectionViewData; findings: FindingsState }) {
+  const f: FindingsResponse | null | 'error' = findings.kind === 'ok' ? findings.data : findings.kind === 'error' ? 'error' : null;
+  const [h, setH] = useState<HistoryResponse | null | 'error'>(null);
+  useEffect(() => {
+    let alive = true;
+    if (view.status !== 'completed') return;
+    api.getHistory(view.id).then((x) => alive && setH(x), () => alive && setH('error'));
+    return () => {
+      alive = false;
+    };
+  }, [view.id, view.status]);
+  const lkg = f === null || f === 'error' ? null : f.lastKnownGood.status;
+  const counts = f === null || f === 'error' ? null : (['STATED', 'INFERRED', 'NO EVIDENCE'] as const).map((st) => [st, f.findings.filter((x) => x.status === st).length] as const);
+  const files = view.coverage.find((c) => c.source === 'files');
+  const gaps = view.coverage.filter((c) => c.state !== 'complete').length;
+  const pending = (x: unknown) => (view.status !== 'completed' ? 'not available' : x === 'error' ? 'unavailable' : 'loading…');
+  return (
+    <section className="kpi-strip" aria-labelledby="summary-title">
+      <h2 id="summary-title" className="visually-hidden">Summary</h2>
+      <dl className="kpis">
+        <div className="kpi">
+          <dt><CommitIcon size={15} /> Pinned commit</dt>
+          <dd className="mono kpi-value">{shortSha(view.pinnedSha)}</dd>
+          <dd className="kpi-sub"><BranchIcon size={13} /> {view.repository?.defaultBranch ?? 'branch unknown'}</dd>
+        </div>
+        <div className="kpi">
+          <dt><ShieldCheckIcon size={15} /> Last known good</dt>
+          <dd className="kpi-value">
+            {lkg === null ? <span className="kpi-muted">{pending(f)}</span> : <a href="#last-known-good" className={`pill status-${lkg.replace(' ', '-')}`}>{lkg === 'REJECTED' ? 'not published' : lkg}</a>}
+          </dd>
+          <dd className="kpi-sub">{lkg === 'STATED' ? 'within the scanned history' : lkg === null ? '' : 'no qualifying CI run'}</dd>
+        </div>
+        <div className="kpi">
+          <dt><LayersIcon size={15} /> Published findings</dt>
+          <dd className="kpi-value">{counts === null ? <span className="kpi-muted">{pending(f)}</span> : String(counts.reduce((n, [, c]) => n + c, 0))}</dd>
+          <dd className="kpi-sub">{counts === null ? '' : counts.map(([st, c]) => `${c} ${st}`).join(' · ')}</dd>
+        </div>
+        <div className="kpi">
+          <dt><LayersIcon size={15} /> Files and history</dt>
+          <dd className="kpi-value">{files?.returned ?? 0} file(s) · {view.commitsInWindow} commit(s)</dd>
+          <dd className="kpi-sub">
+            {h === null || h === 'error' ? (view.status === 'completed' && h === 'error' ? 'history unavailable' : '') : `${h.chain.length} on the first-parent chain`}
+            {gaps > 0 ? ` · ${gaps} source(s) with gaps` : ' · every source complete'}
+          </dd>
+        </div>
+      </dl>
+    </section>
+  );
+}
+
 const asApiError = (e: unknown): ApiError => (e instanceof ApiError ? e : new ApiError('unknown', 'Unexpected error', 0));
 
 export function Collection({ id }: { id: string }) {
@@ -19,6 +75,7 @@ export function Collection({ id }: { id: string }) {
   const [error, setError] = useState<ApiError | null>(null);
   const [files, setFiles] = useState<FilesState>({ kind: 'loading' });
   const [filesAttempt, setFilesAttempt] = useState(0);
+  const findings = useFindings(id);
 
   useEffect(() => {
     let alive = true;
@@ -62,6 +119,7 @@ export function Collection({ id }: { id: string }) {
     <>
       <p className={`badge origin-${view.dataOrigin}`}>{ORIGIN_LABEL[view.dataOrigin] ?? view.dataOrigin}</p>
       <h1 tabIndex={-1}>{repo?.fullName ?? 'Repository not resolved'}</h1>
+      <SummaryStrip view={view} findings={findings.state} />
       <dl className="facts">
         <div>
           <dt>Status</dt>
@@ -101,7 +159,7 @@ export function Collection({ id }: { id: string }) {
 
       <section aria-labelledby="findings-title">
         <h2 id="findings-title">Findings</h2>
-        {view.status === 'completed' ? <Findings collectionId={view.id} /> : <p className="panel">No findings: this collection did not complete.</p>}
+        {view.status === 'completed' ? <Findings collectionId={view.id} state={findings.state} retry={findings.retry} /> : <p className="panel">No findings: this collection did not complete.</p>}
       </section>
 
       <section aria-labelledby="history-title">
