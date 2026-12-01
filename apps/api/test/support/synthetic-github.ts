@@ -137,7 +137,7 @@ export function defaultFiles(): SyntheticFile[] {
     { path: 'lib/main.js', content: "import sass from 'node-sass';\nexport default sass;\n" },
     { path: 'bin/cli.js', content: '#!/usr/bin/env node\nconsole.log("synthetic");\n' },
     { path: 'src/index.js', content: 'export const x = 1;\n' },
-    { path: 'src/unrelated.js', content: 'export const y = 2;\n' },
+    { path: 'scripts/unrelated.js', content: 'export const y = 2;\n' },
   ];
 }
 

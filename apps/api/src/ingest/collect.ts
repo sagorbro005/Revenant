@@ -331,6 +331,13 @@ export const SCOPE_BOUNDARY =
   'REVENANT analyzes root Node.js/TypeScript files and .github/workflows/ only. It did not analyze nested subfolder packages or other ecosystems.';
 /** Prefix of the files coverage note that lists manifests outside that boundary. findings.ts reads it back. */
 export const NOT_ANALYZED_PREFIX = 'Not analyzed (outside the root Node.js scope):';
+/** Phrase in the files coverage note that counts tree blobs no selection rule matched. findings.ts reads it back. */
+export const UNREAD_PHRASE = 'other tree blobs did not match selection rules and were not read';
+/** Reads the unread-blob count back from a files coverage note. 0 when the note has none. */
+export function unreadBlobCount(note: string): number {
+  const m = new RegExp(`\\((\\d+) ${UNREAD_PHRASE}\\)`).exec(note);
+  return m === null ? 0 : Number(m[1]);
+}
 const OTHER_MANIFEST = /(?:^|\/)(?:package\.json|requirements\.txt|pyproject\.toml|setup\.py|Pipfile|go\.mod|Cargo\.toml|Gemfile|composer\.json|pom\.xml|build\.gradle)$/;
 const MAX_LISTED = 10;
 
@@ -440,6 +447,11 @@ async function collectFiles(options: CollectOptions, repository: CollectedReposi
   for (const o of omissions) reasons.set(o.reason, (reasons.get(o.reason) ?? 0) + 1);
   const reasonText = [...reasons.entries()].sort().map(([r, n]) => `${r} ${n}`).join(', ');
   const state: CoverageEntry['state'] = omissions.length === 0 ? 'complete' : 'partial';
+  // Fetchable blobs in the listed tree that were neither stored nor recorded as omissions: no selection rule matched them.
+  const accounted = new Set([...files.map((x) => displayPath(x.path)), ...omissions.map((o) => o.path)]);
+  const totalBlobs = entries.filter((e) => e.type === 'blob' && (e.mode === '100644' || e.mode === '100755')).length;
+  const unread = entries.filter((e) => e.type === 'blob' && (e.mode === '100644' || e.mode === '100755') && !accounted.has(displayPath(e.path))).length;
+  const stored = `${files.length} selected files stored${unread > 0 ? ` (${unread} ${UNREAD_PHRASE})` : ''}.`;
   return {
     files,
     omissions,
@@ -451,8 +463,9 @@ async function collectFiles(options: CollectOptions, repository: CollectedReposi
       returned: files.length,
       note:
         (omissions.length === 0
-          ? `${files.length} selected files stored.`
-          : `${files.length} selected files stored. ${omissions.length} omitted (${reasonText}).${entryPointsSkipped ? ' Entry-point stage skipped.' : ''}`) +
+          ? stored
+          : `${stored} ${omissions.length} omitted (${reasonText}).${entryPointsSkipped ? ' Entry-point stage skipped.' : ''}`) +
+        (unread > 0 ? ` The listed tree has ${totalBlobs} file blobs; this coverage state counts rule-matched files only, not every file in the tree.` : '') +
         (noRootManifest ? ' No root package.json in the tree, so the entry-point stage did not apply and no dependency questions can be asked.' : '') +
         (outside.length > 0
           ? ` ${NOT_ANALYZED_PREFIX} ${outside.slice(0, MAX_LISTED).join(', ')}${outside.length > MAX_LISTED ? ` and ${outside.length - MAX_LISTED} more` : ''}. ${SCOPE_BOUNDARY}`

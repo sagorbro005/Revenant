@@ -208,11 +208,31 @@ describe('REVENANT MCP server: reports, evidence and plans (recorded capture of 
     const complete = await world({ github: tiny });
     const r = await complete.call('get_revival_report', { projectId: complete.collectionId });
     assert.equal(r.data.project.completeness, 'complete');
-    assert.match(r.summary, /completeness complete; see coverage\.$/);
+    assert.match(r.summary, /completeness complete \(complete means every collected source and rule-matched file finished without error, not that every file in the repository tree was read\); see coverage and analysis\.notes\.$/);
     assert.doesNotMatch(r.summary, /partial/);
     const partial = await world();
     const p = await partial.call('get_revival_report', { projectId: partial.collectionId });
-    assert.match(p.summary, /Collection is bounded \(at most 30 selected files\); completeness partial; see coverage\.$/);
+    assert.match(p.summary, /Collection is bounded \(at most 30 selected files\); completeness partial \(complete means every collected source and rule-matched file finished without error, not that every file in the repository tree was read\); see coverage and analysis\.notes\.$/);
+  });
+  it('SYNTHETIC Next.js layout without main or bin (BuyWise-AI audit): page.tsx import is STATED and unread blobs are disclosed', async () => {
+    const files = [
+      { path: 'package.json', content: '{"name":"next-app","dependencies":{"next":"15.0.0","react":"19.0.0"}}\n' },
+      { path: 'src/app/page.tsx', content: "'use client';\nimport React from 'react';\nexport default function Page() { return null; }\n" },
+      { path: 'src/components/Card.tsx', content: 'export const Card = null;\n' },
+      { path: 'tests/a.test.ts', content: 'export {};\n' },
+    ];
+    const { call, app, collectionId } = await world({ github: new SyntheticGitHub(defaultRepo({ files })) });
+    const report = await call('get_revival_report', { projectId: collectionId });
+    assert.equal(report.isError, false, report.text);
+    const imp = report.data.findings.filter((x: { kind: string; status: string; citations?: Array<{ path: string; startLine: number }> }) => x.kind === 'module_import' && x.status === 'STATED');
+    assert.deepEqual(imp.map((x: { citations: Array<{ path: string; startLine: number }> }) => [x.citations[0]!.path, x.citations[0]!.startLine]), [['src/app/page.tsx', 2]]);
+    const filesCov = report.data.coverage.find((c: { source: string }) => c.source === 'files');
+    assert.equal(filesCov.state, 'complete');
+    assert.match(filesCov.note, /^2 selected files stored \(2 other tree blobs did not match selection rules and were not read\)\./);
+    assert.ok(report.data.analysis.notes.includes('Findings cover only the 2 stored file(s), not the whole repository. 2 tree file(s) matched no selection rule and were not read.'), JSON.stringify(report.data.analysis.notes));
+    assert.match(report.summary, /not that every file in the repository tree was read/);
+    const web = FindingsResponseSchema.parse((await app.inject({ method: 'GET', url: `/api/collections/${collectionId}/findings` })).json());
+    assert.deepEqual(report.data.analysis.notes, web.notes, 'notes are passed through verbatim from the API');
   });
   it('a long line keeps the matched word visible in its search excerpt (Voice-Khata audit)', async () => {
     const long = `${'a'.repeat(520)} SQLite ${'b'.repeat(150)}`;

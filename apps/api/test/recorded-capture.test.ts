@@ -15,10 +15,12 @@ const PINNED_SHA = 'f6c19edc966b73805c16755aabd201eef4fcc377';
 // Fingerprints observed on 2026-11-22 for the live capture, an offline replay and a live re-import. All three agreed.
 // The content fingerprint is the one recorded under ingest/1. ingest/2 adds CI runs, pull requests and issues to the
 // observation fingerprint (empty here: they are not in this capture), so observation and outcome changed with the collector version.
+// ingest/3 (2026-12-01) adds framework source conventions to stage 2. This tree has no matching paths, so content and
+// observation are unchanged; only the outcome fingerprint changed, because it includes the collector version.
 const EXPECTED = {
   content: 'a89676338545cad2a947d059dbcc995e5ddce859030143eb47c6ae6b80858147',
   observation: '43c8f7a5a1fff94b3810d4dfd5209843ca483cb46f2b70a0845b04d59afd2e1a',
-  outcome: 'b04d76ce843c3cff3c09bbc925aab4982311c90db3959e80e9ce46ee2a7117f5',
+  outcome: 'dcce37bec9bcc6c71b746fc8375df59dfa02bee39eefec4bdb40f671a89d2ee9',
 };
 
 async function replayOnce(db: ReturnType<typeof memoryDb>) {

@@ -156,7 +156,7 @@ export function createRevenantServer(api: RevenantApi): McpServer {
       return result(
         f === null
           ? `${view.repository?.fullName ?? projectId}: collection ${view.status}; no findings exist for a collection that did not complete.`
-          : `${view.repository?.fullName} at ${view.pinnedSha}: ${f.findings.length} published finding(s) (${counts}). Collection is bounded (at most ${view.limits.files} selected files); completeness ${view.completeness ?? 'unknown'}; see coverage.`,
+          : `${view.repository?.fullName} at ${view.pinnedSha}: ${f.findings.length} published finding(s) (${counts}). Collection is bounded (at most ${view.limits.files} selected files); completeness ${view.completeness ?? 'unknown'} (complete means every collected source and rule-matched file finished without error, not that every file in the repository tree was read); see coverage and analysis.notes.`,
         {
           source: source(api),
           readingGuide: READING_GUIDE,

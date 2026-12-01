@@ -1,6 +1,7 @@
 // Deterministic, two-stage file selection.
 // Stage 1 chooses files that do not depend on file contents and always includes package.json first.
-// Stage 2 runs only after package.json was fetched and validated, and adds its main/bin entry points.
+// Stage 2 runs only after package.json was fetched and validated, and adds its main/bin entry points,
+// index files, and framework source conventions.
 
 import type { FileKind, OmissionReason } from '@revenant/contracts';
 import { z } from 'zod';
@@ -171,8 +172,29 @@ function resolveDeclared(value: string, byPath: Map<string, TreeEntry>): TreeEnt
   return null;
 }
 
+const FRAMEWORK_SOURCE_EXTENSIONS = ['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs'];
+const FRAMEWORK_EXCLUDED = /(?:^|\/)(?:node_modules|dist|build|\.next)\//;
+/** Framework-convention source groups, in this order: src/app, app, src/pages, pages, src/main.*, other top-level src files. */
+const FRAMEWORK_GROUPS: readonly RegExp[] = [/^src\/app\//, /^app\//, /^src\/pages\//, /^pages\//, /^src\/main\.[^/]+$/, /^src\/[^/]+$/];
+/** Deterministic framework source fallback: tree order is ignored; each group is sorted by path. Reads paths only. */
+export function frameworkSources(entries: readonly TreeEntry[]): TreeEntry[] {
+  const candidates = entries.filter(
+    (e) => e.type === 'blob' && !FRAMEWORK_EXCLUDED.test(e.path) && FRAMEWORK_SOURCE_EXTENSIONS.some((x) => e.path.endsWith(x)),
+  );
+  const out: TreeEntry[] = [];
+  const seen = new Set<string>();
+  for (const group of FRAMEWORK_GROUPS) {
+    const members = candidates.filter((e) => group.test(e.path) && !seen.has(e.path)).sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+    for (const e of members) {
+      seen.add(e.path);
+      out.push(e);
+    }
+  }
+  return out;
+}
 /**
- * Stage 2: entry points from a validated manifest, then root `index.*` and `src/index.*`.
+ * Stage 2: entry points from a validated manifest, then root `index.*` and `src/index.*`,
+ * then framework source conventions (see frameworkSources). Overflow past the slot cap is a file_limit omission.
  * `taken` lists paths already selected in stage 1. `slots` is the number of files still allowed.
  */
 export function selectStage2(
@@ -198,5 +220,7 @@ export function selectStage2(
     .filter((e) => e.type === 'blob' && /^(src\/)?index\.[a-z]+$/.test(e.path) && CODE_EXTENSIONS.some((x) => e.path.endsWith(x)))
     .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
   for (const entry of fallbacks) push(entry, 'root or src index file');
+  // Framework layouts (Next.js app/pages routers, Vite src/main.*) often declare no main or bin.
+  for (const entry of frameworkSources(entries)) push(entry, 'framework source convention');
   return finalize(ranked, limits, Math.max(0, slots));
 }

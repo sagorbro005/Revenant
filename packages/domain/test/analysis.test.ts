@@ -173,3 +173,21 @@ describe('analyzeCollection: what must not become a finding', () => {
     assert.equal(a.findings.filter((f) => f.kind === 'module_import').length, 0);
   });
 });
+describe('analyzeCollection: Next.js layout without main or bin (BuyWise-AI audit, SYNTHETIC)', () => {
+  const NEXT_MANIFEST = JSON.stringify({ name: 'next-app', private: true, scripts: { dev: 'next dev' }, dependencies: { next: '15.0.0', react: '19.0.0', 'react-dom': '19.0.0' } });
+  const PAGE = ["'use client';", "import React from 'react';", "import Link from 'next/link';", '', 'export default function Page() {', '  return null;', '}', ''].join('\n');
+  it('publishes a STATED module_import citing src/app/page.tsx for a declared dependency', () => {
+    const a = analyzeCollection(input([rec('source_file', 'src/app/page.tsx', PAGE)], NEXT_MANIFEST));
+    const react = a.findings.filter((f) => f.kind === 'module_import' && f.status === 'STATED' && f.citations[0]!.path === 'src/app/page.tsx' && f.citations[0]!.excerpt === "import React from 'react';");
+    assert.equal(react.length, 1, JSON.stringify(a.findings.filter((f) => f.kind === 'module_import')));
+    assert.equal(react[0]!.status === 'STATED' ? react[0]!.citations[0]!.startLine : null, 2);
+  });
+  it('publishes no module_import when no source file is stored, even though dependencies are declared', () => {
+    const a = analyzeCollection(input([rec('documentation', 'README.md', '# next-app\n')], NEXT_MANIFEST));
+    assert.equal(a.findings.filter((f) => f.kind === 'module_import').length, 0);
+  });
+  it('does not cite an unrelated stored source file that imports nothing declared', () => {
+    const a = analyzeCollection(input([rec('source_file', 'src/app/util.ts', "import fs from 'node:fs';\nexport const x = fs;\n")], NEXT_MANIFEST));
+    assert.equal(a.findings.filter((f) => f.kind === 'module_import').length, 0);
+  });
+});

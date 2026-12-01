@@ -596,3 +596,24 @@ The work was imported unchanged into git as commit `835baa7`.
   - `node scripts/accept-web.mjs --skip-import --skip-demo`, against a scratch server on 4182 with copied local records and verifications: **41/41, 0 skipped, 0 focus issues**. One h1 per page, no heading jumps, no unnamed controls, no contrast failures, no Tab traps, no horizontal page overflow at 360 px.
   - CSP response confirmed exactly: `style-src 'self'`, `script-src 'self'`; the rendered demo DOM had 0 inline style attributes.
 - Not done: a new live Docker repair run; Docker Desktop remained stopped. No backend, API, route, schema, database, MCP or evidence-gate change. No package was added. Nothing was pushed or deployed.
+
+### 32. Audit of BuyWise-AI and Chat-with-PDF, December 1, 2026
+- Tool: Kiro IDE agent with live read-only GitHub GETs (unauthenticated) through the REVENANT CLI and API.
+- Human did: asked for an accuracy audit of two public repositories.
+- Collections: BuyWise-AI `col_5c3faa11ec0b4ade9f8d8f7f` (pinned `8af0904474d55423e85e1f804685ac51da3fd867`, 14 import requests) and Chat-with-PDF `col_eff4a04e2f51e53036024a84` (pinned `f34dd2088e29179d247cd6f607b39dec426d8ed9`, 10 requests).
+- Result: stored bytes matched GitHub for both; history, CI and pull request data matched; 0 false claims. Chat-with-PDF stored README only and disclosed `requirements.txt` as outside scope.
+- Gap found: BuyWise-AI (a Next.js app with no `main` or `bin`) stored 5 of 51 tree blobs (package.json, package-lock.json, README.md, LICENSE, tsconfig.json). Its 24 `src/` files were never read, yet files coverage said `complete` and the empty import list could be read as whole-repository completeness. Fixed in session 33.
+- The unauthenticated GitHub quota reached 0 during the audit (reset reported for 2026-12-01T11:28:48Z).
+### 33. Completeness disclosure and framework source fallback, December 1, 2026
+- Tool: Kiro IDE agent.
+- Human did: specified the fix for the session 32 gap (unread-blob disclosure, findings scope note, MCP summary wording, stage 2 framework fallback, tests in domain, api and mcp).
+- Changes:
+  - `apps/api/src/ingest/select-files.ts`: `frameworkSources` and a stage 2 fallback ranked after main/bin and index files, rule "framework source convention". Groups in order `src/app/**`, `app/**`, `src/pages/**`, `pages/**`, `src/main.*`, top-level `src/*`; each sorted by path; excludes `node_modules/`, `dist/`, `build/`, `.next/` at any depth. Uses the existing `finalize`, so slot cap overflow is `file_limit` and large files are `too_large`.
+  - `apps/api/src/ingest/collect.ts`: counts fetchable tree blobs; blobs neither stored nor omitted are reported as "(N other tree blobs did not match selection rules and were not read)", plus the tree total and a sentence that the coverage state counts rule-matched files only. `UNREAD_PHRASE` and `unreadBlobCount` are exported for findings.
+  - `apps/api/src/findings.ts`: a note "Findings cover only the N stored file(s), not the whole repository." when blobs were unread or no source file was stored despite a verified root package.json; the latter adds that an empty module_import list does not mean the repository imports nothing.
+  - `apps/mcp/src/tools.ts`: the `get_revival_report` summary says `complete` means every collected source and rule-matched file finished without error, not that every file in the repository tree was read.
+  - `apps/api/src/config.ts`: `COLLECTOR_VERSION` `ingest/3`, because selection rules changed.
+  - Test updates: the synthetic fixture's unmatched file moved from `src/unrelated.js` to `scripts/unrelated.js` (`src/*.js` is now a rule); recorded-capture tests expect `ingest/3` and the new node-sass-middleware outcome fingerprint `dcce37be…` (content and observation fingerprints unchanged).
+- Tests added: domain +3 (Next.js `src/app/page.tsx` import STATED; no source stored; unrelated import), api +9 (`test/framework-selection.test.ts`: ordering, exclusions, rank and labels, cap and size limits, BuyWise-shaped import with STATED `react` import from `src/app/page.tsx` line 2, unread count separate from omissions, no note when nothing is unread, zero-source note, phrase round trip), mcp +1 (Next.js layout through `get_revival_report`, notes identical to the API) and 2 updated summary assertions.
+- Checks: `npm run typecheck` exit 0; `npm test` 673 pass, 0 fail on Node 22.23.2 and Node 24.22.3 (contracts 61, domain 267, api 251, mcp 34, web 60).
+- Not done: no live re-import of BuyWise-AI (GitHub quota at 0); build, smoke and browser acceptance not re-run (no web change). Nothing was pushed.

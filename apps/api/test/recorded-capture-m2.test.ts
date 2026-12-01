@@ -23,7 +23,7 @@ async function replayOnce(db: Db) {
   return getCollection(db, started.collectionId)!;
 }
 
-describe('Recorded capture node-sass-middleware-m2 (real data, ingest/2, replayed offline)', () => {
+describe('Recorded capture node-sass-middleware-m2 (real data captured with ingest/2, replayed offline)', () => {
   it('replays all 15 captured requests without the network and reproduces the captured coverage', async () => {
     const realFetch = globalThis.fetch;
     globalThis.fetch = (() => {
@@ -34,7 +34,7 @@ describe('Recorded capture node-sass-middleware-m2 (real data, ingest/2, replaye
       assert.equal(view.status, 'completed', JSON.stringify(view.error));
       assert.equal(view.dataOrigin, 'recorded_github');
       assert.match(view.replaySource ?? '', /^node-sass-middleware-m2@[0-9a-f]{16}$/);
-      assert.equal(view.collectorVersion, 'ingest/2');
+      assert.equal(view.collectorVersion, 'ingest/3', 'captured with ingest/2, replayed by the current collector');
       assert.equal(view.pinnedSha, PINNED_SHA);
       assert.equal(view.requestsUsed, 15);
       assert.equal(view.rateLimitObserved, null);

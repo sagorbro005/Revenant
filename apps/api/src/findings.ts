@@ -3,7 +3,7 @@ import { analyzeCollection } from '@revenant/domain';
 import type { Analysis, TrustedHistory } from '@revenant/domain';
 import type { CollectionView } from './db/store.ts';
 import type { Db } from './db/open.ts';
-import { NOT_ANALYZED_PREFIX, SCOPE_BOUNDARY } from './ingest/collect.ts';
+import { NOT_ANALYZED_PREFIX, SCOPE_BOUNDARY, unreadBlobCount } from './ingest/collect.ts';
 import { getCollection, getRecord, getWindowCommits, listCollectionRecords, toCiRunRecords, toGateRecords } from './db/store.ts';
 export type FindingsResult =
   | { readonly kind: 'not_found' }
@@ -70,6 +70,18 @@ export function collectionFindings(db: Db, collectionId: string): FindingsResult
   const outside = filesNote.includes(NOT_ANALYZED_PREFIX) ? filesNote.slice(filesNote.indexOf(NOT_ANALYZED_PREFIX) + NOT_ANALYZED_PREFIX.length).split(`. ${SCOPE_BOUNDARY}`)[0]!.trim() : '';
   if (manifestMeta === undefined || outside !== '') {
     notes.push(`${SCOPE_BOUNDARY}${manifestMeta === undefined ? ' No root package.json was found in the tree.' : ''}${outside !== '' ? ` Detected but not analyzed: ${outside}.` : ''}`);
+  }
+  // Say how much of the tree the findings cover, so an empty module_import list is not read as whole-repository completeness.
+  const unread = unreadBlobCount(filesNote);
+  const stored = listCollectionRecords(db, collectionId);
+  const sourceFiles = stored.filter((r) => r.kind === 'source_file').length;
+  const noSourceWithManifest = sourceFiles === 0 && manifestText !== null;
+  if (unread > 0 || noSourceWithManifest) {
+    notes.push(
+      `Findings cover only the ${stored.length} stored file(s), not the whole repository.` +
+        (unread > 0 ? ` ${unread} tree file(s) matched no selection rule and were not read.` : '') +
+        (noSourceWithManifest ? ' No source files were stored, so imports were not checked in any source code; an empty module_import list does not mean the repository imports nothing.' : ''),
+    );
   }
   return { kind: 'ok', body: { ...analysis, notes, collectionId, snapshotSha: view.pinnedSha, coverage } };
 }
