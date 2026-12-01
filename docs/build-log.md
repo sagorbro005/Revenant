@@ -574,3 +574,25 @@ The work was imported unchanged into git as commit `835baa7`.
   - The demo run was not exercised: Docker Desktop was stopped.
   - Desktop screenshots of home, collection and demo were reviewed. After review, the stored collections table keeps status, origin, SHA and date on one line and scrolls inside its frame on narrow screens; acceptance was re-run at 41/41.
 - Not done: a live demo run with the new UI. Nothing was pushed.
+
+### 31. Professional UI/UX completion pass, December 1, 2026
+- Tool: Kiro IDE agent. Model as reported by the session: GPT 5.6 Sol.
+- Human did: said the interface still felt backdated and asked for a modern, dynamic, professional, industry-standard UI/UX.
+- Starting state: the workspace already contained a substantial uncommitted "command center" redesign (8 modified web files) on top of `73499f1`. The agent inspected it first, preserved it, and used it as the baseline rather than replacing or reverting it. That baseline already passed typecheck, 58 web tests and the production build.
+- Completed design:
+  - **Application shell:** obsidian grid canvas, warm/blue ambient light, sticky frosted command bar, geometric REVENANT mark, route-aware pill navigation, read-only status indicator, modern footer. A native `<progress>` element gives a subtle reading-progress line.
+  - **Home command center:** forensic-command-center hero; import stages; quick-fill chips; import progress; sample-repair flow; telemetry tiles; search/status/origin filters; copy-SHA controls. At <=720 CSS px, collections render as touch-friendly cards instead of a clipped data table.
+  - **Repository report:** collection hero and section jump rail; KPI cards; a two-column snapshot/unknowns overview; file search; responsive release, coverage, file and omission tables that become labelled data cards under 720 px.
+  - **Findings/history/source/demo:** status filter pills, evidence file bars, recovery stepper, Git graph rail, commit/tag/PR filter, IDE source inspector, fixture explorer, 4-stage repair pipeline, before/after status framing, diff panel, theme studio and receipt/verdict treatment.
+  - **Motion:** restrained page entry, hover elevation and pipeline animation, all disabled by `prefers-reduced-motion`.
+  - **CSP correction:** the first pass used two dynamic inline styles (reading-progress transform and swatch background), which `style-src 'self'` can block. Replaced with the value of a native `<progress>` and SVG `fill` attributes. A real browser DOM dump under the production CSP contains 0 `style=` attributes.
+  - **Responsive correction:** the first 360 px acceptance run exposed evidence-card page overflow (515 px wide). Added min-width/wrapping guards and re-ran acceptance. The accepted 360 px screenshot was inspected; the mobile collections workbench now uses semantic cards.
+- Tests added (web +2, total 60): compact-screen collection cards and responsive table `data-label` attributes. Existing command-center tests cover aria-current navigation, quick-fill chips, import progress, collection filters, KPI strip, findings filters, history filter, and the repair pipeline.
+- Checks:
+  - `npm run typecheck`: exit 0.
+  - `npm test`: 660 pass, 0 fail on Node 22.23.2 and Node 24.22.3 (contracts 61, domain 264, api 242, mcp 33, web 60).
+  - `npm run build:web`: built (CSS 36.23 kB / 7.82 kB gzip; JS 404.39 kB / 118.36 kB gzip).
+  - `node scripts/smoke-web.mjs`: 32/32.
+  - `node scripts/accept-web.mjs --skip-import --skip-demo`, against a scratch server on 4182 with copied local records and verifications: **41/41, 0 skipped, 0 focus issues**. One h1 per page, no heading jumps, no unnamed controls, no contrast failures, no Tab traps, no horizontal page overflow at 360 px.
+  - CSP response confirmed exactly: `style-src 'self'`, `script-src 'self'`; the rendered demo DOM had 0 inline style attributes.
+- Not done: a new live Docker repair run; Docker Desktop remained stopped. No backend, API, route, schema, database, MCP or evidence-gate change. No package was added. Nothing was pushed or deployed.

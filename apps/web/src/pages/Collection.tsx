@@ -1,5 +1,5 @@
 import type { CollectionViewData, FindingsResponse, HistoryResponse, RecordMeta } from '@revenant/contracts';
-import { BranchIcon, CommitIcon, LayersIcon, ShieldCheckIcon } from '../components/Icons.tsx';
+import { ActivityIcon, BranchIcon, CommitIcon, FolderIcon, LayersIcon, SearchIcon, ShieldCheckIcon } from '../components/Icons.tsx';
 import { useEffect, useState } from 'react';
 import { ApiError, api, explainError } from '../api.ts';
 import { Link } from '../router.tsx';
@@ -56,7 +56,7 @@ function SummaryStrip({ view, findings }: { view: CollectionViewData; findings: 
           <dd className="kpi-sub">{counts === null ? '' : counts.map(([st, c]) => `${c} ${st}`).join(' · ')}</dd>
         </div>
         <div className="kpi">
-          <dt><LayersIcon size={15} /> Files and history</dt>
+          <dt><ActivityIcon size={15} /> Files and history</dt>
           <dd className="kpi-value">{files?.returned ?? 0} file(s) · {view.commitsInWindow} commit(s)</dd>
           <dd className="kpi-sub">
             {h === null || h === 'error' ? (view.status === 'completed' && h === 'error' ? 'history unavailable' : '') : `${h.chain.length} on the first-parent chain`}
@@ -75,6 +75,7 @@ export function Collection({ id }: { id: string }) {
   const [error, setError] = useState<ApiError | null>(null);
   const [files, setFiles] = useState<FilesState>({ kind: 'loading' });
   const [filesAttempt, setFilesAttempt] = useState(0);
+  const [fileQuery, setFileQuery] = useState('');
   const findings = useFindings(id);
 
   useEffect(() => {
@@ -114,30 +115,34 @@ export function Collection({ id }: { id: string }) {
   }
   if (view === null) return <h1 tabIndex={-1}>Loading collection…</h1>;
   const repo = view.repository;
+  const fq = fileQuery.trim().toLowerCase();
+  const filteredFiles = files.kind === 'ok' ? (fq === '' ? files.records : files.records.filter((r) => `${r.path} ${r.kind} ${r.selectionRule}`.toLowerCase().includes(fq))) : [];
 
   return (
     <>
-      <p className={`badge origin-${view.dataOrigin}`}>{ORIGIN_LABEL[view.dataOrigin] ?? view.dataOrigin}</p>
-      <h1 tabIndex={-1}>{repo?.fullName ?? 'Repository not resolved'}</h1>
+      <div className="collection-hero">
+        <div className="collection-top-row">
+          <Link to="/" className="btn-ghost">← Stored collections</Link>
+          <p className={`badge origin-${view.dataOrigin}`}>{ORIGIN_LABEL[view.dataOrigin] ?? view.dataOrigin}</p>
+        </div>
+        <h1 tabIndex={-1}>{repo?.fullName ?? 'Repository not resolved'}</h1>
+        <div className="collection-meta-chips">
+          <span className={`pill pill-status-${view.status}`}>{view.status}</span>
+          <span className="chip-static mono">completeness: {view.completeness ?? 'unknown'}</span>
+          <span className="chip-static mono">GitHub requests: {view.requestsUsed}</span>
+        </div>
+      </div>
+
       <SummaryStrip view={view} findings={findings.state} />
-      <dl className="facts">
-        <div>
-          <dt>Status</dt>
-          <dd>{view.status}</dd>
-        </div>
-        <div>
-          <dt>Pinned commit</dt>
-          <dd className="mono break">{view.pinnedSha ?? 'unknown'}</dd>
-        </div>
-        <div>
-          <dt>Completeness</dt>
-          <dd>{view.completeness ?? 'unknown'}</dd>
-        </div>
-        <div>
-          <dt>Repair input</dt>
-          <dd>No. {view.suitableForRepairReason}</dd>
-        </div>
-      </dl>
+
+      <nav className="jump-rail" aria-label="Collection sections">
+        <a href="#unknown-title">Not known</a>
+        <a href="#findings-title">Findings</a>
+        <a href="#history-title">History</a>
+        <a href="#coverage-title">Coverage</a>
+        <a href="#files-title">Stored files</a>
+        <a href="#prov-title">Provenance</a>
+      </nav>
 
       {view.error !== null && (
         <p className="msg error" role="alert">
@@ -145,17 +150,41 @@ export function Collection({ id }: { id: string }) {
         </p>
       )}
 
-      <section className="panel unknowns" aria-labelledby="unknown-title">
-        <h2 id="unknown-title">Not known</h2>
-        <p className="hint">What this collection does not establish. Each item comes from the collection’s own coverage or from the documented limits of this version.</p>
-        <ul>
-          {unknowns(view).map((u) => (
-            <li key={u.topic}>
-              <strong>{u.topic}:</strong> {u.text} <span className="basis">({u.basis})</span>
-            </li>
-          ))}
-        </ul>
-      </section>
+      <div className="overview-deck">
+        <div className="panel">
+          <p className="eyebrow">Snapshot boundary</p>
+          <dl className="facts">
+            <div>
+              <dt>Status</dt>
+              <dd>{view.status}</dd>
+            </div>
+            <div>
+              <dt>Pinned commit</dt>
+              <dd className="mono break">{view.pinnedSha ?? 'unknown'}</dd>
+            </div>
+            <div>
+              <dt>Completeness</dt>
+              <dd>{view.completeness ?? 'unknown'}</dd>
+            </div>
+            <div>
+              <dt>Repair input</dt>
+              <dd>No. {view.suitableForRepairReason}</dd>
+            </div>
+          </dl>
+        </div>
+
+        <section className="panel unknowns" aria-labelledby="unknown-title">
+          <h2 id="unknown-title">Not known</h2>
+          <p className="hint">What this collection does not establish. Each item comes from the collection’s own coverage or from the documented limits of this version.</p>
+          <ul>
+            {unknowns(view).map((u) => (
+              <li key={u.topic}>
+                <strong>{u.topic}:</strong> {u.text} <span className="basis">({u.basis})</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      </div>
 
       <section aria-labelledby="findings-title">
         <h2 id="findings-title">Findings</h2>
@@ -175,15 +204,15 @@ export function Collection({ id }: { id: string }) {
         </p>
         {view.releases.length > 0 && (
           <div className="table-wrap">
-            <table>
+            <table className="responsive-table">
               <thead><tr><th scope="col">Release tag</th><th scope="col">Name</th><th scope="col">Published</th><th scope="col">Tagged commit</th></tr></thead>
               <tbody>
                 {view.releases.map((r) => (
                   <tr key={r.providerId}>
-                    <td className="mono">{r.tagName}</td>
-                    <td>{r.name ?? '—'}{r.prerelease ? ' (pre-release)' : ''}</td>
-                    <td>{formatTime(r.publishedAt)}</td>
-                    <td className="mono">{r.tagCommitSha === null ? 'unknown (tag not in this collection)' : shortSha(r.tagCommitSha)}</td>
+                    <td className="mono" data-label="Release tag">{r.tagName}</td>
+                    <td data-label="Name">{r.name ?? '—'}{r.prerelease ? ' (pre-release)' : ''}</td>
+                    <td data-label="Published">{formatTime(r.publishedAt)}</td>
+                    <td className="mono" data-label="Tagged commit">{r.tagCommitSha === null ? 'unknown (tag not in this collection)' : shortSha(r.tagCommitSha)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -191,7 +220,6 @@ export function Collection({ id }: { id: string }) {
           </div>
         )}
       </section>
-
 
       {repo !== null && (
         <section aria-labelledby="repo-title">
@@ -209,17 +237,17 @@ export function Collection({ id }: { id: string }) {
       <section aria-labelledby="coverage-title">
         <h2 id="coverage-title">Coverage</h2>
         <div className="table-wrap">
-          <table>
+          <table className="responsive-table coverage-table">
             <thead>
               <tr><th scope="col">Source</th><th scope="col">State</th><th scope="col">Collected</th><th scope="col">Note</th></tr>
             </thead>
             <tbody>
               {view.coverage.map((c) => (
                 <tr key={c.source}>
-                  <th scope="row">{SOURCE_LABEL[c.source] ?? c.source}</th>
-                  <td><span className={`state state-${c.state}`}>{STATE_LABEL[c.state] ?? c.state}</span></td>
-                  <td>{c.returned === null ? '—' : c.requested === null ? c.returned : `${c.returned} of limit ${c.requested}`}</td>
-                  <td>{c.note}{c.errorCode === null ? '' : ` [${c.errorCode}]`}</td>
+                  <th scope="row" data-label="Source">{SOURCE_LABEL[c.source] ?? c.source}</th>
+                  <td data-label="State"><span className={`state state-${c.state}`}>{STATE_LABEL[c.state] ?? c.state}</span></td>
+                  <td data-label="Collected">{c.returned === null ? '—' : c.requested === null ? c.returned : `${c.returned} of limit ${c.requested}`}</td>
+                  <td data-label="Note">{c.note}{c.errorCode === null ? '' : ` [${c.errorCode}]`}</td>
                 </tr>
               ))}
             </tbody>
@@ -228,7 +256,7 @@ export function Collection({ id }: { id: string }) {
       </section>
 
       <section aria-labelledby="files-title">
-        <h2 id="files-title">Stored source files{files.kind === 'ok' ? ` (${files.records.length})` : ''}</h2>
+        <h2 id="files-title"><FolderIcon size={18} /> Stored source files{files.kind === 'ok' ? ` (${files.records.length})` : ''}</h2>
         {files.kind === 'loading' && <p role="status">Loading the file list…</p>}
         {files.kind === 'error' && (
           <div className="msg error" role="alert">
@@ -242,23 +270,38 @@ export function Collection({ id }: { id: string }) {
         )}
         {files.kind === 'ok' && files.records.length === 0 && <p>No files were stored by this collection.</p>}
         {files.kind === 'ok' && files.records.length > 0 && (
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr><th scope="col">Path</th><th scope="col">Kind</th><th scope="col">Size</th><th scope="col">Selected because</th></tr>
-              </thead>
-              <tbody>
-                {files.records.map((r) => (
-                  <tr key={r.recordId}>
-                    <td><Link to={`/records/${r.recordId}?collection=${view.id}`} className="mono">{r.path}</Link></td>
-                    <td>{r.kind}</td>
-                    <td>{formatBytes(r.sizeBytes)}</td>
-                    <td>{r.selectionRule}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <>
+            <div className="filter-bar">
+              <div className="field grow">
+                <label htmlFor="file-filter">Filter stored files</label>
+                <div className="input-bar compact">
+                  <SearchIcon size={16} className="input-icon" />
+                  <input id="file-filter" type="search" placeholder="Path, kind, or selection rule…" value={fileQuery} onChange={(e) => setFileQuery(e.target.value)} />
+                </div>
+              </div>
+            </div>
+            {filteredFiles.length === 0 ? (
+              <p className="panel">No stored file matches “{fileQuery}”.</p>
+            ) : (
+              <div className="table-wrap">
+                <table className="responsive-table">
+                  <thead>
+                    <tr><th scope="col">Path</th><th scope="col">Kind</th><th scope="col">Size</th><th scope="col">Selected because</th></tr>
+                  </thead>
+                  <tbody>
+                    {filteredFiles.map((r) => (
+                      <tr key={r.recordId}>
+                        <td data-label="Path"><Link to={`/records/${r.recordId}?collection=${view.id}`} className="mono">{r.path}</Link></td>
+                        <td data-label="Kind"><span className="chip-static mono">{r.kind}</span></td>
+                        <td className="mono" data-label="Size">{formatBytes(r.sizeBytes)}</td>
+                        <td data-label="Selected because">{r.selectionRule}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </>
         )}
       </section>
 
@@ -268,14 +311,14 @@ export function Collection({ id }: { id: string }) {
           <p>Every selected input was stored.</p>
         ) : (
           <div className="table-wrap">
-            <table>
+            <table className="responsive-table">
               <thead><tr><th scope="col">Path</th><th scope="col">Reason</th><th scope="col">Size</th></tr></thead>
               <tbody>
                 {view.omissions.map((o) => (
                   <tr key={`${o.path}:${o.reason}`}>
-                    <td className="mono">{o.path}</td>
-                    <td>{o.reason}</td>
-                    <td>{o.size === null ? 'unknown' : formatBytes(o.size)}</td>
+                    <td className="mono" data-label="Path">{o.path}</td>
+                    <td data-label="Reason">{o.reason}</td>
+                    <td data-label="Size">{o.size === null ? 'unknown' : formatBytes(o.size)}</td>
                   </tr>
                 ))}
               </tbody>

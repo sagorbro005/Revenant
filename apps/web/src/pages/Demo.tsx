@@ -99,11 +99,11 @@ export function Demo({ poll = 1000 }: { poll?: number }) {
   };
 
   const header = (
-    <>
+    <div className="synthetic-hero">
       <p className="badge synthetic">SYNTHETIC FIXTURE</p>
       <h1 tabIndex={-1}>Try a sample repair</h1>
       <p className="synthetic-plain">This example was intentionally broken. REVENANT runs it before and after a prepared fix.</p>
-    </>
+    </div>
   );
   if (load.kind === 'loading') return <>{header}<p role="status">Loading the demo…</p></>;
   if (load.kind === 'error') {
@@ -130,8 +130,12 @@ export function Demo({ poll = 1000 }: { poll?: number }) {
 
   return (
     <>
-      {header}
-      <p className="panel synthetic-note">{info.label}</p>
+      <div className="synthetic-hero">
+        <p className="badge synthetic">SYNTHETIC FIXTURE</p>
+        <h1 tabIndex={-1}>Try a sample repair</h1>
+        <p className="synthetic-plain">This example was intentionally broken. REVENANT runs it before and after a prepared fix.</p>
+        <p className="panel synthetic-note">{info.label}</p>
+      </div>
 
       <section aria-labelledby="fixture-title">
         <h2 id="fixture-title">The fixture</h2>
@@ -139,15 +143,23 @@ export function Demo({ poll = 1000 }: { poll?: number }) {
           Snapshot <span className="mono">{info.fixture.treeDigest.slice(0, 16)}</span> (SHA-256 tree digest of the fixture files). Runner image{' '}
           <span className="mono break">{info.image}</span>.
         </p>
-        <ul className="file-list">
-          {info.fixture.files.map((f) => (
-            <li key={f.path}>
-              <button type="button" className="linkish mono" onClick={() => setOpen({ path: f.path, lines: null })}>{f.path}</button>
-              <span className="hint"> {f.kind}</span>
-            </li>
-          ))}
-        </ul>
-        {open !== null && <FixtureSource path={open.path} lines={open.lines} onClose={() => setOpen(null)} />}
+        <div className="fixture-workbench">
+          <ul className="fixture-tree">
+            {info.fixture.files.map((f) => (
+              <li key={f.path} className={open?.path === f.path ? 'is-open' : undefined}>
+                <button type="button" className="linkish mono" onClick={() => setOpen({ path: f.path, lines: null })}>{f.path}</button>
+                <span className="chip-static mono">{f.kind}</span>
+              </li>
+            ))}
+          </ul>
+          {open !== null ? (
+            <FixtureSource path={open.path} lines={open.lines} onClose={() => setOpen(null)} />
+          ) : (
+            <div className="fixture-inspector-empty">
+              Select any fixture file on the left (or click a citation below) to inspect its exact bytes in the inline viewer.
+            </div>
+          )}
+        </div>
       </section>
 
       <section aria-labelledby="static-title">
@@ -157,7 +169,7 @@ export function Demo({ poll = 1000 }: { poll?: number }) {
         </ol>
       </section>
 
-      <section aria-labelledby="run-title">
+      <section aria-labelledby="run-title" className="pipeline-panel">
         <h2 id="run-title">Run sample repair</h2>
         <p>
           Runs the fixture’s required checks (<span className="mono">npm ci</span>, <span className="mono">npm run build</span>, <span className="mono">npm test</span>, and REVENANT’s
@@ -301,9 +313,11 @@ function ThemeArtifact({ run }: { run: RunView }) {
       </fieldset>
       {verified && accent !== null && HEX.test(accent) ? (
         <div className="swatch-frame">
-          <div className="swatch-preview" style={{ backgroundColor: accent }} role="img" aria-label={`Swatch for ${theme}: ${accent}`}>
-            <span>{theme} · {accent}</span>
-          </div>
+          <svg className="swatch-preview" viewBox="0 0 640 128" role="img" aria-label={`Swatch for ${theme}: ${accent}`} preserveAspectRatio="none">
+            <rect width="640" height="128" rx="8" fill={accent} />
+            <rect x="20" y="44" width="230" height="48" rx="6" fill="rgba(0,0,0,0.72)" />
+            <text x="38" y="75" fill="#ffffff" fontSize="17" fontFamily="ui-monospace, monospace">{theme} · {accent}</text>
+          </svg>
         </div>
       ) : (
         <p className="hint">The CSS check did not confirm this theme, so no preview is shown.</p>
@@ -332,11 +346,11 @@ function FixtureSource({ path, lines, onClose }: { path: string; lines: [number,
     if (file !== null && lines !== null) document.getElementById(`D${lines[0]}`)?.scrollIntoView?.({ block: 'center' });
   }, [file, lines]);
   return (
-    <div className="panel" role="region" aria-label={`Fixture file ${path}`}>
+    <div className="panel fixture-inspector-panel" role="region" aria-label={`Fixture file ${path}`}>
       <p className="row wrap">
         <strong className="mono">{path}</strong>
         <span className="hint">{lines === null ? '' : `Selected ${lineLabel(lines[0], lines[1])}`}</span>
-        <button type="button" onClick={onClose}>Close</button>
+        <button type="button" className="btn-ghost" onClick={onClose}>Close</button>
       </p>
       {error !== null && <p className="msg error" role="alert">{error.code}: {error.message}</p>}
       {file === null && error === null && <p role="status">Loading…</p>}

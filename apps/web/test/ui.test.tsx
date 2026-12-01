@@ -512,7 +512,9 @@ describe('Try a sample repair page (/demo; mocked API; SYNTHETIC data)', () => {
   it('the theme selector changes the visible CSS and swatch, using only oracle-confirmed colours', async () => {
     mockDemo({ info: info({ latest: verification('done') }) });
     at('/demo');
-    expect(await screen.findByRole('img', { name: 'Swatch for ember: #c2410c' })).toBeTruthy();
+    const ember = await screen.findByRole('img', { name: 'Swatch for ember: #c2410c' });
+    expect(ember.tagName).toBe('svg');
+    expect(ember.getAttribute('style')).toBeNull();
     fireEvent.click(screen.getByRole('radio', { name: 'moss' }));
     expect(await screen.findByRole('img', { name: 'Swatch for moss: #4d7c0f' })).toBeTruthy();
     expect(screen.getByLabelText('moss.css').textContent).toMatch(/#4d7c0f/);
@@ -763,6 +765,9 @@ describe('Workspace UI (redesign)', () => {
     const nav = screen.getByRole('navigation', { name: 'Main' });
     expect(within(nav).getByRole('link', { name: 'Investigate' }).getAttribute('aria-current')).toBe('page');
     expect(within(nav).getByRole('link', { name: 'Try a sample repair' }).getAttribute('aria-current')).toBeNull();
+    const reading = document.querySelector('progress.scroll-progress');
+    expect(reading?.getAttribute('style')).toBeNull();
+    expect(reading?.getAttribute('aria-hidden')).toBe('true');
   });
   it('example chips fill the URL field and import nothing until submitted', async () => {
     at('/');
@@ -779,7 +784,9 @@ describe('Workspace UI (redesign)', () => {
     expect(screen.queryByRole('progressbar')).toBeNull();
     fireEvent.change(screen.getByLabelText('Public GitHub repository URL'), { target: { value: 'https://github.com/a/b' } });
     fireEvent.click(screen.getByRole('button', { name: 'Import repository' }));
-    expect(await screen.findByRole('progressbar', { name: 'Import in progress' })).toBeTruthy();
+    const progress = await screen.findByRole('progressbar', { name: 'Import in progress' });
+    expect(progress.tagName).toBe('DIV');
+    expect(progress.getAttribute('style')).toBeNull();
   });
   it('filters stored collections by text, status and origin', async () => {
     const list = [
@@ -857,5 +864,38 @@ describe('Workspace UI (redesign)', () => {
     fireEvent.change(within(region).getByLabelText('Filter commits, tags, or PRs'), { target: { value: '' } });
     expect(document.getElementById(`commit-${SHA}`)?.className).toMatch(/commit-head-node/);
     expect(within(document.getElementById(`commit-${SHA}`)!).getByText('pinned head')).toBeTruthy();
+  });
+});
+
+describe('Responsive application workspace', () => {
+  it('renders stored collections as touch-friendly cards on compact screens', async () => {
+    const listeners = new Set<() => void>();
+    vi.stubGlobal('matchMedia', (media: string) => ({
+      matches: media === '(max-width: 720px)',
+      media,
+      onchange: null,
+      addEventListener: (_type: string, fn: () => void) => listeners.add(fn),
+      removeEventListener: (_type: string, fn: () => void) => listeners.delete(fn),
+      addListener: (fn: () => void) => listeners.add(fn),
+      removeListener: (fn: () => void) => listeners.delete(fn),
+      dispatchEvent: () => true,
+    }));
+    at('/');
+    const cards = await screen.findByRole('list', { name: 'Stored collections' });
+    expect(within(cards).getByRole('link', { name: /sass\/node-sass-middleware/ })).toBeTruthy();
+    expect(within(cards).getByText('completed')).toBeTruthy();
+    expect(within(cards).getByRole('button', { name: /Copy pinned commit/ })).toBeTruthy();
+    expect(screen.queryByRole('table')).toBeNull();
+  });
+
+  it('report tables carry mobile data labels instead of relying only on column position', async () => {
+    at(`/collections/${COL}`);
+    const coverage = await screen.findByRole('region', { name: 'Coverage' });
+    const cells = within(coverage).getAllByRole('cell');
+    expect(cells.some((c) => c.getAttribute('data-label') === 'State')).toBe(true);
+    expect(cells.some((c) => c.getAttribute('data-label') === 'Collected')).toBe(true);
+    expect(cells.some((c) => c.getAttribute('data-label') === 'Note')).toBe(true);
+    const rowHeaders = within(coverage).getAllByRole('rowheader');
+    expect(rowHeaders.every((c) => c.getAttribute('data-label') === 'Source')).toBe(true);
   });
 });

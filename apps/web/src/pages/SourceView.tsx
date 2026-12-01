@@ -66,25 +66,28 @@ export function SourceView({ recordId, collectionId, lines }: Props) {
   return (
     <>
       {collectionId !== null && (
-        <p>
-          <Link to={`/collections/${collectionId}`}>← Back to collection</Link>
+        <p className="back-bar">
+          <Link to={`/collections/${collectionId}`} className="btn-ghost">← Back to collection</Link>
         </p>
       )}
-      <h1 tabIndex={-1} className="mono break">{record.path}</h1>
-      <dl className="facts">
-        <div>
-          <dt>Integrity</dt>
-          <dd>
-            {record.integrity === 'verified' ? 'Stored bytes still match their recorded digest and git blob SHA.' : 'Stored bytes no longer match the recorded digest. Do not rely on this text.'}
-          </dd>
-        </div>
-        <div><dt>Commit</dt><dd className="mono">{shortSha(record.snapshotSha)}</dd></div>
-        <div><dt>Repository ID</dt><dd className="mono">{record.repositoryId}</dd></div>
-        <div><dt>Size</dt><dd>{formatBytes(record.sizeBytes)}, {all.length} lines{crlf ? ', CRLF line endings' : ''}</dd></div>
-        <div><dt>Author</dt><dd>Unknown (file contents do not establish authorship)</dd></div>
-        <div><dt>SHA-256</dt><dd className="mono break">{record.contentDigest}</dd></div>
-        <div><dt>Git blob</dt><dd className="mono break">{record.gitBlobSha}</dd></div>
-      </dl>
+      <div className="collection-hero">
+        <p className="eyebrow">Stored record inspector</p>
+        <h1 tabIndex={-1} className="mono break">{record.path}</h1>
+        <dl className="facts">
+          <div>
+            <dt>Integrity</dt>
+            <dd>
+              {record.integrity === 'verified' ? 'Stored bytes still match their recorded digest and git blob SHA.' : 'Stored bytes no longer match the recorded digest. Do not rely on this text.'}
+            </dd>
+          </div>
+          <div><dt>Commit</dt><dd className="mono">{shortSha(record.snapshotSha)}</dd></div>
+          <div><dt>Repository ID</dt><dd className="mono">{record.repositoryId}</dd></div>
+          <div><dt>Size</dt><dd>{formatBytes(record.sizeBytes)}, {all.length} lines{crlf ? ', CRLF line endings' : ''}</dd></div>
+          <div><dt>Author</dt><dd>Unknown (file contents do not establish authorship)</dd></div>
+          <div><dt>SHA-256</dt><dd className="mono break">{record.contentDigest}</dd></div>
+          <div><dt>Git blob</dt><dd className="mono break">{record.gitBlobSha}</dd></div>
+        </dl>
+      </div>
       <div className="code-frame">
         <div className="code-bar">
           <span className="code-path mono break"><FileIcon size={15} />{record.path}</span>

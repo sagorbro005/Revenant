@@ -5,7 +5,8 @@ import type { FormEvent } from 'react';
 import { ApiError, api, explainError } from '../api.ts';
 import { Link, navigate } from '../router.tsx';
 import { ORIGIN_LABEL, formatTime, shortSha } from '../model.ts';
-import { ArrowRightIcon, CheckIcon, CopyIcon, FlaskIcon, GithubIcon, PatchIcon, SearchIcon, XIcon } from '../components/Icons.tsx';
+import { ActivityIcon, ArrowRightIcon, CheckIcon, ChevronRightIcon, ClockIcon, CopyIcon, FlaskIcon, GithubIcon, PatchIcon, SearchIcon, ShieldCheckIcon, TerminalIcon, XIcon } from '../components/Icons.tsx';
+import { useMediaQuery } from '../hooks/useMediaQuery.ts';
 
 /** One-click examples for the URL field. Choosing one only fills the field; nothing is imported until the user submits. */
 export const EXAMPLES = ['sass/node-sass-middleware', 'expressjs/cors', 'sagorbro005/prompt-lab'] as const;
@@ -24,6 +25,33 @@ function CopySha({ sha, repo }: { sha: string; repo: string }) {
   );
 }
 
+function CollectionCards({ rows }: { rows: readonly CollectionSummary[] }) {
+  return (
+    <ul className="collection-cards" aria-label="Stored collections">
+      {rows.map((c) => (
+        <li key={c.id} className="collection-card">
+          <div className="collection-card-head">
+            <Link to={`/collections/${c.id}`} className="collection-card-repo">
+              <span>{c.repository ?? '(not resolved)'}</span>
+              <ChevronRightIcon size={16} />
+            </Link>
+            <span className={`pill pill-status-${c.status}`}>{c.status}</span>
+          </div>
+          <div className="collection-card-meta">
+            <span className={`pill origin-${c.dataOrigin}`}>{ORIGIN_LABEL[c.dataOrigin] ?? c.dataOrigin}</span>
+            <span className="collection-card-time"><ClockIcon size={13} /> {formatTime(c.collectedAt)}</span>
+          </div>
+          <div className="collection-card-sha">
+            <span className="metric-label">Pinned commit</span>
+            <span className="mono">{shortSha(c.pinnedSha)}</span>
+            {c.pinnedSha !== null && <CopySha sha={c.pinnedSha} repo={c.repository ?? c.id} />}
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 const POLL_MS = 1000;
 const POLL_LIMIT = 90;
 
@@ -36,6 +64,7 @@ export function Home({ sleep = (ms: number) => new Promise<void>((r) => setTimeo
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [originFilter, setOriginFilter] = useState('all');
+  const compact = useMediaQuery('(max-width: 720px)');
   const input = useRef<HTMLInputElement>(null);
   const alive = useRef(true);
 
@@ -87,17 +116,31 @@ export function Home({ sleep = (ms: number) => new Promise<void>((r) => setTimeo
   });
   const statuses = [...new Set((list ?? []).map((c) => c.status))].sort();
   const origins = [...new Set((list ?? []).map((c) => c.dataOrigin))].sort();
+
+  const completedCount = (list ?? []).filter((c) => c.status === 'completed').length;
+  const liveCount = (list ?? []).filter((c) => c.dataOrigin === 'live_github').length;
+  const replayCount = (list ?? []).filter((c) => c.dataOrigin !== 'live_github').length;
+
   return (
     <>
-      <div className="hero">
-        <div className="hero-copy">
-          <p className="eyebrow">Forensic workbench</p>
-          <h1 tabIndex={-1}>Investigate a repository</h1>
-          <p className="lede">REVENANT reads a public GitHub repository, pins its current commit, and shows exactly what it collected and what it could not establish.</p>
+      <div className="hero-shell">
+        <div className="hero-head">
+          <div className="hero-copy">
+            <p className="eyebrow"><TerminalIcon size={14} /> Forensic command center</p>
+            <h1 tabIndex={-1}>Investigate a repository</h1>
+            <p className="lede">REVENANT reads a public GitHub repository, pins its current commit, and shows exactly what it collected and what it could not establish.</p>
+          </div>
+          <div className="hero-badges">
+            <span className="chip-static mono">Static-only ingestion</span>
+            <span className="chip-static mono">Evidence-gated claims</span>
+          </div>
         </div>
         <div className="hero-grid">
           <form className="panel card-import" onSubmit={onSubmit} noValidate aria-describedby="import-help">
-            <label htmlFor="repo-url">Public GitHub repository URL</label>
+            <div className="card-head">
+              <label htmlFor="repo-url">Public GitHub repository URL</label>
+              <span className="card-title-chip">GET · pinned head</span>
+            </div>
             <div className="input-bar">
               <GithubIcon size={18} className="input-icon" />
               <input
@@ -137,15 +180,21 @@ export function Home({ sleep = (ms: number) => new Promise<void>((r) => setTimeo
                 </button>
               ))}
             </div>
+            <ol className={`import-stages${busy ? ' is-busy' : ''}`} aria-label="Collection stages">
+              <li className="import-stage"><span className="import-stage-num">01</span> Pin commit &amp; tree</li>
+              <li className="import-stage"><span className="import-stage-num">02</span> Evidence gate check</li>
+              <li className="import-stage"><span className="import-stage-num">03</span> History &amp; LKG scan</li>
+            </ol>
             {busy && (
               <div className="progress" role="progressbar" aria-label="Import in progress" aria-busy="true">
                 <span className="progress-bar" />
               </div>
             )}
             <p className="investigation-only">
-              <strong>Static investigation only:</strong> imported repository code is never executed or automatically repaired.
+              <ShieldCheckIcon size={16} />
+              <span><strong>Static investigation only:</strong> imported repository code is never executed or automatically repaired.</span>
             </p>
-            <p id="import-help" className="hint">
+            <p id="import-help" className="hint import-help">
               Read-only GitHub requests. Without a token GitHub allows 60 requests per hour; one import uses about 6 to 36.
             </p>
             <p role="status" aria-live="polite" className={message?.kind === 'error' ? 'msg error' : 'msg'}>
@@ -153,13 +202,25 @@ export function Home({ sleep = (ms: number) => new Promise<void>((r) => setTimeo
             </p>
           </form>
           <section className="panel demo-card spotlight" aria-labelledby="demo-card-title">
-            <p className="badge synthetic">SYNTHETIC FIXTURE</p>
+            <div className="card-head">
+              <p className="badge synthetic">SYNTHETIC FIXTURE</p>
+              <span className="card-title-chip">Isolated runner</span>
+            </div>
             <h2 id="demo-card-title">Try a sample repair</h2>
             <p>This example was intentionally broken. REVENANT runs it before and after a prepared fix. It is not a real-world failure that REVENANT discovered.</p>
             <ol className="mini-flow" aria-label="Sample repair flow">
-              <li className="flow-bad"><XIcon size={15} /> Broken Node 24 build</li>
-              <li className="flow-patch"><PatchIcon size={15} /> Minimal patch</li>
-              <li className="flow-good"><CheckIcon size={15} /> Verified restore</li>
+              <li className="flow-bad">
+                <span className="mini-flow-left"><XIcon size={15} /> Broken Node 24 build</span>
+                <span className="mini-flow-tag">before</span>
+              </li>
+              <li className="flow-patch">
+                <span className="mini-flow-left"><PatchIcon size={15} /> Minimal patch</span>
+                <span className="mini-flow-tag">verified sha</span>
+              </li>
+              <li className="flow-good">
+                <span className="mini-flow-left"><CheckIcon size={15} /> Verified restore</span>
+                <span className="mini-flow-tag">receipt v3</span>
+              </li>
             </ol>
             <Link to="/demo" className="button-link">
               <FlaskIcon size={16} />
@@ -169,11 +230,40 @@ export function Home({ sleep = (ms: number) => new Promise<void>((r) => setTimeo
           </section>
         </div>
       </div>
+
+      {list !== null && list.length > 0 && (
+        <div className="home-metrics" aria-label="Stored telemetry summary">
+          <div className="metric-tile accent">
+            <div className="metric-label"><ActivityIcon size={13} /> Stored collections</div>
+            <div className="metric-val">{list.length}</div>
+            <div className="metric-sub">pinned snapshots</div>
+          </div>
+          <div className="metric-tile ok">
+            <div className="metric-label">Completed</div>
+            <div className="metric-val">{completedCount}</div>
+            <div className="metric-sub">of {list.length} collection(s)</div>
+          </div>
+          <div className="metric-tile info">
+            <div className="metric-label">Live GitHub reads</div>
+            <div className="metric-val">{liveCount}</div>
+            <div className="metric-sub">read-only API captures</div>
+          </div>
+          <div className="metric-tile">
+            <div className="metric-label">Recorded / synthetic</div>
+            <div className="metric-val">{replayCount}</div>
+            <div className="metric-sub">replayed or fixture</div>
+          </div>
+        </div>
+      )}
+
       <section aria-labelledby="collections-title" className="workbench">
-        <h2 id="collections-title">Stored collections</h2>
+        <div className="workbench-head">
+          <h2 id="collections-title">Stored collections</h2>
+          {list !== null && list.length > 0 && <p className="hint" aria-live="polite">Showing {shown.length} of {list.length} collection(s).</p>}
+        </div>
         {listError !== null && <p className="msg error">{listError}</p>}
-        {list === null && listError === null && <p>Loading…</p>}
-        {list !== null && list.length === 0 && <p>No collections yet. Import a repository above.</p>}
+        {list === null && listError === null && <p className="panel">Loading stored collections…</p>}
+        {list !== null && list.length === 0 && <p className="panel">No collections yet. Import a repository above.</p>}
         {list !== null && list.length > 0 && (
           <>
             <div className="filter-bar">
@@ -199,9 +289,10 @@ export function Home({ sleep = (ms: number) => new Promise<void>((r) => setTimeo
                 </select>
               </div>
             </div>
-            <p className="hint" aria-live="polite">Showing {shown.length} of {list.length} collection(s).</p>
             {shown.length === 0 ? (
               <p className="panel">No collection matches these filters.</p>
+            ) : compact ? (
+              <CollectionCards rows={shown} />
             ) : (
               <div className="table-wrap">
                 <table className="data-table">
@@ -218,7 +309,7 @@ export function Home({ sleep = (ms: number) => new Promise<void>((r) => setTimeo
                     {shown.map((c) => (
                       <tr key={c.id}>
                         <td>
-                          <Link to={`/collections/${c.id}`}>{c.repository ?? '(not resolved)'}</Link>
+                          <Link to={`/collections/${c.id}`} className="repo-link">{c.repository ?? '(not resolved)'}<ChevronRightIcon size={14} className="hint" /></Link>
                         </td>
                         <td><span className={`pill pill-status-${c.status}`}>{c.status}</span></td>
                         <td><span className={`pill origin-${c.dataOrigin}`}>{ORIGIN_LABEL[c.dataOrigin] ?? c.dataOrigin}</span></td>
