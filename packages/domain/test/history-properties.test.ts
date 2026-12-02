@@ -96,7 +96,7 @@ describe('last_known_good properties', () => {
         if (res.status !== 'STATED') return;
         stated += 1;
         assert.equal(ids.length, 1);
-        assert.ok(records.every((r, i) => !(tamper[i])), 'no STATED while any run record fails integrity');
+        assert.ok(records.every((_, i) => !(tamper[i])), 'no STATED while any run record fails integrity');
         const cited = runs[pick]!;
         assert.ok(oracleQualifies(cited, runs), 'the cited run meets every rule');
         const at = CHAIN.indexOf(cited.headSha);
@@ -113,7 +113,7 @@ describe('last_known_good properties', () => {
     fc.assert(
       fc.property(scenario, ([runs, tamper]) => {
         const records = build(runs, tamper);
-        const intact = records.every((r, i) => !(tamper[i]));
+        const intact = records.every((_, i) => !(tamper[i]));
         const a = analyzeCollection({ repositoryId: REPO, repositoryFullName: FULL, snapshotSha: C0, records, manifestText: null, coverage: scope().coverage, notCollected: [], history: history() });
         const qualifying = runs.filter((r) => oracleQualifies(r, runs));
         if (!intact) {

@@ -1,6 +1,8 @@
 // Pure presentation logic derived only from API data. No facts are invented here.
 import type { CollectionViewData } from '@revenant/contracts';
 
+export const DRIFT_KINDS: ReadonlySet<string> = new Set(['runtime_mismatch', 'adapter_mismatch']);
+
 export const ORIGIN_LABEL: Record<string, string> = {
   live_github: 'Live GitHub read',
   recorded_github: 'Recorded capture (replayed)',

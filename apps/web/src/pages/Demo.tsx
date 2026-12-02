@@ -1,7 +1,7 @@
 // "Try a sample repair": the controlled repair demo for the SYNTHETIC fixture revival-sass-demo. Every result shown comes from a real container run.
 import type { DemoInfo, RunView, Verification } from '@revenant/contracts';
 import { useEffect, useRef, useState } from 'react';
-import { ApiError, api, explainError } from '../api.ts';
+import { ApiError, api, asApiError, explainError } from '../api.ts';
 import { displayLines } from '../model.ts';
 import { FindingCard, lineLabel } from './FindingCards.tsx';
 import { CheckIcon, DownloadIcon, LayersIcon, PatchIcon, PlayIcon, ReceiptIcon, ShieldCheckIcon, XIcon } from '../components/Icons.tsx';
@@ -41,7 +41,6 @@ function Pipeline({ v }: { v: Verification | null }) {
 
 type Load = { kind: 'loading' } | { kind: 'error'; error: ApiError } | { kind: 'ok'; info: DemoInfo };
 type Open = { path: string; lines: [number, number] | null } | null;
-const asErr = (e: unknown) => (e instanceof ApiError ? e : new ApiError('unknown', 'Unexpected error', 0));
 const VERDICT_LABEL: Record<string, string> = {
   restored: 'RESTORED',
   not_reproduced: 'NOT REPRODUCED',
@@ -73,7 +72,7 @@ export function Demo({ poll = 1000 }: { poll?: number }) {
         setLoad({ kind: 'ok', info });
         setVerification(info.current ?? info.latest);
       },
-      (e: unknown) => alive.current && setLoad({ kind: 'error', error: asErr(e) }),
+      (e: unknown) => alive.current && setLoad({ kind: 'error', error: asApiError(e) }),
     );
     return () => {
       alive.current = false;
@@ -83,7 +82,7 @@ export function Demo({ poll = 1000 }: { poll?: number }) {
   useEffect(() => {
     if (verification === null || verification.state !== 'running') return;
     const t = setTimeout(() => {
-      api.getVerification(verification.id).then((v) => alive.current && setVerification(v), (e: unknown) => alive.current && setStartError(asErr(e)));
+      api.getVerification(verification.id).then((v) => alive.current && setVerification(v), (e: unknown) => alive.current && setStartError(asApiError(e)));
     }, poll);
     return () => clearTimeout(t);
   }, [verification, poll]);
@@ -94,7 +93,7 @@ export function Demo({ poll = 1000 }: { poll?: number }) {
       const started = await api.startVerification();
       setVerification(await api.getVerification(started.verificationId));
     } catch (e) {
-      setStartError(asErr(e));
+      setStartError(asApiError(e));
     }
   };
 
@@ -337,7 +336,7 @@ function FixtureSource({ path, lines, onClose }: { path: string; lines: [number,
     let alive = true;
     setFile(null);
     setError(null);
-    api.getDemoFile(path).then((f) => alive && setFile(f), (e: unknown) => alive && setError(asErr(e)));
+    api.getDemoFile(path).then((f) => alive && setFile(f), (e: unknown) => alive && setError(asApiError(e)));
     return () => {
       alive = false;
     };

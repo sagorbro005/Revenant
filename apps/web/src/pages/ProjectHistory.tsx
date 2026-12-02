@@ -2,7 +2,7 @@
 // Order is first-parent ancestry from the pinned head, newest first. Dates are context. Status is always text.
 import type { HistoryCommit, HistoryResponse } from '@revenant/contracts';
 import { useEffect, useState } from 'react';
-import { ApiError, api } from '../api.ts';
+import { ApiError, api, asApiError } from '../api.ts';
 import { formatTime, shortSha } from '../model.ts';
 import { CheckIcon, PullIcon, SearchIcon, TagIcon, XIcon } from '../components/Icons.tsx';
 
@@ -121,7 +121,7 @@ export function ProjectHistory({ collectionId }: { collectionId: string }) {
     setState({ kind: 'loading' });
     api.getHistory(collectionId).then(
       (data) => alive && setState({ kind: 'ok', data }),
-      (e: unknown) => alive && setState({ kind: 'error', error: e instanceof ApiError ? e : new ApiError('unknown', 'Unexpected error', 0) }),
+      (e: unknown) => alive && setState({ kind: 'error', error: asApiError(e) }),
     );
     return () => {
       alive = false;

@@ -130,13 +130,9 @@ export function Home({ sleep = (ms: number) => new Promise<void>((r) => setTimeo
             <h1 tabIndex={-1}>Investigate a repository</h1>
             <p className="lede">REVENANT reads a public GitHub repository, pins its current commit, and shows exactly what it collected and what it could not establish.</p>
           </div>
-          <div className="hero-badges">
-            <span className="chip-static mono">Static-only ingestion</span>
-            <span className="chip-static mono">Evidence-gated claims</span>
-          </div>
         </div>
         <div className="hero-grid">
-          <form className="panel card-import" onSubmit={onSubmit} noValidate aria-describedby="import-help">
+          <form className="panel card-import" onSubmit={onSubmit} noValidate>
             <div className="card-head">
               <label htmlFor="repo-url">Public GitHub repository URL</label>
               <span className="card-title-chip">GET · pinned head</span>
@@ -193,9 +189,6 @@ export function Home({ sleep = (ms: number) => new Promise<void>((r) => setTimeo
             <p className="investigation-only">
               <ShieldCheckIcon size={16} />
               <span><strong>Static investigation only:</strong> imported repository code is never executed or automatically repaired.</span>
-            </p>
-            <p id="import-help" className="hint import-help">
-              Read-only GitHub requests. Without a token GitHub allows 60 requests per hour; one import uses about 6 to 36.
             </p>
             <p role="status" aria-live="polite" className={message?.kind === 'error' ? 'msg error' : 'msg'}>
               {message?.text ?? ''}

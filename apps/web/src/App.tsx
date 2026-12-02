@@ -47,7 +47,6 @@ export function App() {
           <Link to="/demo" current={route.name === 'demo'}><FlaskIcon size={18} /> Sample repair <span>02</span></Link>
         </nav>
         <div className="rail-note"><ShieldCheckIcon size={22} /><strong>Evidence before answers.</strong><p>Every finding has a source. Every unknown stays visible.</p></div>
-        <div className="rail-bottom"><span className="rail-dot" /> Local workspace<small>Your evidence. Your machine.</small></div>
       </aside>
       <header className="top">
         <div className="top-inner">

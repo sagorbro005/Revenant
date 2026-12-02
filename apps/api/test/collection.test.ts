@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { describe, it } from 'node:test';
 import { getCollection, listCollectionRecords, getRecord } from '../src/db/store.ts';
 import { count, memoryDb, runImport } from './support/helpers.ts';
-import { SyntheticGitHub, defaultFiles, defaultRepo, fakeSha, linearCommits } from './support/synthetic-github.ts';
+import { SyntheticGitHub, defaultRepo, fakeSha, linearCommits } from './support/synthetic-github.ts';
 
 const sha256 = (text: string): string => createHash('sha256').update(text, 'utf8').digest('hex');
 

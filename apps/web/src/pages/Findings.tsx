@@ -4,7 +4,8 @@ import type { Finding, FindingsResponse } from '@revenant/contracts';
 import type { ReactNode } from 'react';
 import { FindingCard, KIND_LABEL, lineLabel } from './FindingCards.tsx';
 import { useEffect, useState } from 'react';
-import { ApiError, api } from '../api.ts';
+import { ApiError, api, asApiError } from '../api.ts';
+import { DRIFT_KINDS, shortSha } from '../model.ts';
 import { Link } from '../router.tsx';
 
 export type FindingsState = { readonly kind: 'loading' } | { readonly kind: 'error'; readonly error: ApiError } | { readonly kind: 'ok'; readonly data: FindingsResponse };
@@ -18,7 +19,7 @@ export function useFindings(collectionId: string): { state: FindingsState; retry
     setState({ kind: 'loading' });
     api.getFindings(collectionId).then(
       (data) => alive && setState({ kind: 'ok', data }),
-      (e: unknown) => alive && setState({ kind: 'error', error: e instanceof ApiError ? e : new ApiError('unknown', 'Unexpected error', 0) }),
+      (e: unknown) => alive && setState({ kind: 'error', error: asApiError(e) }),
     );
     return () => {
       alive = false;
@@ -31,7 +32,6 @@ function sourceHref(collectionId: string, recordId: string, start: number, end: 
   return `/records/${recordId}?collection=${collectionId}&lines=${start === end ? start : `${start}-${end}`}`;
 }
 
-const DRIFT_KINDS = new Set(['runtime_mismatch', 'adapter_mismatch']);
 const RUN_REASON: Record<string, string> = {
   run_not_success: 'the run did not complete with success',
   not_push_on_default_branch: 'not a push to the default branch',
@@ -88,7 +88,7 @@ function LastKnownGood({ result, cite }: { result: FindingsResponse['lastKnownGo
         <FindingCard finding={result} index={null} as="div" cite={cite} />
         {run.headSha !== null && (
           <p>
-            Commit <a href={`#commit-${run.headSha}`} className="mono">{run.headSha.slice(0, 12)}</a> in the project history below.
+            Commit <a href={`#commit-${run.headSha}`} className="mono">{shortSha(run.headSha)}</a> in the project history below.
           </p>
         )}
         {run.jobs.length > 0 && (
@@ -130,7 +130,7 @@ function LastKnownGood({ result, cite }: { result: FindingsResponse['lastKnownGo
               {h.rejected.map((r) => (
                 <tr key={r.runId}>
                   <td className="mono">{r.runId}</td>
-                  <td className="mono">{r.chainPosition === null ? r.sha.slice(0, 12) : <a href={`#commit-${r.sha}`}>{r.sha.slice(0, 12)}</a>}</td>
+                  <td className="mono">{r.chainPosition === null ? shortSha(r.sha) : <a href={`#commit-${r.sha}`}>{shortSha(r.sha)}</a>}</td>
                   <td>{r.chainPosition ?? 'not on chain'}</td>
                   <td>{RUN_REASON[r.reason] ?? r.reason} <span className="mono">[{r.reason}]</span></td>
                 </tr>
@@ -185,7 +185,7 @@ export function Findings({ collectionId, state, retry }: { collectionId: string;
   return (
     <>
       <p className="hint">
-        Every finding below was produced by REVENANT’s evidence gate from stored records at commit <span className="mono">{data.snapshotSha.slice(0, 12)}</span>. The
+        Every finding below was produced by REVENANT’s evidence gate from stored records at commit <span className="mono">{shortSha(data.snapshotSha)}</span>. The
         gate re-reads the cited bytes; a citation that does not support the claim is rejected. Scope: {data.coverage.description}
       </p>
       <div className="filter-pills" role="group" aria-label="Show findings by status">

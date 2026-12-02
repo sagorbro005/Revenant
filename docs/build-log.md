@@ -652,3 +652,22 @@ The work was imported unchanged into git as commit `835baa7`.
   - MCP from Kiro: `list_projects` (13 projects, latest SYNTHETIC verification `ver_24cc9594d6644a6226406f75`, restored) and `verify_repair` on it: status `validated`, 7/7 client-side checks, receipt SHA-256 `b2ed04704ee1f83549446a8fa0c7ed11bd4282bf9d46901d040c3bb99bd69b33`. The MCP server process was not restarted; it queried the restarted API.
   - Hygiene over 420 tracked or changed files: no real tokens (only the test canary `ghp_CANARY…` in `apps/api/test/github-client.test.ts`), no host user paths, no `data/` or `.kiro/settings/` files tracked, LICENSE unchanged.
 - Not done: Node 24 was not re-run this session. Nothing was pushed, deployed or published, and no money was spent.
+
+### 36. Refactoring, CSS consolidation, data wipe and push-readiness hygiene, December 2, 2026
+- Tool: Antigravity agent (Gemini).
+- Human did: asked to refactor and organize files/code, wipe existing local data, remove the UI quota note and workspace footer copy from the web UI, and commit locally cleanly ready for GitHub push.
+- Changes:
+  - Wiped local runtime `data/` (`revenant.db*`, `runner/`, `runner-negative/`, `verify-demo/`, `hooks/`), `experiments/node-sass-middleware/work/`, and orphaned `%TEMP%/revenant-*` directories.
+  - Removed the two requested UI blocks (`Home.tsx` `#import-help`, `App.tsx` `.rail-bottom`) and hidden `.hero-badges` wrapper.
+  - Consolidated `apps/web/src/styles.css` (removed stacked dark-theme duplicates and unused selectors `.section-nav`, `.btn-quiet`, `.rail-bottom`, `.rail-dot`, `.hero-badges`, `.import-help`, `.swatch-preview span`).
+  - Deduplicated shared web helpers: exported `asApiError` in `apps/web/src/api.ts` (replacing 5 local copies across pages) and `DRIFT_KINDS` in `apps/web/src/model.ts` (reused in `Findings.tsx` and `dossier.ts`), and replaced inline SHA slices in `Findings.tsx` with `shortSha`.
+  - Removed 4 unused locals in `apps/api/test/collection.test.ts`, `apps/api/test/properties.test.ts`, and `packages/domain/test/history-properties.test.ts`.
+  - Added `.kiro/settings/` to `.gitignore` so machine-specific MCP paths cannot be staged accidentally.
+- Checks (observed after final code edit, Node 22.23.2):
+  - `npx tsc -p tsconfig.json --noEmit --noUnusedLocals --noUnusedParameters` and `apps/web/tsconfig.json`: 0 errors.
+  - `npm run typecheck`: exit 0. `npm test`: 749 pass, 0 fail (contracts 61, domain 328, api 259, mcp 35, web 66).
+  - `npm run build:web`: built (CSS 36.22 kB / 8.00 kB gzip, JS 415.80 kB / 121.58 kB gzip).
+  - `node scripts/mutation-history-gate.mjs`: 38/38 killed.
+  - `node scripts/smoke-web.mjs`: 32/32 passed (`msedge.exe`), plus visual inspection of rendered screenshots.
+  - `node scripts/accept-web.mjs --skip-import --skip-demo` (scratch DB, port 4186, `data/` absent): 38/38 passed, 2 demo checks skipped, 0 focus issues, 0 contrast failures, 0 360 px overflow.
+- Not done: container demo leg not re-run after this UI refactor (last passed in session 35 at `305c35f`). Nothing pushed or deployed.

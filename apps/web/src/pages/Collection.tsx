@@ -1,7 +1,7 @@
 import type { CollectionViewData, FindingsResponse, HistoryResponse, RecordMeta } from '@revenant/contracts';
 import { ActivityIcon, BranchIcon, CommitIcon, FolderIcon, LayersIcon, SearchIcon, ShieldCheckIcon } from '../components/Icons.tsx';
 import { useEffect, useState } from 'react';
-import { ApiError, api, explainError } from '../api.ts';
+import { ApiError, api, asApiError, explainError } from '../api.ts';
 import { Link } from '../router.tsx';
 import { Findings, useFindings } from './Findings.tsx';
 import type { FindingsState } from './Findings.tsx';
@@ -114,8 +114,6 @@ function ExportActions({ view, findings, history, files }: { view: CollectionVie
     </div>
   );
 }
-
-const asApiError = (e: unknown): ApiError => (e instanceof ApiError ? e : new ApiError('unknown', 'Unexpected error', 0));
 
 export function Collection({ id }: { id: string }) {
   const [view, setView] = useState<CollectionViewData | null>(null);

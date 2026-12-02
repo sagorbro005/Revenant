@@ -10,7 +10,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import fc from 'fast-check';
-import { getCollection, getCommitParents, listCollectionRecords } from '../src/db/store.ts';
+import { getCommitParents, listCollectionRecords } from '../src/db/store.ts';
 import type { Db } from '../src/db/open.ts';
 import { collectionFindings } from '../src/findings.ts';
 import { contentCounts, count, memoryDb, runImport } from './support/helpers.ts';

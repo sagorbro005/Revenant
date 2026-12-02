@@ -1,7 +1,7 @@
 // Evidence dossier, audit JSON and Kiro repair brief. Pure formatting of contract-validated API responses:
 // every status, text, citation, URL, SHA and step is copied verbatim. Nothing here decides or re-derives a claim.
 import type { CollectionViewData, Finding, FindingsResponse, HistoryResponse, RecordMeta } from '@revenant/contracts';
-import { ORIGIN_LABEL, SOURCE_LABEL, STATE_LABEL, unknowns } from './model.ts';
+import { DRIFT_KINDS, ORIGIN_LABEL, SOURCE_LABEL, STATE_LABEL, unknowns } from './model.ts';
 
 export interface ExportInput {
   readonly view: CollectionViewData;
@@ -163,13 +163,11 @@ export function buildAuditJson({ view, findings, history, records }: ExportInput
   )}\n`;
 }
 
-const DRIFT = new Set(['runtime_mismatch', 'adapter_mismatch']);
-
 /** A grounded prompt for Kiro: only gate-published citations, last known good, drift and the Not known boundaries. */
 export function buildRepairBrief({ view, findings, history }: ExportInput): string {
   const cite = (c: Cited) => `    - ${c.path} ${lines(c.startLine, c.endLine)}${c.url === null ? '' : ` ${c.url}`}\n      excerpt: ${JSON.stringify(c.excerpt)}`;
   const published = findings.findings.filter((f): f is Extract<Finding, { citations: unknown }> => f.status !== 'NO EVIDENCE');
-  const drift = published.filter((f) => DRIFT.has(f.kind));
+  const drift = published.filter((f) => DRIFT_KINDS.has(f.kind));
   const lkg = findings.lastKnownGood;
   const out = [
     `REVENANT repair brief: ${view.repository?.fullName ?? NOT_KNOWN} at ${view.pinnedSha ?? NOT_KNOWN}`,
@@ -194,7 +192,7 @@ export function buildRepairBrief({ view, findings, history }: ExportInput): stri
       : drift.map((f) => `  - ${f.status} ${f.kind}: ${f.text}${f.status === 'INFERRED' ? `\n    Does not establish: ${f.uncertainty.doesNotEstablish}` : ''}\n${f.citations.map(cite).join('\n')}`)),
     '',
     'Other gate-approved citations:',
-    ...(published.filter((f) => !DRIFT.has(f.kind)).length === 0 ? ['  None.'] : published.filter((f) => !DRIFT.has(f.kind)).map((f) => `  - ${f.status} ${f.kind}: ${f.text}\n${f.citations.map(cite).join('\n')}`)),
+    ...(published.filter((f) => !DRIFT_KINDS.has(f.kind)).length === 0 ? ['  None.'] : published.filter((f) => !DRIFT_KINDS.has(f.kind)).map((f) => `  - ${f.status} ${f.kind}: ${f.text}\n${f.citations.map(cite).join('\n')}`)),
     '',
     'Open questions (NO EVIDENCE):',
     ...(findings.findings.filter((f) => f.status === 'NO EVIDENCE').map((f) => `  - ${f.kind}: ${f.text}`).concat(findings.findings.some((f) => f.status === 'NO EVIDENCE') ? [] : ['  None.'])),

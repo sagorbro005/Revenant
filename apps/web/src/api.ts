@@ -26,6 +26,10 @@ export class ApiError extends Error {
   }
 }
 
+export function asApiError(e: unknown): ApiError {
+  return e instanceof ApiError ? e : new ApiError('unknown', 'Unexpected error', 0);
+}
+
 async function call<S extends z.ZodType>(path: string, schema: S, init?: { method: 'POST'; body: unknown }): Promise<z.output<S>> {
   let res: Response;
   try {

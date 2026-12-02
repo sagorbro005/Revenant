@@ -1,7 +1,7 @@
 import type { RecordViewData } from '@revenant/contracts';
 import { useEffect, useRef, useState } from 'react';
 import type { MouseEvent } from 'react';
-import { ApiError, api, explainError } from '../api.ts';
+import { ApiError, api, asApiError, explainError } from '../api.ts';
 import { Link, navigate } from '../router.tsx';
 import { displayLines, formatBytes, shortSha } from '../model.ts';
 import { ExternalIcon, FileIcon, ShieldAlertIcon, ShieldCheckIcon } from '../components/Icons.tsx';
@@ -23,7 +23,7 @@ export function SourceView({ recordId, collectionId, lines }: Props) {
     setError(null);
     api.getRecord(recordId, collectionId).then(
       (r) => alive && setRecord(r),
-      (e: unknown) => alive && setError(e instanceof ApiError ? e : new ApiError('unknown', 'Unexpected error', 0)),
+      (e: unknown) => alive && setError(asApiError(e)),
     );
     return () => {
       alive = false;
