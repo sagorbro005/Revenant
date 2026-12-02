@@ -1,3 +1,0 @@
-3.11.2 (main, Apr 28 2025, 14:11:48) [GCC 12.2.0]
-<string>:1: DeprecationWarning: The distutils package is deprecated and slated for removal in Python 3.12. Use setuptools or check PEP 632 for potential alternatives
-distutils available

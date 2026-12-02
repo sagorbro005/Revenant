@@ -1,6 +1,6 @@
 # REVENANT status
 
-Last updated: December 2, 2026, after removing `REVENANT-Kiroween-2026-Plan.md` and rewriting `README.md` (build log session 37). Nothing is pushed or deployed.
+Last updated: December 2, 2026, after removing `experiments/` and fixing `.gitignore` for Kiroween submission rules (build log session 38). Nothing is pushed or deployed.
 
 ## Resume in a fresh chat
 

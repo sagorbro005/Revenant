@@ -1,9 +1,0 @@
-{
-  "mode": "single",
-  "packages": 414,
-  "offRegistry": [],
-  "installScripts": [
-    "fsevents@2.3.3",
-    "node-sass@9.0.0"
-  ]
-}

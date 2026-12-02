@@ -683,3 +683,15 @@ The work was imported unchanged into git as commit `835baa7`.
   - `npm run typecheck`: exit 0.
   - `npm test`: 749 pass, 0 fail (contracts 61, domain 328, api 259, mcp 35, web 66).
 - Not done: Nothing pushed or deployed.
+
+### 38. Remove experiments folder and fix .gitignore for Kiroween rules, December 2, 2026
+- Tool: Antigravity agent (Gemini).
+- Human did: asked about `deploy/` and `experiments/`, shared Kiroween Devpost submission requirements, and approved removing `experiments/` while keeping `deploy/` and fixing `.gitignore`.
+- Changes:
+  - Removed `.kiro/settings/` and `experiments/node-sass-middleware/work/` from `.gitignore` so no `/.kiro` directory or sub-folder appears in `.gitignore` (per Kiroween submission rules).
+  - Added `.kiro/settings/` to local `.git/info/exclude` so machine-specific MCP settings remain untracked locally.
+  - Removed `experiments/` (`git rm -r -f experiments` plus leftover untracked run logs). Kept `deploy/` and `docs/deployment-plan.md` for hosting the required live URL.
+- Checks (observed after `.gitignore` and `experiments/` changes):
+  - `npm run typecheck`: exit 0.
+  - `npm test`: 749 pass, 0 fail (contracts 61, domain 328, api 259, mcp 35, web 66).
+- Not done: Nothing pushed or deployed.
