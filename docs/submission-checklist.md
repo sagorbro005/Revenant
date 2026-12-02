@@ -1,6 +1,6 @@
 # Submission checklist (Kiroween 2026)
 
-Status as of December 2, 2026, after the final local acceptance gate (build log session 35; 749 tests). Earlier status: November 30 code freeze (session 29, 647 tests). Sources: the blueprint's submission table (`REVENANT-Kiroween-2026-Plan.md` section 1) and the current repository state. **The official rules have not been read**: https://kiroween.devpost.com/rules returned HTTP 403 to the fetch tool. Every item below must be re-checked against them. Nothing here claims eligibility or compliance.
+Status as of December 2, 2026, after the final local acceptance gate (build log session 35; 749 tests). Earlier status: November 30 code freeze (session 29, 647 tests). Sources: the hackathon submission criteria and the current repository state. **The official rules have not been read**: https://kiroween.devpost.com/rules returned HTTP 403 to the fetch tool. Every item below must be re-checked against them. Nothing here claims eligibility or compliance.
 
 Dates are Dhaka time, from the blueprint and not re-checked on Devpost:
 - Kiro credit request deadline: **December 2, 2:00 a.m.**

@@ -671,3 +671,15 @@ The work was imported unchanged into git as commit `835baa7`.
   - `node scripts/smoke-web.mjs`: 32/32 passed (`msedge.exe`), plus visual inspection of rendered screenshots.
   - `node scripts/accept-web.mjs --skip-import --skip-demo` (scratch DB, port 4186, `data/` absent): 38/38 passed, 2 demo checks skipped, 0 focus issues, 0 contrast failures, 0 360 px overflow.
 - Not done: container demo leg not re-run after this UI refactor (last passed in session 35 at `305c35f`). Nothing pushed or deployed.
+
+### 37. Remove obsolete planning doc and rewrite README, December 2, 2026
+- Tool: Antigravity agent (Gemini).
+- Human did: asked whether `REVENANT-Kiroween-2026-Plan.md` was needed (and to remove it if not), and requested a detailed, industry-standard `README.md`.
+- Changes:
+  - Removed obsolete pre-release planning doc `REVENANT-Kiroween-2026-Plan.md` via `git rm` and updated active references in `.kiro/agents/evidence-engineer.json`, `.kiro/steering/workflow.md`, `docs/STATUS.md`, `docs/roadmap.md`, and `docs/submission-checklist.md` (historical `.kiro/prompts/` and `.kiro/specs/` provenance notes left intact).
+  - Rewrote `README.md` with core principles (`STATED` / `INFERRED` / `NO EVIDENCE`), Mermaid system architecture, workspace layout table, detailed capabilities (`ingest/4`, `analysis/3`, web workbench, `/demo` synthetic repair runner, 7-tool MCP server), honest scope boundaries, CLI/npm scripts/env/HTTP API references, Kiro MCP setup, verification scripts, and MIT license note.
+- Checks (observed after final code/README edits):
+  - Verified all 30 relative file/directory links in `README.md` exist (`0` missing).
+  - `npm run typecheck`: exit 0.
+  - `npm test`: 749 pass, 0 fail (contracts 61, domain 328, api 259, mcp 35, web 66).
+- Not done: Nothing pushed or deployed.

@@ -2,7 +2,7 @@
 
 ## Resuming in a fresh chat
 
-Read in this order: `docs/STATUS.md`, `docs/roadmap.md`, the active spec in `.kiro/specs/`, then `REVENANT-Kiroween-2026-Plan.md` for the original blueprint. `docs/STATUS.md` names the next concrete task.
+Read in this order: `docs/STATUS.md`, `docs/roadmap.md`, and the active spec in `.kiro/specs/`. `docs/STATUS.md` names the next concrete task.
 
 ## Milestone loop
 

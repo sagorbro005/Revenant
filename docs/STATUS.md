@@ -1,6 +1,6 @@
 # REVENANT status
 
-Last updated: December 2, 2026, after code cleanup, CSS consolidation, data wipe, and `.kiro/settings/` gitignore protection (build log session 36). Nothing is pushed or deployed.
+Last updated: December 2, 2026, after removing `REVENANT-Kiroween-2026-Plan.md` and rewriting `README.md` (build log session 37). Nothing is pushed or deployed.
 
 ## Resume in a fresh chat
 
@@ -35,7 +35,7 @@ Last updated: December 2, 2026, after code cleanup, CSS consolidation, data wipe
    - the gate's `last_known_good` (STATED within the scanned history, or a bounded NO EVIDENCE) and `adapter_mismatch` (INFERRED) rules;
    - `GET /api/collections/:id/history`, the two MCP tools returning the gate's output verbatim, and the web lead sections and history timeline;
    - one approved live capture, `fixtures/github-recorded/node-sass-middleware-m2` (15 GET requests). GitHub listed no push runs for that repository, so its last known good is NO EVIDENCE.
-6. Blueprint: `REVENANT-Kiroween-2026-Plan.md`. Departures from it: `docs/roadmap.md`.
+6. Implementation plan and architectural departures from the original blueprint: `docs/roadmap.md`.
 
 ## Current status
 

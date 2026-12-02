@@ -1,6 +1,6 @@
 # REVENANT implementation roadmap
 
-Written November 22, 2026. The original blueprint is `REVENANT-Kiroween-2026-Plan.md`. This roadmap follows the owner's seven-step order and records every place it differs from the blueprint.
+Written November 22, 2026. This roadmap follows the owner's seven-step order and records every place it differs from the original pre-release blueprint (which was removed before public release).
 
 ## 1. Starting point (verified November 22, 2026)
 

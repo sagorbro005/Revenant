@@ -7,7 +7,7 @@
     "rules": [
       {
         "capability": "fs_read",
-        "match": ["REVENANT-Kiroween-2026-Plan.md", ".kiro/prompts/**", ".kiro/specs/evidence-gate/**", "packages/domain/**"],
+        "match": [".kiro/prompts/**", ".kiro/specs/evidence-gate/**", "packages/domain/**"],
         "effect": "allow"
       },
       {
