@@ -35,6 +35,13 @@ function fenced(text: string): string {
   const fence = '`'.repeat(Math.max(3, longest + 1));
   return `${fence}text\n${text}\n${fence}`;
 }
+function codeSpan(text: string): string {
+  const safe = inline(text);
+  if (!safe.includes('`')) return `\`${safe}\``;
+  const longest = Math.max(0, ...[...safe.matchAll(/`+/g)].map((m) => m[0].length));
+  const tick = '`'.repeat(longest + 1);
+  return `${tick} ${safe} ${tick}`;
+}
 function lines(start: number, end: number): string {
   return start === end ? `line ${start}` : `lines ${start}-${end}`;
 }
@@ -43,7 +50,7 @@ function originLabel(view: CollectionViewData): string {
 }
 type Cited = Extract<Finding, { citations: unknown }>['citations'][number];
 function citationMd(c: Cited): string {
-  return [`- \`${inline(c.path)}\` ${lines(c.startLine, c.endLine)} (${c.sourceKind}, record \`${c.recordId}\`)${c.url === null ? ' · no public permalink' : ` · ${c.url}`}`, '', fenced(c.excerpt)].join('\n');
+  return [`- ${codeSpan(c.path)} ${lines(c.startLine, c.endLine)} (${c.sourceKind}, record \`${c.recordId}\`)${c.url === null ? ' · no public permalink' : ` · ${c.url}`}`, '', fenced(c.excerpt)].join('\n');
 }
 
 function findingMd(f: Finding, n: number): string {
@@ -79,7 +86,7 @@ export function buildDossier({ view, findings, history, records }: ExportInput):
     '## Snapshot',
     '',
     `- Collection: \`${view.id}\``,
-    `- Repository: ${inline(repo?.fullName ?? NOT_KNOWN)}${repo === null ? '' : ` (GitHub ID ${repo.providerId}, default branch ${repo.defaultBranch ?? NOT_KNOWN})`}`,
+    `- Repository: ${inline(repo?.fullName ?? NOT_KNOWN)}${repo === null ? '' : ` (GitHub ID ${repo.providerId}, default branch ${inline(repo.defaultBranch ?? NOT_KNOWN)})`}`,
     `- Data origin: ${originLabel(view)}${view.replaySource === null ? '' : ` (${inline(view.replaySource)})`}`,
     `- Pinned SHA: \`${view.pinnedSha ?? NOT_KNOWN}\``,
     `- Status: ${view.status}; completeness: ${view.completeness ?? NOT_KNOWN}`,
@@ -118,7 +125,7 @@ export function buildDossier({ view, findings, history, records }: ExportInput):
     '',
     ...findings.suppressed.map(
       (s) =>
-        `- ${KIND[s.kind] ?? s.kind}${s.subject === null ? '' : ` (${inline(s.subject)})`} [${s.errors.map((e) => e.code).join(', ')}] ${s.pointers.map((p) => `\`${inline(p.path)}\` ${lines(p.startLine, p.endLine)}`).join(', ') || 'no source line'}: ${inline(s.why)}`,
+        `- ${KIND[s.kind] ?? s.kind}${s.subject === null ? '' : ` (${inline(s.subject)})`} [${s.errors.map((e) => e.code).join(', ')}] ${s.pointers.map((p) => `${codeSpan(p.path)} ${lines(p.startLine, p.endLine)}`).join(', ') || 'no source line'}: ${inline(s.why)}`,
     ),
     '',
     '## Recovery steps (proposed; nothing executed)',

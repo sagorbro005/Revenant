@@ -1,6 +1,6 @@
 # Submission checklist (Kiroween 2026)
 
-Status as of November 30, 2026, at the code freeze (build log session 29; 647 tests). Sources: the blueprint's submission table (`REVENANT-Kiroween-2026-Plan.md` section 1) and the current repository state. **The official rules have not been read**: https://kiroween.devpost.com/rules returned HTTP 403 to the fetch tool. Every item below must be re-checked against them. Nothing here claims eligibility or compliance.
+Status as of December 2, 2026, after the final local acceptance gate (build log session 35; 749 tests). Earlier status: November 30 code freeze (session 29, 647 tests). Sources: the blueprint's submission table (`REVENANT-Kiroween-2026-Plan.md` section 1) and the current repository state. **The official rules have not been read**: https://kiroween.devpost.com/rules returned HTTP 403 to the fetch tool. Every item below must be re-checked against them. Nothing here claims eligibility or compliance.
 
 Dates are Dhaka time, from the blueprint and not re-checked on Devpost:
 - Kiro credit request deadline: **December 2, 2:00 a.m.**
@@ -13,7 +13,7 @@ Dates are Dhaka time, from the blueprint and not re-checked on Devpost:
 |---|---|---|
 | O1 | Paste or otherwise provide the official rules text, so each item can be checked | open |
 | O2 | Eligibility. The local history starts at `835baa7` (November 22, 2026), after the window opened on October 30. Earlier Kiro CLI and Codex work is known only from workspace records (`docs/build-log.md` session 1). Confirm that no REVENANT work predates the window, or resolve it with the organizers in writing. | open |
-| O3 | Request Kiro credits before December 2, 2:00 a.m., if wanted | open |
+| O3 | Request Kiro credits before December 2, 2:00 a.m., if wanted | open. By the blueprint date this deadline had already passed (2:00 a.m.) when this note was written at about 11:58 a.m. Dhaka time on December 2; the date was never re-checked on Devpost. Owner to confirm whether credits were requested or are still possible. |
 | O4 | License: MIT. The root `LICENSE` has the standard MIT text, Copyright (c) 2026 Shahadat Sagor; the holder was confirmed by the owner on November 29. Still to check: that GitHub detects it as MIT once the repository is public (needs O5), and the owner's confirmation that they own all the code. | done locally |
 | O5 | Approve creating the public GitHub repository and pushing | open |
 | O6 | Approve hosting spend (`docs/deployment-plan.md`, option A, about $56 through January) and the hostname | open |
@@ -36,8 +36,9 @@ Dates are Dhaka time, from the blueprint and not re-checked on Devpost:
 
 ## Before the final tag
 
-- Start Docker Desktop and re-run `node scripts/accept-web.mjs --skip-import` with the demo: on November 30 it could not run (Docker stopped).
-- Restart the server on 4180 (`npm run start`) and restart the revenant MCP server in Kiro, so both serve the frozen code.
+- **Done December 2 (session 35):** live container demo acceptance. Server on 4180 restarted with `npm run start` on the current build, then `node scripts/accept-web.mjs --skip-import`: 45/45, 0 skipped, 0 focus issues, demo verdict RESTORED (`ver_24cc9594d6644a6226406f75`, SYNTHETIC fixture), 7/7 retained logs matched their SHA-256, receipt version 3 recomputed in the browser, theme swatch changed. Readiness 8/8 ok.
+- **Done December 2 (session 35):** MCP check from Kiro against that server: `list_projects` (13 projects; latest SYNTHETIC verification `ver_24cc9594d6644a6226406f75`, restored) and `verify_repair` on it (status `validated`, 7/7 client-side checks). The revenant MCP server process in Kiro was not restarted by the agent; its tools queried the restarted API.
+- Repeat both after any further code change, before the tag.
 - Owner decision: should last known good prefer test workflows over scans such as CodeQL? See STATUS, known limitations.
 - Optionally re-import `sagorbro005/prompt-lab` when the rate limit allows, to show fix B on a live collection (stored collections are immutable).
 

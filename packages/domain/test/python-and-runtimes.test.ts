@@ -109,6 +109,7 @@ describe('Python module_import (gate)', () => {
     assert.deepEqual(codes(ask('module_import', 'logic', [appRec()], [['rec_app', lineOf('from . import logic')]])), ['meaning_mismatch']);
     assert.deepEqual(codes(ask('module_import', 'logic', [appRec()], [['rec_app', lineOf('from .logic import answer')]])), ['meaning_mismatch']);
     assert.deepEqual(codes(ask('module_import', 'numpy', [appRec()], [['rec_app', lineOf('import os')]])), ['meaning_mismatch']);
+    assert.equal(readPythonImport('from streamlit import ()'), null);
     const evidence = [{ id: 'ev_span', recordId: 'rec_app', startLine: 4, endLine: 5 }];
     assert.deepEqual(codes(createClaimReport(scope('streamlit'), { records: [appRec()], evidence }, { kind: 'module_import', evidenceIds: ['ev_span'] })), ['meaning_mismatch']);
   });

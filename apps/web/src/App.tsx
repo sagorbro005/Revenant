@@ -39,6 +39,16 @@ export function App() {
     <div className="app-shell">
       <a href="#main" className="skip">Skip to content</a>
       <progress ref={progress} className="scroll-progress" max={1} value={0} aria-hidden="true" />
+      <aside className="workspace-rail" aria-label="Workspace">
+        <Link to="/" className="rail-brand" label="REVENANT workspace"><LogoMark size={30} /><span>REVENANT<small>SOFTWARE ARCHAEOLOGY</small></span></Link>
+        <p className="rail-label">WORKSPACE</p>
+        <nav aria-label="Workspace navigation">
+          <Link to="/" current={route.name !== 'demo'}><SearchIcon size={18} /> Investigations <span>01</span></Link>
+          <Link to="/demo" current={route.name === 'demo'}><FlaskIcon size={18} /> Sample repair <span>02</span></Link>
+        </nav>
+        <div className="rail-note"><ShieldCheckIcon size={22} /><strong>Evidence before answers.</strong><p>Every finding has a source. Every unknown stays visible.</p></div>
+        <div className="rail-bottom"><span className="rail-dot" /> Local workspace<small>Your evidence. Your machine.</small></div>
+      </aside>
       <header className="top">
         <div className="top-inner">
           <div className="top-brand">
@@ -48,7 +58,7 @@ export function App() {
               </span>
               <span className="brand-word">REVENANT</span>
             </Link>
-            <span className="tagline">Evidence-gated resurrection</span>
+            <span className="tagline">{route.name === 'demo' ? 'Workspace / Sample repair' : 'Workspace / Investigations'}</span>
           </div>
           <nav aria-label="Main" className="nav-pills">
             <Link to="/" current={route.name === 'home' || route.name === 'collection' || route.name === 'record'}>

@@ -81,6 +81,9 @@ function download(name: string, text: string, type: string): void {
 function ExportActions({ view, findings, history, files }: { view: CollectionViewData; findings: FindingsState; history: HistoryState; files: FilesState }) {
   const [message, setMessage] = useState('');
   const ready = view.status === 'completed' && findings.kind === 'ok' && history !== null && files.kind !== 'loading';
+  useEffect(() => {
+    if (!ready) setMessage('');
+  }, [ready]);
   const input = (): ExportInput | null =>
     findings.kind !== 'ok' ? null : { view, findings: findings.data, history: history === 'error' || history === null ? null : history, records: files.kind === 'ok' ? files.records : null };
   const reason = view.status !== 'completed' ? 'Exports exist only for completed collections.' : findings.kind === 'error' ? 'Findings could not be loaded, so nothing can be exported.' : 'Waiting for findings, history and the file list…';

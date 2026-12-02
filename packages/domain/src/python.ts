@@ -12,7 +12,7 @@ const TAIL = '[ \\t]*(?:#.*)?$';
 const IMPORT = new RegExp(`^import[ \\t]+(${DOTTED})${ALIAS}${TAIL}`);
 /** `from a.b import x`, `from a import x as y, z`, `from a import *`, or `from a import (` opening a list. Absolute only. */
 const FROM = new RegExp(
-  `^from[ \\t]+(${DOTTED})[ \\t]+import[ \\t]+(?:\\*|${IDENT}${ALIAS}(?:[ \\t]*,[ \\t]*${IDENT}${ALIAS})*|\\((?:[ \\t]*${IDENT}${ALIAS}[ \\t]*,?)*[ \\t]*\\)?)${TAIL}`,
+  `^from[ \\t]+(${DOTTED})[ \\t]+import[ \\t]+(?!\\([ \\t]*\\)${TAIL})(?:\\*|${IDENT}${ALIAS}(?:[ \\t]*,[ \\t]*${IDENT}${ALIAS})*|\\((?:[ \\t]*${IDENT}${ALIAS}[ \\t]*,?)*[ \\t]*\\)?)${TAIL}`,
 );
 
 export interface PythonImport {

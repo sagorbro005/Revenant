@@ -4,7 +4,7 @@
 
 REVENANT investigates abandoned public GitHub repositories and helps restore them with verifiable evidence. Every claim it shows comes from a shared evidence gate that re-reads the cited bytes and labels the result **STATED** (the cited record says this), **INFERRED** (an interpretation with stated limits) or **NO EVIDENCE** (the question was asked and the searched records do not answer it). It was built for Kiroween 2026 (category: Resurrection).
 
-## What works (November 29, 2026)
+## What works (December 2, 2026)
 
 | Component | State |
 |---|---|
@@ -69,7 +69,7 @@ The recorded captures in [fixtures/github-recorded/node-sass-middleware](./fixtu
 npm test --prefix packages/domain
 ```
 
-On November 30, 2026 this ran 264 tests, all passing, on Node 22.23.2 and 24.22.3 (38 on November 22). The public entry point is `createClaimReport(scope, store, request)`. The application supplies the repository, pinned revision and evidence store. The untrusted caller supplies only a claim kind and evidence IDs; it can never supply quotes, URLs, SHAs or line numbers.
+On December 2, 2026 this ran 328 tests, all passing, on Node 22.23.2 (38 on November 22). The public entry point is `createClaimReport(scope, store, request)`. The application supplies the repository, pinned revision and evidence store. The untrusted caller supplies only a claim kind and evidence IDs; it can never supply quotes, URLs, SHAs or line numbers.
 
 ## Rules
 

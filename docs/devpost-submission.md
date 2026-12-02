@@ -1,6 +1,6 @@
 # REVENANT: Devpost submission draft (Kiroween 2026)
 
-Prepared November 29, 2026. **Draft, not submitted.** Every statement below is backed by a file in this repository; the source is named in brackets. The official rules have not been read yet (`docs/submission-checklist.md` O1), so the required fields may differ. Nothing is deployed: the live URL and the video link are placeholders until the owner approves hosting and publishing.
+Prepared November 29, 2026; updated December 2, 2026. **Draft, not submitted.** Every statement below is backed by a file in this repository; the source is named in brackets. The official rules have not been read yet (`docs/submission-checklist.md` O1), so the required fields may differ. Nothing is deployed: the live URL and the video link are placeholders until the owner approves hosting and publishing.
 
 ## Tagline
 
