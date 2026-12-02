@@ -13,7 +13,7 @@ import { contentFingerprint, observationFingerprint, outcomeFingerprint, sha256H
 import { collectHistory } from './history.ts';
 import type { CiRunData, IssueData, PullRequestData } from './history.ts';
 import { displayPath } from './paths.ts';
-import { readManifest, selectStage1, selectStage2 } from './select-files.ts';
+import { PYTHON_MANIFESTS, readManifest, selectPythonSources, selectStage1, selectStage2 } from './select-files.ts';
 import type { Candidate, Omission, TreeEntry } from './select-files.ts';
 
 export interface CommitData {
@@ -328,9 +328,9 @@ export async function collect(options: CollectOptions): Promise<CollectionResult
 
 /** The analysis boundary of this version, stated wherever a collection could look like more was analysed. */
 export const SCOPE_BOUNDARY =
-  'REVENANT analyzes root Node.js/TypeScript files and .github/workflows/ only. It did not analyze nested subfolder packages or other ecosystems.';
+  'REVENANT analyzes root Node.js/TypeScript files, root Python files (requirements.txt, pyproject.toml and top-level modules) and .github/workflows/ only. It did not analyze nested subfolder packages or other ecosystems.';
 /** Prefix of the files coverage note that lists manifests outside that boundary. findings.ts reads it back. */
-export const NOT_ANALYZED_PREFIX = 'Not analyzed (outside the root Node.js scope):';
+export const NOT_ANALYZED_PREFIX = 'Not analyzed (outside the root Node.js and Python scope):';
 /** Phrase in the files coverage note that counts tree blobs no selection rule matched. findings.ts reads it back. */
 export const UNREAD_PHRASE = 'other tree blobs did not match selection rules and were not read';
 /** Reads the unread-blob count back from a files coverage note. 0 when the note has none. */
@@ -341,10 +341,10 @@ export function unreadBlobCount(note: string): number {
 const OTHER_MANIFEST = /(?:^|\/)(?:package\.json|requirements\.txt|pyproject\.toml|setup\.py|Pipfile|go\.mod|Cargo\.toml|Gemfile|composer\.json|pom\.xml|build\.gradle)$/;
 const MAX_LISTED = 10;
 
-/** Manifests in the tree that this version does not analyze: nested package.json files and other ecosystems' manifests. */
+/** Manifests in the tree that this version does not analyze: nested manifests, root setup.py and Pipfile, and other ecosystems' manifests. */
 export function manifestsOutsideScope(entries: readonly TreeEntry[]): string[] {
   return entries
-    .filter((e) => e.type === 'blob' && e.path !== 'package.json' && OTHER_MANIFEST.test(e.path) && !/(?:^|\/)node_modules\//.test(e.path))
+    .filter((e) => e.type === 'blob' && e.path !== 'package.json' && !PYTHON_MANIFESTS.has(e.path) && OTHER_MANIFEST.test(e.path) && !/(?:^|\/)node_modules\//.test(e.path))
     .map((e) => e.path)
     .sort();
 }
@@ -436,12 +436,18 @@ async function collectFiles(options: CollectOptions, repository: CollectedReposi
     // With no root package.json in the tree there is nothing to omit: the entry-point stage does not apply.
   }
   const outside = manifestsOutsideScope(entries);
+  // Python stage: contents-independent, after the Node stages, only when a root Python manifest is in the tree.
+  const takenSoFar = new Set([...stage1.selected, ...stage2Candidates].map((c) => c.path));
+  const python = selectPythonSources(entries, takenSoFar, limits, limits.files - stage1.selected.length - stage2Candidates.length);
+  omissions.push(...python.omissions);
+  const pythonManifest = entries.some((e) => e.type === 'blob' && PYTHON_MANIFESTS.has(e.path));
 
   for (const candidate of stage1.selected) {
     if (candidate === manifestCandidate) continue;
     await take(candidate);
   }
   for (const candidate of stage2Candidates) await take(candidate);
+  for (const candidate of python.selected) await take(candidate);
 
   const reasons = new Map<string, number>();
   for (const o of omissions) reasons.set(o.reason, (reasons.get(o.reason) ?? 0) + 1);
@@ -466,10 +472,14 @@ async function collectFiles(options: CollectOptions, repository: CollectedReposi
           ? stored
           : `${stored} ${omissions.length} omitted (${reasonText}).${entryPointsSkipped ? ' Entry-point stage skipped.' : ''}`) +
         (unread > 0 ? ` The listed tree has ${totalBlobs} file blobs; this coverage state counts rule-matched files only, not every file in the tree.` : '') +
-        (noRootManifest ? ' No root package.json in the tree, so the entry-point stage did not apply and no dependency questions can be asked.' : '') +
+        (noRootManifest
+          ? pythonManifest
+            ? ' No root package.json in the tree, so the entry-point stage did not apply; Python dependency questions come from the root Python manifest.'
+            : ' No root package.json in the tree, so the entry-point stage did not apply and no dependency questions can be asked.'
+          : '') +
         (outside.length > 0
           ? ` ${NOT_ANALYZED_PREFIX} ${outside.slice(0, MAX_LISTED).join(', ')}${outside.length > MAX_LISTED ? ` and ${outside.length - MAX_LISTED} more` : ''}. ${SCOPE_BOUNDARY}`
-          : noRootManifest
+          : noRootManifest && !pythonManifest
             ? ` ${SCOPE_BOUNDARY}`
             : ''),
       errorCode: firstErrorCode,

@@ -17,7 +17,7 @@ export const STATUS_HELP: Record<Finding['status'], string> = {
 export const KIND_LABEL: Record<string, string> = {
   module_import: 'Import',
   selection_rationale: 'Reason for a dependency',
-  runtime_mismatch: 'Node.js runtime',
+  runtime_mismatch: 'Runtime (Node.js or Python)',
   observed_failure: 'Measured failure',
   last_known_good: 'Last known good',
   adapter_mismatch: 'Adapter',

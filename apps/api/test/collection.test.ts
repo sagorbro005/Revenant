@@ -19,7 +19,7 @@ describe('Synthetic collection (origin synthetic_fixture)', () => {
     assert.equal(view.repository?.providerId, 'github:4242');
     assert.equal(view.repository?.fullName, 'synthetic-org/synthetic-app');
     assert.equal(view.repository?.licenseSpdx, 'MIT');
-    assert.equal(view.collectorVersion, 'ingest/3');
+    assert.equal(view.collectorVersion, 'ingest/4');
     assert.deepEqual(view.limits, { commits: 100, tags: 30, releases: 20, files: 30, fileBytes: 102400, ciRuns: 50, ciJobRuns: 8, pullRequests: 50, issues: 50 });
     // Coverage lists all nine sources in collection order. The synthetic repository has no runs, PRs or issues.
     assert.deepEqual(view.coverage.map((c) => [c.source, c.state]), [

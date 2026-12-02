@@ -219,7 +219,7 @@ describe('analyzeCollection: lastKnownGood and the history step', () => {
   it('publishes the gate result and proposes comparing the head with it', () => {
     const records = [runRecord(failedRun(100, C0)), runRecord(run(101, C1)), runRecord(run(102, C2))];
     const a = analyzeCollection({ ...base, records, notCollected: [], history: history() });
-    assert.equal(a.analyzerVersion, 'analysis/2');
+    assert.equal(a.analyzerVersion, 'analysis/3');
     assert.equal(a.lastKnownGood.status, 'STATED');
     assert.ok(a.lastKnownGood.status === 'STATED');
     const c = a.lastKnownGood.citations[0]!;

@@ -234,6 +234,27 @@ describe('REVENANT MCP server: reports, evidence and plans (recorded capture of 
     const web = FindingsResponseSchema.parse((await app.inject({ method: 'GET', url: `/api/collections/${collectionId}/findings` })).json());
     assert.deepEqual(report.data.analysis.notes, web.notes, 'notes are passed through verbatim from the API');
   });
+  it('SYNTHETIC root Python project (Chat-with-PDF shape): Python imports and the Python runtime drift pass through verbatim', async () => {
+    const files = [
+      { path: 'README.md', content: '# pdf\n\nRequires Python 3.9.\n' },
+      { path: 'requirements.txt', content: 'streamlit\nopenai\n' },
+      { path: 'app.py', content: "import streamlit as st\ntry:\n    import openai\nexcept ImportError:\n    openai = None\n" },
+      { path: '.github/workflows/ci.yml', content: "name: ci\njobs:\n  t:\n    steps:\n      - uses: actions/setup-python@v5\n        with:\n          python-version: '3.12'\n" },
+    ];
+    const { call, app, collectionId } = await world({ github: new SyntheticGitHub(defaultRepo({ files })) });
+    const report = await call('get_revival_report', { projectId: collectionId });
+    assert.equal(report.isError, false, report.text);
+    const web = FindingsResponseSchema.parse((await app.inject({ method: 'GET', url: `/api/collections/${collectionId}/findings` })).json());
+    assert.deepEqual(report.data.findings, web.findings, 'findings are the API output, unchanged');
+    const imp = web.findings.filter((x) => x.kind === 'module_import' && x.status === 'STATED');
+    assert.deepEqual(imp.map((x) => (x.status === 'STATED' ? [x.citations[0]!.path, x.citations[0]!.startLine] : null)), [['app.py', 1]]);
+    assert.ok(report.data.checkedButNotPublished.listed.some((s: { subject: string }) => s.subject === 'openai'), 'the try: import is listed as checked, not published');
+    const drift = await call('check_project_drift', { projectId: collectionId });
+    assert.equal(drift.data.findings.length, 1);
+    assert.equal(drift.data.findings[0].status, 'INFERRED');
+    assert.match(drift.data.findings[0].text, /declares Python 3\.9 .* declares Python 3\.12/);
+    assert.deepEqual(drift.data.findings, web.findings.filter((x) => x.kind === 'runtime_mismatch'));
+  });
   it('a long line keeps the matched word visible in its search excerpt (Voice-Khata audit)', async () => {
     const long = `${'a'.repeat(520)} SQLite ${'b'.repeat(150)}`;
     const github = new SyntheticGitHub(defaultRepo({ files: [{ path: 'README.md', content: `# x\n\n${long}\n` }] }));

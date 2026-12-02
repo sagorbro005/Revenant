@@ -7,6 +7,10 @@ import { Findings, useFindings } from './Findings.tsx';
 import type { FindingsState } from './Findings.tsx';
 import { ProjectHistory } from './ProjectHistory.tsx';
 import { ORIGIN_LABEL, SOURCE_LABEL, STATE_LABEL, formatBytes, formatTime, shortSha, unknowns } from '../model.ts';
+import { buildAuditJson, buildDossier, buildRepairBrief } from '../dossier.ts';
+import type { ExportInput } from '../dossier.ts';
+/** null while loading, 'error' after a failed request. */
+type HistoryState = HistoryResponse | null | 'error';
 
 /** The file list is loaded separately, so its failure can never look like an empty list. */
 type FilesState =
@@ -18,17 +22,8 @@ type FilesState =
  * Four summary cards from the same API responses the sections below render (view, findings, history).
  * It repeats gate output; it never derives a claim of its own. A failed request shows "unavailable", never a guess.
  */
-function SummaryStrip({ view, findings }: { view: CollectionViewData; findings: FindingsState }) {
+function SummaryStrip({ view, findings, history: h }: { view: CollectionViewData; findings: FindingsState; history: HistoryState }) {
   const f: FindingsResponse | null | 'error' = findings.kind === 'ok' ? findings.data : findings.kind === 'error' ? 'error' : null;
-  const [h, setH] = useState<HistoryResponse | null | 'error'>(null);
-  useEffect(() => {
-    let alive = true;
-    if (view.status !== 'completed') return;
-    api.getHistory(view.id).then((x) => alive && setH(x), () => alive && setH('error'));
-    return () => {
-      alive = false;
-    };
-  }, [view.id, view.status]);
   const lkg = f === null || f === 'error' ? null : f.lastKnownGood.status;
   const counts = f === null || f === 'error' ? null : (['STATED', 'INFERRED', 'NO EVIDENCE'] as const).map((st) => [st, f.findings.filter((x) => x.status === st).length] as const);
   const files = view.coverage.find((c) => c.source === 'files');
@@ -68,6 +63,55 @@ function SummaryStrip({ view, findings }: { view: CollectionViewData; findings: 
   );
 }
 
+function download(name: string, text: string, type: string): void {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
+/**
+ * Exports built only from the validated responses already on the page. Disabled until findings loaded and the history
+ * and file list requests settled, so a gap is written as Not known rather than missing silently.
+ */
+function ExportActions({ view, findings, history, files }: { view: CollectionViewData; findings: FindingsState; history: HistoryState; files: FilesState }) {
+  const [message, setMessage] = useState('');
+  const ready = view.status === 'completed' && findings.kind === 'ok' && history !== null && files.kind !== 'loading';
+  const input = (): ExportInput | null =>
+    findings.kind !== 'ok' ? null : { view, findings: findings.data, history: history === 'error' || history === null ? null : history, records: files.kind === 'ok' ? files.records : null };
+  const reason = view.status !== 'completed' ? 'Exports exist only for completed collections.' : findings.kind === 'error' ? 'Findings could not be loaded, so nothing can be exported.' : 'Waiting for findings, history and the file list…';
+  const save = (kind: 'md' | 'json') => {
+    const x = input();
+    if (x === null) return;
+    if (kind === 'md') download(`revenant-dossier-${view.id}.md`, buildDossier(x), 'text/markdown;charset=utf-8');
+    else download(`revenant-audit-${view.id}.json`, buildAuditJson(x), 'application/json');
+    setMessage(kind === 'md' ? 'Evidence dossier downloaded.' : 'Audit JSON downloaded.');
+  };
+  const copy = async () => {
+    const x = input();
+    if (x === null) return;
+    try {
+      if (navigator.clipboard === undefined) throw new Error('no clipboard');
+      await navigator.clipboard.writeText(buildRepairBrief(x));
+      setMessage('Kiro repair brief copied to the clipboard.');
+    } catch {
+      setMessage('Copy failed: the browser did not allow clipboard access. Nothing was copied.');
+    }
+  };
+  return (
+    <div className="export-actions" role="group" aria-label="Export evidence">
+      <button type="button" className="btn-ghost" disabled={!ready} onClick={() => save('md')}>Export Evidence Dossier (Markdown)</button>
+      <button type="button" className="btn-ghost" disabled={!ready} onClick={() => save('json')}>Export Audit JSON</button>
+      <button type="button" disabled={!ready} onClick={() => void copy()}>Copy Kiro Repair Brief</button>
+      <p className="export-status" role="status" aria-live="polite">{ready ? message : reason}</p>
+    </div>
+  );
+}
+
 const asApiError = (e: unknown): ApiError => (e instanceof ApiError ? e : new ApiError('unknown', 'Unexpected error', 0));
 
 export function Collection({ id }: { id: string }) {
@@ -77,6 +121,17 @@ export function Collection({ id }: { id: string }) {
   const [filesAttempt, setFilesAttempt] = useState(0);
   const [fileQuery, setFileQuery] = useState('');
   const findings = useFindings(id);
+  const [history, setHistory] = useState<HistoryState>(null);
+  const viewStatus = view?.status ?? null;
+  useEffect(() => {
+    let alive = true;
+    setHistory(null);
+    if (viewStatus !== 'completed') return;
+    api.getHistory(id).then((x) => alive && setHistory(x), () => alive && setHistory('error'));
+    return () => {
+      alive = false;
+    };
+  }, [id, viewStatus]);
 
   useEffect(() => {
     let alive = true;
@@ -131,9 +186,10 @@ export function Collection({ id }: { id: string }) {
           <span className="chip-static mono">completeness: {view.completeness ?? 'unknown'}</span>
           <span className="chip-static mono">GitHub requests: {view.requestsUsed}</span>
         </div>
+        <ExportActions view={view} findings={findings.state} history={history} files={files} />
       </div>
 
-      <SummaryStrip view={view} findings={findings.state} />
+      <SummaryStrip view={view} findings={findings.state} history={history} />
 
       <nav className="jump-rail" aria-label="Collection sections">
         <a href="#unknown-title">Not known</a>

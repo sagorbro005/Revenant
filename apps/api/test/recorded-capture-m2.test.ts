@@ -34,7 +34,7 @@ describe('Recorded capture node-sass-middleware-m2 (real data captured with inge
       assert.equal(view.status, 'completed', JSON.stringify(view.error));
       assert.equal(view.dataOrigin, 'recorded_github');
       assert.match(view.replaySource ?? '', /^node-sass-middleware-m2@[0-9a-f]{16}$/);
-      assert.equal(view.collectorVersion, 'ingest/3', 'captured with ingest/2, replayed by the current collector');
+      assert.equal(view.collectorVersion, 'ingest/4', 'captured with ingest/2, replayed by the current collector');
       assert.equal(view.pinnedSha, PINNED_SHA);
       assert.equal(view.requestsUsed, 15);
       assert.equal(view.rateLimitObserved, null);

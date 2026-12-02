@@ -2,7 +2,7 @@
 import { z } from 'zod';
 
 const Sha = z.string().regex(/^[0-9a-f]{40}$/);
-const SourceKind = z.enum(['source_file', 'decision_record', 'documentation', 'ci_config', 'run_log', 'ci_run']);
+const SourceKind = z.enum(['source_file', 'decision_record', 'documentation', 'ci_config', 'run_log', 'ci_run', 'manifest', 'runtime_pin']);
 const ClaimKind = z.enum(['module_import', 'selection_rationale', 'runtime_mismatch', 'observed_failure', 'last_known_good', 'adapter_mismatch']);
 
 /** The bounded first-parent scan behind a last_known_good NO EVIDENCE result. */

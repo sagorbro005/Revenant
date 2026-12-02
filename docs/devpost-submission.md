@@ -34,9 +34,12 @@ The example REVENANT is built around is a Node.js asset pipeline on a retired co
    - a first-parent timeline, ordered by ancestry, never by date;
    - **last known good**, STATED only "within the scanned history": the nearest first-parent commit whose push run and every job of it succeeded, with no contradicting run. Otherwise it is NO EVIDENCE that names the scanned range, the runs examined and the reason each was rejected;
    - a second drift rule: the documented adapter against the imported one, for Sass compilers and SQL drivers (INFERRED).
-
    [`.kiro/specs/history-and-baseline/`]
+3a. **Root Python and declared runtimes** (December 1): root `requirements.txt`, `pyproject.toml` and top-level `.py` modules are collected and checked by the same gate. A Python import is STATED only when it is a column-0 statement outside any string, docstring, bracket or continuation; indented (`try:`, `if`, function) imports are refused and listed in the audit trail. Runtime drift (INFERRED) now also compares `package.json` `engines.node`, `.nvmrc`, `.node-version` and `pyproject.toml` `requires-python` with the CI setup action, for single pinned versions only. 15 new mutations of these guards were each caught by the tests (38/38 in total).
+
+   [`.kiro/specs/dossier-and-python-gate/`, `scripts/mutation-history-gate.mjs`]
 4. **A controlled repair** of the SYNTHETIC fixture. The before and after checks run in offline, non-root containers on a pinned `node:24.22.3-bookworm` image. The gate publishes the measured failure as STATED, citing the log lines and the source line. The reviewed patch is applied to a clean copy and the same checks pass. The verdict `restored` is given only when every required check ran and passed and the execution identities (image, fixture digest, cache digest, commands) were confirmed equal. A receipt with SHA-256 digests is produced [`apps/api/src/runner/`, `packages/domain/src/verification.ts`].
+4a. **Evidence exports** on every collection page, built in the browser from the validated API responses: an Evidence Dossier (Markdown), an Audit JSON (the responses unchanged) and a Kiro Repair Brief copied to the clipboard, which carries only gate-published citations, last known good, drift and the Not known list.
 5. **An MCP server** with seven read-only tools, so Kiro (or any MCP client) gets the same gate output as the web UI. `verify_repair` re-checks a stored verification: receipt hash, every retained log's hash, records against the receipt, the recomputed identities and the re-derived verdict. It never starts a run [`apps/mcp/`].
 
 ### What it found on the real repository
@@ -46,6 +49,8 @@ Recorded capture of `sass/node-sass-middleware`, pinned `f6c19edc966b73805c16755
 - **NO EVIDENCE** for why `node-sass` was chosen: 4 records searched, 0 decision records.
 - **NO EVIDENCE** for last known good: 38 first-parent commits scanned, stopped at the edge of the collected window, and GitHub listed 0 push runs.
 - No drift finding. The tool notes this is not proof that no drift exists.
+
+Live read-only import of `sagorbro005/Chat-with-PDF` on December 2 (`col_d3ee6940d366d96534273a2d`, pinned `f34dd2088e29179d247cd6f607b39dec426d8ed9`, 12 requests): 11 **STATED** Python imports (`app.py` line 3 `import streamlit as st`; `logic.py` lines 4 to 13), each checked by hand against GitHub; `from dotenv import load_dotenv` was not matched to `python-dotenv` (a stated false negative); **NO EVIDENCE** for each imported dependency's rationale; no runtime pair to compare. [`docs/build-log.md` session 34]
 
 ### Verified repair (SYNTHETIC fixture)
 
@@ -106,7 +111,8 @@ What to click:
    - **Last known good**: NO EVIDENCE, with the scanned chain (38 commits) and 0 runs;
    - **Drift**: no finding, and it says that is not proof;
    - **Other findings**: STATED import (click `middleware.js line 3` to open the exact line, with integrity "Verified" and a GitHub permalink) and NO EVIDENCE for the rationale;
-   - **Checked but not published**;
+   - **Gate audit trail** (requests the gate refused, with code pills and source links);
+   - the hero buttons **Export Evidence Dossier (Markdown)**, **Export Audit JSON** and **Copy Kiro Repair Brief**;
    - **Recovery steps**, all proposals.
 3. **Project history**: the first-parent chain, newest first. Parent links move focus to that commit, older parents say "outside the collected window", tags are milestones, and merged pull requests are linked. "Skip project history" jumps past it.
 4. **Try a sample repair** (top navigation, route `/demo`): labelled **SYNTHETIC FIXTURE** throughout, with the explanation "This example was intentionally broken. REVENANT runs it before and after a prepared fix."

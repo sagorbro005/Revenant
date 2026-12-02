@@ -30,9 +30,9 @@ describe('No root package.json (prompt-lab layout, SYNTHETIC)', () => {
     assert.equal(files.state, 'complete');
     assert.equal(files.returned, 2, 'README.md and LICENSE, the only root files the rules select');
     assert.match(files.note, /No root package\.json in the tree, so the entry-point stage did not apply/);
-    assert.match(files.note, /Not analyzed \(outside the root Node\.js scope\): backend\/requirements\.txt, frontend\/package\.json\./);
+    assert.match(files.note, /Not analyzed \(outside the root Node\.js and Python scope\): backend\/requirements\.txt, frontend\/package\.json\./);
     assert.doesNotMatch(files.note, /node_modules/, 'vendored manifests are not listed');
-    assert.match(files.note, /REVENANT analyzes root Node\.js\/TypeScript files and \.github\/workflows\/ only\. It did not analyze nested subfolder packages or other ecosystems\./);
+    assert.match(files.note, /REVENANT analyzes root Node\.js\/TypeScript files, root Python files \(requirements\.txt, pyproject\.toml and top-level modules\) and \.github\/workflows\/ only\. It did not analyze nested subfolder packages or other ecosystems\./);
 
     const r = collectionFindings(db, view.id);
     assert.equal(r.kind, 'ok');
@@ -40,7 +40,7 @@ describe('No root package.json (prompt-lab layout, SYNTHETIC)', () => {
     const f = FindingsResponseSchema.parse(r.body);
     assert.deepEqual(f.findings, [], 'no Node claim is invented');
     assert.ok(
-      f.notes.includes('REVENANT analyzes root Node.js/TypeScript files and .github/workflows/ only. It did not analyze nested subfolder packages or other ecosystems. No root package.json was found in the tree. Detected but not analyzed: backend/requirements.txt, frontend/package.json.'),
+      f.notes.includes('REVENANT analyzes root Node.js/TypeScript files, root Python files (requirements.txt, pyproject.toml and top-level modules) and .github/workflows/ only. It did not analyze nested subfolder packages or other ecosystems. No root package.json was found in the tree. Detected but not analyzed: backend/requirements.txt, frontend/package.json.'),
       JSON.stringify(f.notes),
     );
     assert.equal(f.lastKnownGood.status, 'NO EVIDENCE');
@@ -57,7 +57,7 @@ describe('No root package.json (prompt-lab layout, SYNTHETIC)', () => {
     const view = await runImport(db, github);
     const note = view.coverage.find((c) => c.source === 'files')!.note;
     assert.doesNotMatch(note, /No root package\.json/);
-    assert.match(note, /Not analyzed \(outside the root Node\.js scope\): packages\/inner\/package\.json\./);
+    assert.match(note, /Not analyzed \(outside the root Node\.js and Python scope\): packages\/inner\/package\.json\./);
     const r = collectionFindings(db, view.id);
     assert.ok(r.kind === 'ok' && r.body.notes.some((n) => n.endsWith('Detected but not analyzed: packages/inner/package.json.')));
   });

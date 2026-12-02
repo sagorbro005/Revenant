@@ -17,10 +17,11 @@ const PINNED_SHA = 'f6c19edc966b73805c16755aabd201eef4fcc377';
 // observation fingerprint (empty here: they are not in this capture), so observation and outcome changed with the collector version.
 // ingest/3 (2026-12-01) adds framework source conventions to stage 2. This tree has no matching paths, so content and
 // observation are unchanged; only the outcome fingerprint changed, because it includes the collector version.
+// ingest/4 (2026-12-01) adds root Python manifests and sources. Again no matching paths: only the outcome changed.
 const EXPECTED = {
   content: 'a89676338545cad2a947d059dbcc995e5ddce859030143eb47c6ae6b80858147',
   observation: '43c8f7a5a1fff94b3810d4dfd5209843ca483cb46f2b70a0845b04d59afd2e1a',
-  outcome: 'dcce37bec9bcc6c71b746fc8375df59dfa02bee39eefec4bdb40f671a89d2ee9',
+  outcome: 'ff6646a59e03ffce6efa7523a77314d711839f86c349e8ea6e294f387391ec84',
 };
 
 async function replayOnce(db: ReturnType<typeof memoryDb>) {
@@ -91,7 +92,7 @@ describe('Recorded capture of sass/node-sass-middleware (real data, replayed off
     assert.equal(records.at(-1)?.selectionRule, 'package.json main or bin');
     for (const r of records) assert.equal(getRecord(db, r.recordId)?.integrity, 'verified', r.path);
     const gate = toGateRecords(db, view.id);
-    assert.deepEqual(gate.map((r) => r.kind), ['ci_config', 'ci_config', 'documentation', 'source_file']);
+    assert.deepEqual(gate.map((r) => r.kind), ['manifest', 'ci_config', 'ci_config', 'documentation', 'source_file']);
     assert.ok(gate.every((r) => r.author === null));
   });
 

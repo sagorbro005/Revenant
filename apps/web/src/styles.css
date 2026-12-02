@@ -805,3 +805,18 @@ section[id], section[aria-labelledby], h2[id], h3[id] { scroll-margin-top: 7rem;
 .scroll-progress::-moz-progress-bar { background: linear-gradient(90deg, var(--accent), var(--info)); }
 .swatch-preview { display: block; width: 100%; height: 8rem; padding: 0; overflow: hidden; }
 progress.scroll-progress { transform: none; transform-origin: initial; }
+
+/* Evidence exports (collection hero) */
+.export-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 0.75rem; }
+.export-actions button { min-height: 2.5rem; }
+.export-status { flex-basis: 100%; min-height: 1.3em; margin: 0; font-size: 0.88rem; color: var(--muted); }
+@media (max-width: 720px) { .export-actions button { flex: 1 1 100%; } }
+
+/* Gate audit trail */
+.audit-list { list-style: none; padding: 0; margin: 0.6rem 0 0; display: grid; gap: 0.6rem; }
+.audit-row { margin: 0; overflow-wrap: anywhere; }
+.audit-row p { margin: 0.3rem 0; }
+.audit-head { gap: 0.45rem; align-items: center; }
+.audit-kind { font-size: 0.95rem; }
+.code-pill { display: inline-block; padding: 0.1rem 0.5rem; border-radius: 999px; font-size: 0.8rem; color: var(--bad); background: var(--tint-bad); }
+.audit-why { color: var(--text); }

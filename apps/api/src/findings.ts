@@ -43,10 +43,18 @@ export function collectionFindings(db: Db, collectionId: string): FindingsResult
   const files = toGateRecords(db, collectionId);
   const runs = toCiRunRecords(db, collectionId);
   const records = [...files, ...runs];
-  const manifestMeta = listCollectionRecords(db, collectionId).find((r) => r.kind === 'manifest' && r.path === 'package.json');
+  const stored = listCollectionRecords(db, collectionId);
+  const manifestMeta = stored.find((r) => r.kind === 'manifest' && r.path === 'package.json');
   const manifest = manifestMeta === undefined ? null : getRecord(db, manifestMeta.recordId);
   // The manifest only chooses which questions to ask. A manifest that fails its integrity check is not used at all.
   const manifestText = manifest !== null && manifest.integrity === 'verified' ? manifest.content : null;
+  // Root Python manifests choose Python questions only. One that fails its integrity check is not used.
+  const pyText = (path: string): string | null => {
+    const meta = stored.find((r) => r.kind === 'manifest' && r.path === path);
+    const rec = meta === undefined ? null : getRecord(db, meta.recordId);
+    return rec !== null && rec.integrity === 'verified' ? rec.content : null;
+  };
+  const pythonManifests = { requirementsText: pyText('requirements.txt'), pyprojectText: pyText('pyproject.toml') };
   const notCollected = view.coverage.filter((c) => c.state === 'not_collected').map((c) => c.source);
   const gaps = view.coverage.filter((c) => c.state !== 'complete').map((c) => `${c.source} ${c.state.replace('_', ' ')}`);
   const coverage = {
@@ -60,6 +68,7 @@ export function collectionFindings(db: Db, collectionId: string): FindingsResult
     snapshotSha: view.pinnedSha,
     records,
     manifestText,
+    pythonManifests,
     coverage,
     notCollected,
     ...(history === undefined ? {} : { history }),
@@ -68,14 +77,14 @@ export function collectionFindings(db: Db, collectionId: string): FindingsResult
   // Say plainly what this version does not analyze, so an empty report is not read as "nothing to find".
   const filesNote = view.coverage.find((c) => c.source === 'files')?.note ?? '';
   const outside = filesNote.includes(NOT_ANALYZED_PREFIX) ? filesNote.slice(filesNote.indexOf(NOT_ANALYZED_PREFIX) + NOT_ANALYZED_PREFIX.length).split(`. ${SCOPE_BOUNDARY}`)[0]!.trim() : '';
-  if (manifestMeta === undefined || outside !== '') {
-    notes.push(`${SCOPE_BOUNDARY}${manifestMeta === undefined ? ' No root package.json was found in the tree.' : ''}${outside !== '' ? ` Detected but not analyzed: ${outside}.` : ''}`);
+  const pythonStored = stored.some((r) => r.kind === 'manifest' && (r.path === 'requirements.txt' || r.path === 'pyproject.toml'));
+  if ((manifestMeta === undefined && !pythonStored) || outside !== '') {
+    notes.push(`${SCOPE_BOUNDARY}${manifestMeta === undefined && !pythonStored ? ' No root package.json was found in the tree.' : ''}${outside !== '' ? ` Detected but not analyzed: ${outside}.` : ''}`);
   }
   // Say how much of the tree the findings cover, so an empty module_import list is not read as whole-repository completeness.
   const unread = unreadBlobCount(filesNote);
-  const stored = listCollectionRecords(db, collectionId);
   const sourceFiles = stored.filter((r) => r.kind === 'source_file').length;
-  const noSourceWithManifest = sourceFiles === 0 && manifestText !== null;
+  const noSourceWithManifest = sourceFiles === 0 && (manifestText !== null || pythonManifests.requirementsText !== null || pythonManifests.pyprojectText !== null);
   if (unread > 0 || noSourceWithManifest) {
     notes.push(
       `Findings cover only the ${stored.length} stored file(s), not the whole repository.` +

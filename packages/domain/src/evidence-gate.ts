@@ -6,6 +6,7 @@
 import { createHash } from 'node:crypto';
 import { contradicts, firstParentChain, readCiRunRecord, runRejection } from './history.ts';
 import type { CiRun, FirstParentChain, HistoryCommit, RunRejection } from './history.ts';
+import { PYTHON_PATH, normalizePythonName, pythonTopLevelLines, readPythonImport } from './python.ts';
 
 export const CLAIM_KINDS = ['module_import', 'selection_rationale', 'runtime_mismatch', 'observed_failure', 'last_known_good', 'adapter_mismatch'] as const;
 export type ClaimKind = (typeof CLAIM_KINDS)[number];
@@ -15,7 +16,7 @@ export type ClaimKind = (typeof CLAIM_KINDS)[number];
  * `ci_run` is the importer's canonical projection of one GitHub Actions run and its jobs (see history.ts).
  * A ci_run record is an observation made at the collection's pin, so its snapshotSha is the pinned SHA.
  */
-export type SourceKind = 'source_file' | 'decision_record' | 'documentation' | 'ci_config' | 'run_log' | 'ci_run';
+export type SourceKind = 'source_file' | 'decision_record' | 'documentation' | 'ci_config' | 'run_log' | 'ci_run' | 'manifest' | 'runtime_pin';
 
 /** A source record stored by ingestion. `contentDigest` is the SHA-256 hex of the UTF-8 content at ingestion time. */
 export interface SourceRecord {
@@ -424,43 +425,61 @@ function inferRuntimeMismatch(ctx: Context, items: EvidenceItem[]): ClaimResult 
   let docs: CheckedEvidence | undefined;
   let ci: CheckedEvidence | undefined;
   for (const item of items) {
-    const checked = checkEvidence(ctx, item, ['docs_runtime', 'ci_runtime']);
+    const checked = checkEvidence(ctx, item, ['docs_runtime', 'manifest_runtime', 'pin_runtime', 'ci_runtime']);
     if (!checked.ok) errors.push(checked.error);
-    else if (checked.expectation === 'docs_runtime') docs = checked;
-    else ci = checked;
+    else if (checked.expectation === 'ci_runtime') ci = checked;
+    else docs = checked;
   }
   if (errors.length > 0) return rejected('runtime_mismatch', errors);
   if (!docs || !ci) {
     return rejected('runtime_mismatch', [
-      gateError('incomplete_coverage', 'This relation needs one documented runtime and one CI runtime observation.'),
+      gateError('incomplete_coverage', 'This relation needs one declared runtime (documentation, manifest or runtime pin) and one CI runtime observation.'),
+    ]);
+  }
+  if (runtimeName(docs.value) !== runtimeName(ci.value)) {
+    return rejected('runtime_mismatch', [
+      gateError('relation_not_satisfied', `The cited records declare different runtimes (${docs.value} and ${ci.value}), which cannot be compared.`),
     ]);
   }
   if (docs.value === ci.value) {
     return rejected('runtime_mismatch', [
-      gateError('relation_not_satisfied', `The documented and CI runtimes are both Node ${docs.value}.`),
+      gateError('relation_not_satisfied', `The declared and CI runtimes are both ${docs.value}.`),
     ]);
   }
 
   const d = docs.citation;
   const c = ci.citation;
+  const source = declarationSource(docs.expectation, d.path);
   return {
     status: 'INFERRED',
     kind: 'runtime_mismatch',
     relation: 'documented_runtime_differs',
     text:
-      `Inference: the documentation declares Node ${docs.value} (${d.path} line ${d.startLine}) and the CI configuration ` +
-      `declares Node ${ci.value} (${c.path} line ${c.startLine}) at revision ${shortSha(d.snapshotSha)}. ` +
+      `Inference: the ${source} declares ${docs.value} (${d.path} line ${d.startLine}) and the CI configuration ` +
+      `declares ${ci.value} (${c.path} line ${c.startLine}) at revision ${shortSha(d.snapshotSha)}. ` +
       'These records declare different runtimes. They do not show that any build failed or that the difference causes a failure.',
     uncertainty: {
-      establishes: `The cited documentation declares Node ${docs.value} and the cited CI configuration declares Node ${ci.value} at this revision.`,
+      establishes: `The cited ${source} declares ${docs.value} and the cited CI configuration declares ${ci.value} at this revision.`,
       doesNotEstablish: 'That any build failed, or that the declared runtime difference causes a failure.',
       weakenedBy: [
-        `A measured run on Node ${docs.value} that behaves the same as a run on Node ${ci.value}.`,
-        `Documentation or configuration at this revision that declares Node ${ci.value} as supported.`,
+        `A measured run on ${docs.value} that behaves the same as a run on ${ci.value}.`,
+        `Documentation or configuration at this revision that declares ${ci.value} as supported.`,
       ],
     },
     citations: [d, c],
   };
+}
+
+/** "Node" or "Python": the runtime a checked runtime value names. */
+function runtimeName(value: string): string {
+  return value.split(' ')[0]!;
+}
+
+/** How the INFERRED text names the place a runtime was declared. */
+function declarationSource(expectation: Expectation, path: string): string {
+  if (expectation === 'docs_runtime') return 'documentation';
+  if (expectation === 'pin_runtime') return `runtime pin file ${path}`;
+  return path === 'pyproject.toml' ? 'pyproject.toml requires-python' : 'package.json engines.node';
 }
 
 function claimObservedFailure(ctx: Context, items: EvidenceItem[]): ClaimResult {
@@ -878,12 +897,14 @@ function inferAdapterMismatch(ctx: Context, items: EvidenceItem[]): ClaimResult 
 // ---------------------------------------------------------------------------
 // Evidence validation
 
-type Expectation = 'import' | 'decision' | 'docs_runtime' | 'ci_runtime' | 'failure_log' | 'failure_frame' | 'ci_run_record' | 'adapter_doc' | 'adapter_import';
+type Expectation = 'import' | 'decision' | 'docs_runtime' | 'manifest_runtime' | 'pin_runtime' | 'ci_runtime' | 'failure_log' | 'failure_frame' | 'ci_run_record' | 'adapter_doc' | 'adapter_import';
 
 const SOURCE_KIND_FOR: Record<Expectation, SourceKind> = {
   import: 'source_file',
   decision: 'decision_record',
   docs_runtime: 'documentation',
+  manifest_runtime: 'manifest',
+  pin_runtime: 'runtime_pin',
   ci_runtime: 'ci_config',
   failure_log: 'run_log',
   failure_frame: 'source_file',
@@ -934,6 +955,20 @@ function checkEvidence(ctx: Context, item: EvidenceItem, allowed: readonly Expec
     scope.repositoryFullName === null || record.kind === 'run_log' || record.kind === 'ci_run' ? null : blobUrl(scope.repositoryFullName, record.snapshotSha, record.path, s, e);
   switch (expectation) {
     case 'import': {
+      if (PYTHON_PATH.test(record.path)) {
+        const imported = s === e ? readPythonImport(span[0]!) : null;
+        if (imported === null || normalizePythonName(imported.top) !== normalizePythonName(scope.subjectModule)) {
+          return fail('meaning_mismatch', `The cited span is not a single column-0 Python import of "${scope.subjectModule}".`);
+        }
+        if (!pythonTopLevelLines(lines)[s - 1]) {
+          return fail(
+            'meaning_mismatch',
+            'The gate cannot establish that the cited Python line is a top-level statement (it may be inside a string, docstring, bracket or line continuation, or follow syntax this reader does not handle).',
+          );
+        }
+        value = imported.module;
+        break;
+      }
       if (s !== e || readImportedModule(span[0]!) !== scope.subjectModule) {
         return fail('meaning_mismatch', `The cited span is not an import of "${scope.subjectModule}".`);
       }
@@ -1008,10 +1043,18 @@ function checkEvidence(ctx: Context, item: EvidenceItem, allowed: readonly Expec
       value = record.path;
       break;
     }
+    case 'manifest_runtime':
+    case 'pin_runtime': {
+      if (s !== e) return fail('span_mismatch', 'A runtime declaration is one line.');
+      const read = expectation === 'pin_runtime' ? readRuntimePin(record.path, lines, s - 1) : readManifestRuntime(record.path, lines, s - 1);
+      if ('problem' in read) return fail('meaning_mismatch', read.problem);
+      value = read.value;
+      break;
+    }
     case 'docs_runtime':
     case 'ci_runtime': {
       const version = s === e ? (expectation === 'docs_runtime' ? readDocumentedRuntime(span[0]!) : readCiRuntime(span[0]!)) : null;
-      if (version === null) return fail('meaning_mismatch', 'The cited span does not declare a single Node.js runtime.');
+      if (version === null) return fail('meaning_mismatch', 'The cited span does not declare a single Node.js or Python runtime.');
       if (expectation === 'docs_runtime') {
         const prose = documentationProseLines(record.path, lines);
         if (prose === null) return fail('meaning_mismatch', `${record.path} is not Markdown, the only documentation format the gate reads.`);
@@ -1019,7 +1062,9 @@ function checkEvidence(ctx: Context, item: EvidenceItem, allowed: readonly Expec
           return fail('meaning_mismatch', 'The cited line is not ordinary documentation prose (it is in a comment, code block, front matter or raw HTML block).');
         }
       } else {
-        const problem = setupNodeVersionProblem(record.path, lines, s - 1);
+        const problem = version.startsWith('Python ')
+          ? setupActionVersionProblem(record.path, lines, s - 1, 'python-version', SETUP_PYTHON, 'actions/setup-python')
+          : setupNodeVersionProblem(record.path, lines, s - 1);
         if (problem !== null) return fail('meaning_mismatch', problem);
       }
       value = version;
@@ -1059,6 +1104,10 @@ const REQUIRE_LINE = /^\s*(?:const|let|var)\s+[\w${}\s,:]+?\s*=\s*require\(\s*['
 // The whole line must be one affirmative requirement, e.g. "Requires Node.js 20." or "- Supports Node 22".
 // Negations, ranges ("20+", "or newer") and other surrounding prose do not match.
 const DOCUMENTED_RUNTIME = /^\s*(?:[-*]\s+)?(?:requires|supports)\s+Node(?:\.js)?\s+v?(\d+)(?:\.\d+)*\.?\s*$/i;
+// "Requires Python 3.11." or "- Supports Python 3.12.1". Ranges ("3.9+", "or newer") do not match.
+const DOCUMENTED_PYTHON = /^\s*(?:[-*]\s+)?(?:requires|supports)\s+Python\s+v?([23])\.(\d{1,2})(?:\.\d+)?\.?\s*$/i;
+// python-version: '3.11', "3.11.4", 3.11 or 3.11.4. Unquoted 3.10 is refused in readCiRuntime: YAML reads it as the float 3.1.
+const CI_PYTHON = /^\s*python-version:\s*(?:'([23])\.(\d{1,2})(?:\.\d+)?'|"([23])\.(\d{1,2})(?:\.\d+)?"|([23])\.(\d{1,2})(\.\d+)?)\s*(?:#.*)?$/;
 const CI_RUNTIME = /^\s*node-version:\s*['"]?v?(\d+)(?:\.(?:\d+|x))*['"]?\s*(?:#.*)?$/;
 
 function readImportedModule(line: string): string | null {
@@ -1066,7 +1115,10 @@ function readImportedModule(line: string): string | null {
 }
 
 function readDocumentedRuntime(line: string): string | null {
-  return DOCUMENTED_RUNTIME.exec(line)?.[1] ?? null;
+  const node = DOCUMENTED_RUNTIME.exec(line)?.[1];
+  if (node !== undefined) return `Node ${node}`;
+  const py = DOCUMENTED_PYTHON.exec(line);
+  return py === null ? null : `Python ${py[1]}.${py[2]}`;
 }
 
 /**
@@ -1175,7 +1227,116 @@ export function readRunLogHeader(lines: readonly string[]): RunLogHeader | null 
 }
 
 function readCiRuntime(line: string): string | null {
-  return CI_RUNTIME.exec(line)?.[1] ?? null;
+  const node = CI_RUNTIME.exec(line)?.[1];
+  if (node !== undefined) return `Node ${node}`;
+  const py = CI_PYTHON.exec(line);
+  if (py === null) return null;
+  if (py[5] !== undefined) {
+    // Unquoted: YAML reads 3.10 as the float 3.1, so a minor ending in 0 without a patch is ambiguous.
+    if (py[7] === undefined && py[6]!.endsWith('0')) return null;
+    return `Python ${py[5]}.${py[6]}`;
+  }
+  return `Python ${py[1] ?? py[3]}.${py[2] ?? py[4]}`;
+}
+
+type RuntimeRead = { readonly value: string } | { readonly problem: string };
+
+/** One Node major from a pinned version: 20, v20, 20.x, 20.11.1, ^20, ~20.1. Ranges, aliases and 0.x are refused. */
+const NODE_SINGLE_MAJOR = /^(?:v|\^|~)?([1-9]\d*)(?:\.(?:\d+|x|X|\*)){0,2}$/;
+
+/**
+ * .nvmrc or .node-version that holds exactly one non-blank line with one pinned Node major, cited at that line.
+ * Aliases (lts/*, node, stable), ranges and other runtime pin files are refused.
+ */
+export function readRuntimePin(path: string, lines: readonly string[], index: number): RuntimeRead {
+  if (path !== '.nvmrc' && path !== '.node-version') return { problem: `${path} is not a runtime pin file the gate reads (.nvmrc or .node-version).` };
+  const used = lines.map((l, i) => ({ l: l.trim(), i })).filter((x) => x.l !== '');
+  if (used.length !== 1) return { problem: `${path} must contain exactly one non-blank line; it has ${used.length}.` };
+  if (used[0]!.i !== index) return { problem: `The pinned version is on line ${used[0]!.i + 1}, not the cited line.` };
+  const m = /^v?([1-9]\d*)(?:\.\d+){0,2}$/.exec(used[0]!.l);
+  if (m === null) return { problem: `${path} does not pin a single Node.js version (aliases such as lts/* and ranges are not read).` };
+  return { value: `Node ${m[1]}` };
+}
+
+/** engines.node in the root package.json, or requires-python in the root pyproject.toml, at the cited line. */
+export function readManifestRuntime(path: string, lines: readonly string[], index: number): RuntimeRead {
+  if (path === 'package.json') return readEnginesNode(lines, index);
+  if (path === 'pyproject.toml') return readRequiresPython(lines, index);
+  return { problem: `${path} is not a manifest whose runtime the gate reads (root package.json or pyproject.toml).` };
+}
+
+const JSON_PAIR = /^\s*"([^"\\]*)"\s*:\s*"([^"\\]*)"\s*,?\s*$/;
+
+function readEnginesNode(lines: readonly string[], index: number): RuntimeRead {
+  let json: unknown;
+  try {
+    json = JSON.parse(lines.join('\n'));
+  } catch {
+    return { problem: 'package.json is not valid JSON.' };
+  }
+  const engines = typeof json === 'object' && json !== null && !Array.isArray(json) ? (json as Record<string, unknown>)['engines'] : undefined;
+  const node = typeof engines === 'object' && engines !== null && !Array.isArray(engines) ? (engines as Record<string, unknown>)['node'] : undefined;
+  if (typeof node !== 'string') return { problem: 'package.json has no top-level engines.node string.' };
+  const opens = lines.map((l, i) => ({ l, i })).filter((x) => /"engines"\s*:/.test(x.l));
+  if (opens.length !== 1) return { problem: `package.json names "engines" on ${opens.length} lines; the gate needs exactly one.` };
+  const open = opens[0]!;
+  let cited: string | null = null;
+  const inline = /^\s*"engines"\s*:\s*\{\s*"node"\s*:\s*"([^"\\]*)"\s*\}\s*,?\s*$/.exec(open.l);
+  if (inline !== null) {
+    if (open.i === index) cited = inline[1]!;
+  } else if (/^\s*"engines"\s*:\s*\{\s*$/.test(open.l)) {
+    const nodeLines: number[] = [];
+    let close = -1;
+    for (let j = open.i + 1; j < lines.length; j++) {
+      if (/^\s*\}\s*,?\s*$/.test(lines[j]!)) {
+        close = j;
+        break;
+      }
+      const pair = JSON_PAIR.exec(lines[j]!);
+      if (pair === null) return { problem: `package.json line ${j + 1} inside engines is not a simple "name": "value" pair.` };
+      if (pair[1] === 'node') nodeLines.push(j);
+    }
+    if (close === -1) return { problem: 'The engines object in package.json is not closed on its own line.' };
+    if (nodeLines.length !== 1) return { problem: `engines declares "node" ${nodeLines.length} times.` };
+    if (nodeLines[0] === index) cited = JSON_PAIR.exec(lines[index]!)![2]!;
+  } else {
+    return { problem: 'The engines object in package.json is not laid out one key per line or on one line.' };
+  }
+  if (cited === null) return { problem: 'The cited line is not the engines.node declaration.' };
+  if (cited !== node) return { problem: 'The cited engines.node text does not match the parsed package.json value.' };
+  const m = NODE_SINGLE_MAJOR.exec(node.trim());
+  if (m === null) return { problem: `engines.node "${node}" is a range or alias, not one pinned Node.js major.` };
+  return { value: `Node ${m[1]}` };
+}
+
+function readRequiresPython(lines: readonly string[], index: number): RuntimeRead {
+  if (lines.slice(0, index + 1).some((l) => l.includes('"""') || l.includes("'''"))) {
+    return { problem: 'pyproject.toml has a multi-line string before the cited line, which the gate does not parse.' };
+  }
+  const m = /^requires-python\s*=\s*(?:"([^"\\]*)"|'([^']*)')\s*(?:#.*)?$/.exec(lines[index] ?? '');
+  if (m === null) return { problem: 'The cited line is not a column-0 requires-python = "<specifier>" line.' };
+  if (lines.filter((l) => l.includes('requires-python')).length !== 1) return { problem: 'pyproject.toml mentions requires-python more than once.' };
+  let header = -1;
+  for (let j = index - 1; j >= 0; j--) {
+    if (/^\s*\[\[?[^\]]*\]\]?\s*(?:#.*)?$/.test(lines[j]!)) {
+      header = j;
+      break;
+    }
+  }
+  if (header === -1 || !/^\[project\]\s*(?:#.*)?$/.test(lines[header]!)) return { problem: 'requires-python is not in the [project] table.' };
+  let depth = 0;
+  for (const l of lines.slice(header + 1, index)) {
+    const code = l.replace(/"[^"\\]*"|'[^']*'/g, '').replace(/#.*$/, '');
+    for (const ch of code) {
+      if (ch === '[' || ch === '{') depth += 1;
+      else if (ch === ']' || ch === '}') depth -= 1;
+    }
+  }
+  if (depth !== 0) return { problem: 'requires-python follows an array or inline table that the gate cannot see closed.' };
+  const spec = (m[1] ?? m[2] ?? '').trim();
+  const v = /^==\s*([23])\.(\d{1,2})(?:\.(?:\d+|\*))?$/.exec(spec) ?? /^~=\s*([23])\.(\d{1,2})\.\d+$/.exec(spec);
+  if (v === null) return { problem: `requires-python "${spec}" is a range, not one Python version.` };
+  return { value: `Python ${v[1]}.${v[2]}` };
 }
 
 // ---------------------------------------------------------------------------
@@ -1341,12 +1502,18 @@ function classifyYaml(lines: readonly string[]): YamlLine[] {
 }
 
 const SETUP_NODE = /^["']?actions\/setup-node@[A-Za-z0-9._/-]+["']?$/;
+const SETUP_PYTHON = /^["']?actions\/setup-python@[A-Za-z0-9._/-]+["']?$/;
 
 /**
  * Whether the line at `index` (0-based) is `node-version:` directly under the `with:` of an
  * `actions/setup-node` step, inside jobs.<id>.steps of a GitHub Actions workflow. Returns a reason when not.
  */
 export function setupNodeVersionProblem(path: string, lines: readonly string[], index: number): string | null {
+  return setupActionVersionProblem(path, lines, index, 'node-version', SETUP_NODE, 'actions/setup-node');
+}
+
+/** The same check for any setup action and version key, e.g. python-version under actions/setup-python. */
+export function setupActionVersionProblem(path: string, lines: readonly string[], index: number, key: string, action: RegExp, actionName: string): string | null {
   if (!/^\.github\/workflows\/[^/]+\.ya?ml$/.test(path)) return `${path} is not a GitHub Actions workflow file, the only CI format the gate reads.`;
   const y = classifyYaml(lines);
   const other = y.findIndex((l) => l.kind === 'other');
@@ -1354,7 +1521,7 @@ export function setupNodeVersionProblem(path: string, lines: readonly string[], 
   const c = y[index];
   if (c === undefined) return 'The cited line is outside the record.';
   if (c.kind === 'scalar') return 'The cited line is inside a multi-line string (for example a run: | shell block), not configuration.';
-  if (c.kind !== 'entry' || c.key !== 'node-version') return 'The cited line is not a node-version mapping key.';
+  if (c.kind !== 'entry' || c.key !== key) return `The cited line is not a ${key} mapping key.`;
 
   const keyed = (l: YamlLine | undefined): l is YamlLine => l !== undefined && (l.kind === 'entry' || l.kind === 'item');
   const parent = (from: number, indent: number, allowCompact = false): number => {
@@ -1368,7 +1535,7 @@ export function setupNodeVersionProblem(path: string, lines: readonly string[], 
   };
   const p = parent(index, c.keyIndent);
   const withLine = y[p];
-  if (withLine === undefined || withLine.key !== 'with' || withLine.value !== '') return 'node-version is not directly under a with: mapping.';
+  if (withLine === undefined || withLine.key !== 'with' || withLine.value !== '') return `${key} is not directly under a with: mapping.`;
 
   let s = withLine.kind === 'item' ? p : -1;
   if (s === -1) {
@@ -1381,14 +1548,14 @@ export function setupNodeVersionProblem(path: string, lines: readonly string[], 
   }
   const step = y[s];
   if (step === undefined || step.kind !== 'item') return 'The with: mapping is not part of a workflow step.';
-  let usesSetupNode = false;
+  let usesAction = false;
   for (let j = s; j < y.length; j++) {
     const l = y[j]!;
     if (l.kind === 'blank' || l.kind === 'comment' || l.kind === 'scalar') continue;
     if (j > s && (l.keyIndent < step.keyIndent || (l.kind === 'item' && l.indent === step.indent))) break;
-    if (l.keyIndent === step.keyIndent && l.key === 'uses' && SETUP_NODE.test(l.value)) usesSetupNode = true;
+    if (l.keyIndent === step.keyIndent && l.key === 'uses' && action.test(l.value)) usesAction = true;
   }
-  if (!usesSetupNode) return 'The step does not use actions/setup-node, so its node-version is not a runtime declaration.';
+  if (!usesAction) return `The step does not use ${actionName}, so its ${key} is not a runtime declaration.`;
 
   const sp = parent(s, step.indent, true);
   if (y[sp]?.key !== 'steps' || y[sp]!.value !== '') return 'The step is not in a steps: list.';

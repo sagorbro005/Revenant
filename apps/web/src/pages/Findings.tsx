@@ -204,7 +204,7 @@ export function Findings({ collectionId, state, retry }: { collectionId: string;
 
       <section aria-labelledby="drift-title" className="lead">
         <h3 id="drift-title">Drift</h3>
-        <p className="hint">Documentation compared with CI configuration (Node.js runtime) and with imported adapters (Sass compilers, SQL drivers), at the pinned commit.</p>
+        <p className="hint">Declared runtimes (documentation, package.json engines.node, .nvmrc, .node-version, pyproject.toml requires-python) compared with CI configuration (actions/setup-node, actions/setup-python), and documentation compared with imported adapters (Sass compilers, SQL drivers), at the pinned commit.</p>
         {drift.length === 0 && driftAll.length > 0 ? (
           hidden(driftAll.length)
         ) : drift.length === 0 ? (
@@ -231,34 +231,46 @@ export function Findings({ collectionId, state, retry }: { collectionId: string;
         <ul className="hint">{data.notes.map((n) => <li key={n}>{n}</li>)}</ul>
       )}
 
-      <details className="panel">
-        <summary>
-          Checked but not published ({data.suppressed.length} listed, {data.unlistedRejectionCount} more rejected by the gate, {data.skippedCandidateCount} skipped)
-        </summary>
+      <section aria-labelledby="audit-title" className="audit-trail">
+        <h3 id="audit-title">Gate audit trail</h3>
         <p className="hint">
-          The gate rejected the listed requests. They are shown so you can see why, and are not findings. “More rejected by the gate” counts other requests the
-          gate turned down, such as README lines that only mention Node.js. “Skipped” counts candidate lines that were never sent to the gate because they matched
-          none of the questions, such as imports of modules that are not declared dependencies.
+          Checked but not published ({data.suppressed.length} listed, {data.unlistedRejectionCount} more rejected by the gate, {data.skippedCandidateCount} skipped). These are
+          not findings: each row is a request the evidence gate re-read and refused, with its rejection code and the cited line. “More rejected by the gate” counts other
+          refused requests that are not worth listing, such as README lines that only mention Node.js. “Skipped” counts candidate lines never sent to the gate because
+          they matched no question, such as imports of modules that are not declared dependencies.
         </p>
         {data.suppressed.length === 0 ? (
-          <p>None worth listing.</p>
+          <p className="panel">None worth listing.</p>
         ) : (
-          <ul>
+          <ol className="audit-list">
             {data.suppressed.map((s, i) => (
-              <li key={i}>
-                <strong>{KIND_LABEL[s.kind] ?? s.kind}{s.subject === null ? '' : ` (${s.subject})`}:</strong> {s.why}{' '}
-                <span className="mono">[{s.errors.map((e) => e.code).join(', ')}]</span>{' '}
-                {s.pointers.map((p) => (
-                  <Link key={`${p.recordId}:${p.startLine}`} to={sourceHref(collectionId, p.recordId, p.startLine, p.endLine)} className="mono">
-                    {p.path} {lineLabel(p.startLine, p.endLine)}
-                  </Link>
-                ))}
-                <span className="hint"> {s.errors.map((e) => e.detail).join(' ')}</span>
+              <li key={i} className="panel audit-row">
+                <p className="row wrap audit-head">
+                  <strong className="audit-kind">{KIND_LABEL[s.kind] ?? s.kind}</strong>
+                  {s.subject !== null && <span className="chip-static mono">{s.subject}</span>}
+                  {[...new Set(s.errors.map((e) => e.code))].map((code) => (
+                    <span key={code} className="code-pill mono">[{code}]</span>
+                  ))}
+                </p>
+                <p className="audit-source">
+                  {s.pointers.length === 0
+                    ? <span className="hint">No source line: the request cited no evidence.</span>
+                    : s.pointers.map((p, j) => (
+                        <span key={`${p.recordId}:${p.startLine}`}>
+                          {j > 0 ? ' · ' : ''}
+                          <Link to={sourceHref(collectionId, p.recordId, p.startLine, p.endLine)} className="mono">
+                            {p.path} {lineLabel(p.startLine, p.endLine)}
+                          </Link>
+                        </span>
+                      ))}
+                </p>
+                <p className="audit-why">{s.why}</p>
+                <p className="hint">Gate detail: {s.errors.map((e) => e.detail).join(' ')}</p>
               </li>
             ))}
-          </ul>
+          </ol>
         )}
-      </details>
+      </section>
 
       <h2 id="steps-title">Recovery steps (proposed)</h2>
       <p className="hint">Derived only from the findings and coverage above, in order. Nothing here has been executed.</p>

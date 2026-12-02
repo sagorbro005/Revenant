@@ -32,11 +32,12 @@ const evidenceFor = (records: readonly SourceRecord[], path: string, line: numbe
 });
 
 describe('toGateRecords', () => {
-  it('returns only the four kinds the gate knows, with null authors and verified digests', async () => {
+  it('returns only the kinds the gate knows (manifests and runtime pins included, lockfiles and licenses not), with null authors and verified digests', async () => {
     const { records, view } = await imported();
     assert.deepEqual(
       records.map((r) => [r.path, r.kind]),
       [
+        ['package.json', 'manifest'],
         ['.github/workflows/ci.yml', 'ci_config'],
         ['README.md', 'documentation'],
         ['docs/adr/0001-compiler.md', 'decision_record'],

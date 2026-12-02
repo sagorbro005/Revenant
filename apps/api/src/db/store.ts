@@ -678,11 +678,11 @@ export function getRecord(db: Db, id: string): RecordView | null {
   };
 }
 
-const DOMAIN_KINDS: ReadonlySet<string> = new Set<SourceKind>(['source_file', 'decision_record', 'documentation', 'ci_config']);
+const DOMAIN_KINDS: ReadonlySet<string> = new Set<SourceKind>(['source_file', 'decision_record', 'documentation', 'ci_config', 'manifest', 'runtime_pin']);
 
 /**
  * Adapts a collection's stored files to the evidence gate's `SourceRecord` type.
- * Only the four kinds the gate knows are returned. Authors stay null: file bytes do not establish authorship.
+ * Only the kinds the gate knows are returned (lockfiles, licenses and other config stay out). Authors stay null: file bytes do not establish authorship.
  */
 export function toGateRecords(db: Db, collectionId: string): SourceRecord[] {
   const rows = db

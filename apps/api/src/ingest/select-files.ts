@@ -45,11 +45,14 @@ interface Match {
 const LOCKFILES = new Set(['package-lock.json', 'npm-shrinkwrap.json', 'yarn.lock', 'pnpm-lock.yaml']);
 const RUNTIME_PINS = new Set(['.nvmrc', '.node-version', '.tool-versions']);
 const ROOT_CI = new Set(['.travis.yml', 'appveyor.yml']);
+/** Root Python manifests. Their presence enables the Python source stage. */
+export const PYTHON_MANIFESTS: ReadonlySet<string> = new Set(['requirements.txt', 'pyproject.toml']);
 const CODE_EXTENSIONS = ['.js', '.cjs', '.mjs', '.ts', '.mts', '.cts', '.jsx', '.tsx'];
 
 /** Stage 1 rules. Returns null when a path matches no rule. */
 export function matchStage1(path: string): Match | null {
   if (path === 'package.json') return { rank: 1, kind: 'manifest', rule: 'root package.json' };
+  if (PYTHON_MANIFESTS.has(path)) return { rank: 1, kind: 'manifest', rule: 'root Python manifest' };
   if (LOCKFILES.has(path)) return { rank: 2, kind: 'lockfile', rule: 'root lockfile' };
   if (RUNTIME_PINS.has(path)) return { rank: 3, kind: 'runtime_pin', rule: 'root runtime pin' };
   if (ROOT_CI.has(path) || /^\.github\/workflows\/[^/]+\.ya?ml$/.test(path)) return { rank: 4, kind: 'ci_config', rule: 'CI configuration' };
@@ -191,6 +194,39 @@ export function frameworkSources(entries: readonly TreeEntry[]): TreeEntry[] {
     }
   }
   return out;
+}
+const PYTHON_ENTRY_FILES = ['app.py', 'main.py', 'manage.py', 'wsgi.py', 'asgi.py', 'logic.py'];
+const PYTHON_EXCLUDED = /(?:^|\/)(?:__pycache__|\.venv|venv|tests)\//;
+/** Python source groups in order: named entry files, other top-level .py, src/*.py, app/*.py. setup.py is a manifest of another form and is not read. */
+const PYTHON_GROUPS: readonly RegExp[] = [/^[^/]+\.py$/, /^src\/[^/]+\.py$/, /^app\/[^/]+\.py$/];
+/** Deterministic Python source convention. Reads paths only. */
+export function pythonSources(entries: readonly TreeEntry[]): TreeEntry[] {
+  const candidates = entries.filter((e) => e.type === 'blob' && e.path.endsWith('.py') && !PYTHON_EXCLUDED.test(e.path) && e.path !== 'setup.py');
+  const byPath = (a: TreeEntry, b: TreeEntry) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+  const out: TreeEntry[] = [];
+  const seen = new Set<string>();
+  const add = (e: TreeEntry) => {
+    if (seen.has(e.path)) return;
+    seen.add(e.path);
+    out.push(e);
+  };
+  for (const name of PYTHON_ENTRY_FILES) {
+    const e = candidates.find((c) => c.path === name);
+    if (e !== undefined) add(e);
+  }
+  for (const group of PYTHON_GROUPS) for (const e of candidates.filter((c) => group.test(c.path)).sort(byPath)) add(e);
+  return out;
+}
+/**
+ * Python stage: runs only when a root requirements.txt or pyproject.toml is in the tree. Contents-independent.
+ * `taken` lists paths already selected. Overflow past the slot cap is a file_limit omission.
+ */
+export function selectPythonSources(entries: readonly TreeEntry[], taken: ReadonlySet<string>, limits: Limits, slots: number): Selection {
+  if (!entries.some((e) => e.type === 'blob' && PYTHON_MANIFESTS.has(e.path))) return { selected: [], omissions: [] };
+  const ranked = pythonSources(entries)
+    .filter((e) => !taken.has(e.path))
+    .map((entry) => ({ entry, match: { rank: 10, kind: 'source_file' as const, rule: 'root Python source convention' } }));
+  return finalize(ranked, limits, Math.max(0, slots));
 }
 /**
  * Stage 2: entry points from a validated manifest, then root `index.*` and `src/index.*`,

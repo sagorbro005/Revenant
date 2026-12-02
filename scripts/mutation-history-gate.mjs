@@ -1,4 +1,5 @@
-// Mutation check for the milestone 2 gate rules (last_known_good, adapter_mismatch, first-parent chain).
+// Mutation check for the milestone 2 gate rules (last_known_good, adapter_mismatch, first-parent chain)
+// and the Python and declared-runtime rules (spec dossier-and-python-gate).
 // Applies one mutation at a time to packages/domain/src, runs the milestone 2 domain tests, and restores the file.
 // Usage: node scripts/mutation-history-gate.mjs   (exit 1 if any mutation survives)
 import fs from 'node:fs';
@@ -30,6 +31,22 @@ const muts = [
   ['src/evidence-gate.ts', "if (history === undefined || chain === null || !history.runsCollected) return searchForLastKnownGood(ctx, scan);", "if (history === undefined || chain === null || !history.runsCollected) return rejected('last_known_good', [gateError('incomplete_coverage', 'x', id)]);", 'minor: not collected rejects'],
   ['src/evidence-gate.ts', "r.run.jobsState === 'fetched' || r.run.jobsState === 'truncated'", "r.run.jobsState === 'fetched'", 'minor: truncated not counted'],
   ['src/analysis.ts', "        last = { result: ask(module, 'adapter_mismatch', [d.id, c.id]), c };", "        last = { result: ask(module, 'adapter_mismatch', [d.id, c.id]), c: adapterImports.find((x) => x.module === module)! };", 'bug 5: pointer from another candidate'],
+  // Python gate and declared runtimes (spec dossier-and-python-gate).
+  ['src/python.ts', 'const IMPORT = new RegExp(`^import[', 'const IMPORT = new RegExp(`^\\\\s*import[', 'python: indented import accepted'],
+  ['src/python.ts', '`^from[', '`^\\\\s*from[', 'python: indented from-import accepted'],
+  ['src/python.ts', 'if (line.startsWith(ch.repeat(3), i)) {', 'if (false) {', 'python: docstrings not tracked'],
+  ['src/python.ts', 'if (i === line.length - 1) continued = true;', 'if (i === line.length - 1) continued = false;', 'python: backslash continuation ignored'],
+  ['src/python.ts', "if (ch === '(' || ch === '[' || ch === '{') depth += 1;", '', 'python: bracket nesting ignored'],
+  ['src/python.ts', 'const DOTTED = `${IDENT}', 'const DOTTED = `\\\\.*${IDENT}', 'python: relative import accepted'],
+  ['src/evidence-gate.ts', 'if (imported === null || normalizePythonName(imported.top) !== normalizePythonName(scope.subjectModule)) {', 'if (imported === null) {', 'python: module identity not checked'],
+  ['src/evidence-gate.ts', "if (py[7] === undefined && py[6]!.endsWith('0')) return null;", '', 'python: unquoted YAML float accepted'],
+  ['src/evidence-gate.ts', "? setupActionVersionProblem(record.path, lines, s - 1, 'python-version', SETUP_PYTHON, 'actions/setup-python')", '? null', 'python: setup-python step not checked'],
+  ['src/evidence-gate.ts', 'if (header === -1 || !', 'if (false && !', 'pyproject: [project] table not checked'],
+  ['src/evidence-gate.ts', 'const v = /^==\\s*([23])', 'const v = /([23])\\.(\\d{1,2})/.exec(spec) ?? /^==\\s*([23])', 'pyproject: range accepted'],
+  ['src/evidence-gate.ts', 'const NODE_SINGLE_MAJOR = /^', 'const NODE_SINGLE_MAJOR = /', 'engines: range accepted'],
+  ['src/evidence-gate.ts', '  if (cited !== node) return', '  if (false) return', 'engines: cited line not matched to parsed value'],
+  ['src/evidence-gate.ts', '  if (used.length !== 1) return', '  if (false) return', 'nvmrc: multi-line pin accepted'],
+  ['src/evidence-gate.ts', '  if (runtimeName(docs.value) !== runtimeName(ci.value)) {', '  if (false) {', 'runtime: Node compared with Python'],
 ];
 let killed = 0;
 for (const [file, from, to, name] of muts) {
@@ -38,7 +55,7 @@ for (const [file, from, to, name] of muts) {
   if (!orig.includes(from)) { console.log('NOT FOUND:', name); continue; }
   fs.writeFileSync(target, orig.replace(from, to));
   let out = '';
-  try { out = execSync('node --disable-warning=ExperimentalWarning --test --test-reporter=tap test/history.test.ts test/last-known-good.test.ts test/adapter-mismatch.test.ts test/history-properties.test.ts', { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }); }
+  try { out = execSync('node --disable-warning=ExperimentalWarning --test --test-reporter=tap test/history.test.ts test/last-known-good.test.ts test/adapter-mismatch.test.ts test/history-properties.test.ts test/python-and-runtimes.test.ts', { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }); }
   catch (e) { out = e.stdout ?? ''; }
   finally { fs.writeFileSync(target, orig); }
   const fail = /# fail (\d+)/.exec(out)?.[1] ?? '?';

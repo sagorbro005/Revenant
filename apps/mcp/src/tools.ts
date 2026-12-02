@@ -264,7 +264,7 @@ export function createRevenantServer(api: RevenantApi): McpServer {
     {
       title: 'Check documented-versus-actual drift',
       description:
-        'Returns the drift findings the shared evidence gate published for this project, verbatim: documented Node.js runtime versus CI runtime (runtime_mismatch) and documented adapter versus imported adapter (adapter_mismatch, Sass compilers and SQL drivers). Both are INFERRED, with stated limits. Also returns the drift candidates the gate checked but did not publish, and the coverage that limits the result. Read-only.',
+        'Returns the drift findings the shared evidence gate published for this project, verbatim: a declared Node.js or Python runtime (documentation, package.json engines.node, .nvmrc, .node-version or pyproject.toml requires-python) versus the CI runtime (runtime_mismatch) and documented adapter versus imported adapter (adapter_mismatch, Sass compilers and SQL drivers). Both are INFERRED, with stated limits. Also returns the drift candidates the gate checked but did not publish, and the coverage that limits the result. Read-only.',
       inputSchema: z.object({ projectId: ProjectId }),
       annotations: READ_ONLY,
     },

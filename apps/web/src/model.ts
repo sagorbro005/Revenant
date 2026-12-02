@@ -74,13 +74,13 @@ export function unknowns(view: CollectionViewData): Unknown[] {
   });
   out.push({
     topic: 'Analysis scope',
-    text: 'REVENANT analyzes root Node.js/TypeScript files and .github/workflows/ only. It did not analyze nested subfolder packages or other ecosystems; see the Selected files coverage note for any it detected.',
+    text: 'REVENANT analyzes root Node.js/TypeScript files, root Python files (requirements.txt, pyproject.toml and top-level modules) and .github/workflows/ only. It did not analyze nested subfolder packages or other ecosystems; see the Selected files coverage note for any it detected.',
     basis: 'scope of this version',
   });
   out.push({ topic: 'File authorship', text: 'Unknown. Stored files have no author: file contents do not establish who wrote or approved them.', basis: 'records store author = null' });
   out.push({
     topic: 'Findings',
-    text: 'Limited to fixed questions over the stored records only: imports of declared dependencies, the reason for an imported dependency, documented versus CI Node.js runtime, documented versus imported adapter (Sass compilers and SQL drivers), and the last known good CI run within the scanned history. Anything else is not analyzed.',
+    text: 'Limited to fixed questions over the stored records only: imports of declared dependencies (Node.js and Python), the reason for an imported dependency, declared versus CI runtime (Node.js and Python), documented versus imported adapter (Sass compilers and SQL drivers), and the last known good CI run within the scanned history. Anything else is not analyzed.',
     basis: 'analyzer scope',
   });
   out.push({ topic: 'Current behaviour', text: 'No build, install or test was run for this repository. Whether it works today is unknown.', basis: 'static analysis only' });

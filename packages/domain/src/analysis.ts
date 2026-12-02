@@ -6,19 +6,25 @@ import { createHash } from 'node:crypto';
 import { adapterFamilyOf, adapterNamesIn, createClaimReport } from './evidence-gate.ts';
 import type { ClaimKind, ClaimResult, Coverage, EvidenceItem, GateError, ReportScope, SourceRecord, TrustedHistory, TrustedManifest } from './evidence-gate.ts';
 import { firstParentChain, readCiRunRecord } from './history.ts';
+import { PYTHON_PATH, normalizePythonName, readPyprojectDependencies, readPythonRequirements } from './python.ts';
 
-export const ANALYZER_VERSION = 'analysis/2';
+export const ANALYZER_VERSION = 'analysis/3';
 
 export interface AnalysisInput {
   readonly repositoryId: string;
   /** null for a subject without a public GitHub copy; citations then carry no URL. */
   readonly repositoryFullName: string | null;
   readonly snapshotSha: string;
-  /** Gate-eligible stored records of one collection (source_file, decision_record, documentation, ci_config, ci_run). */
+  /** Gate-eligible stored records of one collection (source_file, decision_record, documentation, ci_config, ci_run, manifest, runtime_pin). */
   readonly records: readonly SourceRecord[];
   /** Stored package.json text, or null when none was stored. Untrusted; used only to choose which questions to ask. */
   readonly manifestText: string | null;
   readonly coverage: Coverage;
+  /**
+   * Stored root requirements.txt and pyproject.toml texts that passed their integrity check, or null when not stored.
+   * Untrusted; used only to choose which Python dependency questions to ask.
+   */
+  readonly pythonManifests?: { readonly requirementsText: string | null; readonly pyprojectText: string | null };
   /** Coverage sources that were not collected (e.g. 'ci_runs'). Used for recovery steps only. */
   readonly notCollected: readonly string[];
   /** Trusted commit graph and run coverage for last_known_good. Absent: history was not provided. */
@@ -68,6 +74,9 @@ const NPM_NAME = /^(?:@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$/;
 const MAX_SUBJECTS = 50;
 const MAX_LINES_PER_KIND = 40;
 const LOOSE_MODULE = /(?:require\(\s*|from\s+|^\s*import\s+)['"]([^'"]+)['"]/;
+// Any Python line that looks like an import, indented or not. The gate decides which ones are top-level imports.
+const LOOSE_PY_MODULE = /^\s*(?:from\s+([A-Za-z_][\w.]*)\s+import\b|import\s+([A-Za-z_][\w.]*))/;
+type Runtime = 'node' | 'python';
 
 const INTEGRITY = 'A cited record failed its integrity check. Nothing from it is published.';
 function explain(errors: readonly GateError[], fallback: string): string {
@@ -82,6 +91,16 @@ function lines(content: string): string[] {
   const out = content.split('\n').map((l) => (l.endsWith('\r') ? l.slice(0, -1) : l));
   if (out[out.length - 1] === '') out.pop();
   return out;
+}
+
+/** Normalized Python dependency names from untrusted root manifests, or null when neither was stored. */
+export function readPythonDependencies(m: AnalysisInput['pythonManifests']): string[] | null {
+  if (m === undefined || (m.requirementsText === null && m.pyprojectText === null)) return null;
+  const names = new Set<string>([
+    ...(m.requirementsText === null ? [] : readPythonRequirements(m.requirementsText)),
+    ...(m.pyprojectText === null ? [] : (readPyprojectDependencies(m.pyprojectText) ?? [])),
+  ]);
+  return [...names].sort().slice(0, MAX_SUBJECTS);
 }
 
 /** Dependency names from an untrusted package.json. Returns null when it is not a valid JSON object. */
@@ -144,17 +163,37 @@ export function analyzeCollection(input: AnalysisInput): Analysis {
   const paths = new Map(input.records.map((r) => [r.id, r.path]));
 
   // Issue every candidate span up front so the store is identical for every request.
-  const importCandidates: Array<{ record: SourceRecord; line: number; module: string; id: string }> = [];
+  const importCandidates: Array<{ record: SourceRecord; line: number; module: string; python: boolean; id: string }> = [];
   for (const r of byKind('source_file')) {
+    const python = PYTHON_PATH.test(r.path);
     lines(r.content).forEach((text, i) => {
+      if (python) {
+        const m = LOOSE_PY_MODULE.exec(text);
+        if (m !== null) importCandidates.push({ record: r, line: i + 1, module: normalizePythonName((m[1] ?? m[2]!).split('.')[0]!), python, id: issuer.issue(r.id, i + 1, i + 1) });
+        return;
+      }
       const m = LOOSE_MODULE.exec(text);
-      if (m !== null) importCandidates.push({ record: r, line: i + 1, module: m[1]!, id: issuer.issue(r.id, i + 1, i + 1) });
+      if (m !== null) importCandidates.push({ record: r, line: i + 1, module: m[1]!, python, id: issuer.issue(r.id, i + 1, i + 1) });
     });
   }
-  const runtimeLines = (k: SourceRecord['kind'], re: RegExp) =>
-    byKind(k).flatMap((r) => lines(r.content).flatMap((text, i) => (re.test(text) ? [{ record: r, line: i + 1 }] : []))).slice(0, MAX_LINES_PER_KIND);
-  const docLines = runtimeLines('documentation', /\bnode(?:\.js)?\b/i).map((c) => ({ ...c, id: issuer.issue(c.record.id, c.line, c.line) }));
-  const ciLines = runtimeLines('ci_config', /node-version/).map((c) => ({ ...c, id: issuer.issue(c.record.id, c.line, c.line) }));
+  const runtimeLines = (k: SourceRecord['kind'], match: (text: string, path: string, line: number) => Runtime[]) =>
+    byKind(k)
+      .flatMap((r) => lines(r.content).flatMap((text, i) => match(text, r.path, i + 1).map((runtime) => ({ record: r, line: i + 1, runtime }))))
+      .slice(0, MAX_LINES_PER_KIND);
+  const mentions = (text: string): Runtime[] => [
+    ...(/\bnode(?:\.js)?\b/i.test(text) ? (['node'] as const) : []),
+    ...(/\bpython\b/i.test(text) ? (['python'] as const) : []),
+  ];
+  const declared = [
+    ...runtimeLines('documentation', mentions),
+    ...runtimeLines('manifest', (text, path) => (path === 'package.json' && /"node"\s*:/.test(text) ? ['node'] : path === 'pyproject.toml' && /requires-python/.test(text) ? ['python'] : [])),
+    ...runtimeLines('runtime_pin', (text, path, line) => ((path === '.nvmrc' || path === '.node-version') && line === 1 && text.trim() !== '' ? ['node'] : [])),
+  ];
+  const docLines = declared.map((c) => ({ ...c, id: issuer.issue(c.record.id, c.line, c.line) }));
+  const ciLines = runtimeLines('ci_config', (text) => [...(/node-version/.test(text) ? (['node'] as const) : []), ...(/python-version/.test(text) ? (['python'] as const) : [])]).map((c) => ({
+    ...c,
+    id: issuer.issue(c.record.id, c.line, c.line),
+  }));
   const rationaleCandidates = byKind('decision_record').flatMap((r) => {
     const ls = lines(r.content);
     const h = ls.findIndex((l) => /^##\s+Rationale\s*$/i.test(l));
@@ -190,12 +229,16 @@ export function analyzeCollection(input: AnalysisInput): Analysis {
   const ask = (subject: string, kind: ClaimKind, evidenceIds: string[]): ClaimResult => createClaimReport(scopeFor(subject), store, { kind, evidenceIds });
 
   // Imports of declared runtime dependencies.
-  const subjects = readDependencies(input.manifestText);
-  if (subjects === null) notes.push('No valid package.json was stored, so dependency questions were not asked.');
-  else if (subjects.length === 0) notes.push('The stored package.json declares no runtime dependencies.');
+  const npmSubjects = readDependencies(input.manifestText);
+  const pySubjects = readPythonDependencies(input.pythonManifests);
+  if (npmSubjects === null && pySubjects === null) notes.push('No valid package.json was stored, so dependency questions were not asked.');
+  else if (npmSubjects !== null && npmSubjects.length === 0) notes.push('The stored package.json declares no runtime dependencies.');
+  if (pySubjects !== null && pySubjects.length === 0) notes.push('The stored Python manifests declare no dependencies the gate can read (requirements.txt lines and pyproject.toml [project].dependencies only).');
+  const asked = [...(npmSubjects ?? []).map((subject) => ({ subject, python: false })), ...(pySubjects ?? []).map((subject) => ({ subject, python: true }))];
+  const subjects = [...new Set(asked.map((a) => a.subject))].sort();
   const imported = new Set<string>();
-  for (const subject of subjects ?? []) {
-    for (const c of importCandidates.filter((x) => x.module === subject)) {
+  for (const { subject, python } of asked) {
+    for (const c of importCandidates.filter((x) => x.python === python && x.module === subject)) {
       const r = ask(subject, 'module_import', [c.id]);
       if (r.status === 'REJECTED') {
         suppressed.push({ kind: 'module_import', subject, evidenceIds: [c.id], pointers: pointers([c.id]), errors: r.errors, why: explain(r.errors, 'This line mentions the dependency, but the gate could not establish it as a top-level import.') });
@@ -206,7 +249,7 @@ export function analyzeCollection(input: AnalysisInput): Analysis {
     }
   }
   // Import lines of modules that are not declared dependencies are never sent to the gate.
-  skipped += importCandidates.filter((c) => !(subjects ?? []).includes(c.module)).length;
+  skipped += importCandidates.filter((c) => !asked.some((a) => a.python === c.python && a.subject === c.module)).length;
 
   // Rationale for dependencies that are actually imported.
   for (const subject of [...imported].sort()) {
@@ -226,25 +269,34 @@ export function analyzeCollection(input: AnalysisInput): Analysis {
   }
 
   // Runtime declarations in documentation versus CI.
+  let paired = 0;
   for (const d of docLines) {
-    for (const c of ciLines) {
-      const r = ask('node', 'runtime_mismatch', [d.id, c.id]);
+    for (const c of ciLines.filter((x) => x.runtime === d.runtime)) {
+      paired += 1;
+      const r = ask(d.runtime, 'runtime_mismatch', [d.id, c.id]);
       if (r.status !== 'REJECTED') findings.push(r);
       else if (r.errors.every((e) => e.code === 'relation_not_satisfied')) {
-        suppressed.push({ kind: 'runtime_mismatch', subject: null, evidenceIds: [d.id, c.id], pointers: pointers([d.id, c.id]), errors: r.errors, why: 'Documentation and CI declare the same Node.js major, so there is no mismatch.' });
+        suppressed.push({
+          kind: 'runtime_mismatch',
+          subject: null,
+          evidenceIds: [d.id, c.id],
+          pointers: pointers([d.id, c.id]),
+          errors: r.errors,
+          why: d.runtime === 'node' ? 'The declaration and CI name the same Node.js major, so there is no mismatch.' : 'The declaration and CI name the same Python version, so there is no mismatch.',
+        });
       } else if (r.errors.some((e) => e.code === 'digest_mismatch')) {
         suppressed.push({ kind: 'runtime_mismatch', subject: null, evidenceIds: [d.id, c.id], pointers: pointers([d.id, c.id]), errors: r.errors, why: 'A cited record failed its integrity check.' });
       } else unlistedRejections += 1;
     }
   }
-  if (docLines.length === 0 || ciLines.length === 0) {
-    // Without a partner on the other side, these lines are never sent to the gate.
-    skipped += docLines.length + ciLines.length;
-    notes.push('No documentation line and CI line pair mentioning Node.js was available to compare.');
+  // Lines without a partner of the same runtime on the other side are never sent to the gate.
+  skipped += docLines.filter((d) => !ciLines.some((c) => c.runtime === d.runtime)).length + ciLines.filter((c) => !docLines.some((d) => d.runtime === c.runtime)).length;
+  if (paired === 0) {
+    notes.push('No declared runtime and CI runtime line pair was available to compare (Node.js: documentation, package.json engines.node, .nvmrc or .node-version; Python: documentation or pyproject.toml requires-python; CI: actions/setup-node or actions/setup-python).');
   }
 
   // Documented adapter versus imported adapter (same family). The gate decides; this only pairs candidates.
-  const adapterImports = importCandidates.filter((c) => adapterFamilyOf(c.module) !== null && (manifest?.dependencies ?? []).includes(c.module));
+  const adapterImports = importCandidates.filter((c) => !c.python && adapterFamilyOf(c.module) !== null && (manifest?.dependencies ?? []).includes(c.module));
   for (const d of adapterDocLines) {
     const families = new Set([...d.names].map((n) => adapterFamilyOf(n)));
     const modules = [...new Set(adapterImports.map((c) => c.module))].filter((m) => families.has(adapterFamilyOf(m)) && !(d.names.size === 1 && d.names.has(m)));
@@ -301,7 +353,7 @@ export function analyzeCollection(input: AnalysisInput): Analysis {
 
   return {
     analyzerVersion: ANALYZER_VERSION,
-    subjects: subjects ?? [],
+    subjects,
     notes,
     findings,
     suppressed,
@@ -328,12 +380,15 @@ export function deriveRecoverySteps(findings: readonly PublishedFinding[], notCo
   findings.forEach((f, index) => {
     if (f.status === 'INFERRED' && f.kind === 'runtime_mismatch') {
       const [docs, ci] = f.citations;
+      // The runtime is read from the CI citation's own excerpt, which the gate has already validated.
+      const python = ci?.excerpt.trimStart().startsWith('python-version') === true;
+      const where = docs?.sourceKind === 'documentation' ? 'The documentation' : 'The declaration';
       steps.push({
         id: `runtime-${index}`,
-        title: 'Decide which Node.js major the project targets',
-        rationale: `The documentation (${docs?.path} line ${docs?.startLine}) and the CI configuration (${ci?.path} line ${ci?.startLine}) declare different majors. ${f.uncertainty.doesNotEstablish}`,
+        title: python ? 'Decide which Python version the project targets' : 'Decide which Node.js major the project targets',
+        rationale: `${where} (${docs?.path} line ${docs?.startLine}) and the CI configuration (${ci?.path} line ${ci?.startLine}) declare different ${python ? 'versions' : 'majors'}. ${f.uncertainty.doesNotEstablish}`,
         basis: [{ type: 'finding', index }],
-        expectedOutcome: 'One Node.js major declared in both places.',
+        expectedOutcome: python ? 'One Python version declared in both places.' : 'One Node.js major declared in both places.',
         verification: 'The required checks pass on that runtime in the isolated runner.',
         availability: 'proposed',
         availabilityNote: 'A decision for a person. REVENANT does not change files here.',

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 /** Bumped when selection rules, classification or fingerprint inputs change. Stored on every collection. */
-export const COLLECTOR_VERSION = 'ingest/3';
+export const COLLECTOR_VERSION = 'ingest/4';
 
 export interface Limits {
   readonly commits: number;
