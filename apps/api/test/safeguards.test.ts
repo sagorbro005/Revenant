@@ -157,6 +157,13 @@ describe('HTTP safeguards', () => {
       assert.throws(() => loadEnv({ REVENANT_PUBLIC_HOST: bad }), /REVENANT_PUBLIC_HOST/, bad);
     }
     assert.throws(() => loadEnv({ REVENANT_TRUST_PROXY: 'any' }), /REVENANT_TRUST_PROXY/);
+    assert.equal(loadEnv({}).host, '127.0.0.1');
+    assert.equal(loadEnv({ REVENANT_HOST: '0.0.0.0' }).host, '0.0.0.0');
+    assert.throws(() => loadEnv({ REVENANT_HOST: '10.0.0.1' }), /REVENANT_HOST/);
+    assert.equal(loadEnv({ PORT: '10000' }).port, 10000);
+    assert.equal(loadEnv({ REVENANT_PORT: '4190', PORT: '10000' }).port, 4190);
+    assert.equal(loadEnv({ RENDER_EXTERNAL_HOSTNAME: 'revenant-app.onrender.com' }).publicHost, 'revenant-app.onrender.com');
+    assert.equal(loadEnv({ REVENANT_PUBLIC_HOST: 'custom.example.org', RENDER_EXTERNAL_HOSTNAME: 'revenant-app.onrender.com' }).publicHost, 'custom.example.org');
   });
 });
 

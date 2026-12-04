@@ -1,6 +1,6 @@
 # REVENANT status
 
-Last updated: December 2, 2026, after removing `experiments/` and fixing `.gitignore` for Kiroween submission rules (build log session 38). Nothing is pushed or deployed.
+Last updated: December 4, 2026, after adding Render/PaaS host & port support (`render.yaml`, `REVENANT_HOST`, `PORT`, `RENDER_EXTERNAL_HOSTNAME`) (build log session 39). Nothing is pushed or deployed.
 
 ## Resume in a fresh chat
 

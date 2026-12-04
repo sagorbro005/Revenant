@@ -188,8 +188,9 @@ npm run revenant -- rate-limit
 |---|---|---|
 | `GITHUB_TOKEN` | unset | Optional read-only GitHub token for live imports (`api.github.com`). |
 | `REVENANT_DB` | `./data/revenant.db` | Path to the SQLite database file (git-ignored). |
-| `REVENANT_PORT` | `4180` | HTTP server listen port (`1`–`65535`). |
-| `REVENANT_PUBLIC_HOST` | unset | Optional bare DNS hostname allowed when serving behind a reverse proxy. |
+| `REVENANT_HOST` | `127.0.0.1` | Bind address (`127.0.0.1` for local/reverse-proxy or `0.0.0.0` for PaaS). |
+| `REVENANT_PORT` | `4180` | HTTP server listen port (`1`–`65535`; falls back to `PORT`). |
+| `REVENANT_PUBLIC_HOST` | unset | Optional bare DNS hostname allowed when serving behind a reverse proxy (falls back to `RENDER_EXTERNAL_HOSTNAME`). |
 | `REVENANT_TRUST_PROXY` | unset | Set to `loopback` to read `X-Forwarded-For` from a trusted loopback proxy. |
 | `REVENANT_API_URL` | `http://127.0.0.1:4180` | Loopback-only API base URL used by `apps/mcp`. |
 

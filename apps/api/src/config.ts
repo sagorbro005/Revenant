@@ -63,16 +63,26 @@ export function resolveLimits(partial: Partial<Limits> = {}): Limits {
   return Object.freeze(merged);
 }
 
+const HOST_NAME_RE = /^(?=.{1,253}$)(?!-)[a-z0-9-]{1,63}(?<!-)(\.(?!-)[a-z0-9-]{1,63}(?<!-))+$/;
+
 const EnvSchema = z.object({
   GITHUB_TOKEN: z.string().trim().min(1).max(512).optional(),
   REVENANT_DB: z.string().trim().min(1).max(1024).optional(),
+  REVENANT_HOST: z.enum(['127.0.0.1', '0.0.0.0']).optional(),
   REVENANT_PORT: z.coerce.number().int().min(1).max(65535).optional(),
+  PORT: z.coerce.number().int().min(1).max(65535).optional(),
   /** One public host name the API also answers to (behind a reverse proxy). A bare DNS name: no scheme, port or path. */
   REVENANT_PUBLIC_HOST: z
     .string()
     .trim()
     .toLowerCase()
-    .regex(/^(?=.{1,253}$)(?!-)[a-z0-9-]{1,63}(?<!-)(\.(?!-)[a-z0-9-]{1,63}(?<!-))+$/)
+    .regex(HOST_NAME_RE)
+    .optional(),
+  RENDER_EXTERNAL_HOSTNAME: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .regex(HOST_NAME_RE)
     .optional(),
   /** "loopback": take the client address from X-Forwarded-For only when the direct peer is a loopback proxy. */
   REVENANT_TRUST_PROXY: z.enum(['loopback']).optional(),
@@ -81,6 +91,7 @@ const EnvSchema = z.object({
 export interface Env {
   readonly githubToken: string | undefined;
   readonly dbPath: string;
+  readonly host: '127.0.0.1' | '0.0.0.0';
   readonly port: number;
   readonly publicHost: string | null;
   readonly trustLoopbackProxy: boolean;
@@ -90,8 +101,11 @@ export function loadEnv(source: Record<string, string | undefined> = process.env
   const parsed = EnvSchema.safeParse({
     GITHUB_TOKEN: source['GITHUB_TOKEN'] || undefined,
     REVENANT_DB: source['REVENANT_DB'] || undefined,
+    REVENANT_HOST: source['REVENANT_HOST'] || undefined,
     REVENANT_PORT: source['REVENANT_PORT'] || undefined,
+    PORT: source['PORT'] || undefined,
     REVENANT_PUBLIC_HOST: source['REVENANT_PUBLIC_HOST'] || undefined,
+    RENDER_EXTERNAL_HOSTNAME: source['RENDER_EXTERNAL_HOSTNAME'] || undefined,
     REVENANT_TRUST_PROXY: source['REVENANT_TRUST_PROXY'] || undefined,
   });
   if (!parsed.success) {
@@ -102,8 +116,9 @@ export function loadEnv(source: Record<string, string | undefined> = process.env
   return {
     githubToken: parsed.data.GITHUB_TOKEN,
     dbPath: parsed.data.REVENANT_DB ?? './data/revenant.db',
-    port: parsed.data.REVENANT_PORT ?? 4180,
-    publicHost: parsed.data.REVENANT_PUBLIC_HOST ?? null,
+    host: parsed.data.REVENANT_HOST ?? '127.0.0.1',
+    port: parsed.data.REVENANT_PORT ?? parsed.data.PORT ?? 4180,
+    publicHost: parsed.data.REVENANT_PUBLIC_HOST ?? parsed.data.RENDER_EXTERNAL_HOSTNAME ?? null,
     trustLoopbackProxy: parsed.data.REVENANT_TRUST_PROXY === 'loopback',
   };
 }

@@ -695,3 +695,15 @@ The work was imported unchanged into git as commit `835baa7`.
   - `npm run typecheck`: exit 0.
   - `npm test`: 749 pass, 0 fail (contracts 61, domain 328, api 259, mcp 35, web 66).
 - Not done: Nothing pushed or deployed.
+
+### 39. Render / PaaS deployment support, December 4, 2026
+- Tool: Antigravity agent (Gemini).
+- Human did: chose Option B (free PaaS deployment such as Render Free).
+- Changes:
+  - Added `REVENANT_HOST` (`127.0.0.1` default, `0.0.0.0` optional), `PORT` fallback, and `RENDER_EXTERNAL_HOSTNAME` fallback in `apps/api/src/config.ts` and `apps/api/src/server-main.ts`.
+  - Added `render.yaml` Blueprint for Render Free (`npm ci --ignore-scripts && npm run build:web`, startup seeding `import --recorded node-sass-middleware-m2`, `/api/health` check, `NODE_VERSION=22.23.2`, `REVENANT_HOST=0.0.0.0`).
+  - Added unit tests for `REVENANT_HOST`, `PORT`, and `RENDER_EXTERNAL_HOSTNAME` in `apps/api/test/safeguards.test.ts` and updated `.env.example` and `README.md`.
+- Checks (observed after final code edit):
+  - `npm run typecheck`: exit 0.
+  - `npm test`: 749 pass, 0 fail (contracts 61, domain 328, api 259, mcp 35, web 66).
+- Not done: Nothing pushed or deployed.

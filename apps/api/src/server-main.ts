@@ -49,8 +49,8 @@ const app = createApp({
   },
   logStream: { write: (line) => process.stderr.write(line) },
 });
-await app.listen({ host: '127.0.0.1', port: env.port });
-process.stderr.write(`REVENANT API listening on http://127.0.0.1:${env.port}${env.publicHost === null ? '' : ` (also answers host ${env.publicHost}${env.trustLoopbackProxy ? ', behind a loopback proxy' : ''})`} (token ${env.githubToken === undefined ? 'not set: 60 requests per hour' : 'set'})\n`);
+await app.listen({ host: env.host, port: env.port });
+process.stderr.write(`REVENANT API listening on http://${env.host}:${env.port}${env.publicHost === null ? '' : ` (also answers host ${env.publicHost}${env.trustLoopbackProxy ? ', behind a loopback proxy' : ''})`} (token ${env.githubToken === undefined ? 'not set: 60 requests per hour' : 'set'})\n`);
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.on(signal, () => {
