@@ -4,7 +4,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-black.svg)](./LICENSE)
 [![Node.js >= 22.18](https://img.shields.io/badge/Node.js-%3E%3D22.18.0-339933.svg)](./package.json)
-[![Built for Kiroween 2026](https://img.shields.io/badge/Kiroween%202026-Resurrection-6e40c9.svg)](./docs/devpost-submission.md)
+[![Built for Kiroween 2026](https://img.shields.io/badge/Kiroween%202026-Resurrection-6e40c9.svg)](./.kiro)
 
 **REVENANT** is an evidence-gated software archaeology and revival workbench for abandoned public GitHub repositories. Built for **Kiroween 2026** (category: *Resurrection*), it investigates legacy Node.js and Python repositories without executing untrusted code, verifies every claim against stored immutable bytes, surfaces CI/runtime drift and historical baselines, and integrates with AI coding assistants over a read-only Model Context Protocol (MCP) server.
 
@@ -48,7 +48,7 @@ flowchart LR
 | [`apps/mcp`](./apps/mcp) | Read-only MCP server over `stdio` exposing 7 verified tools backed by the loopback API. |
 | [`apps/web`](./apps/web) | React 19 + Vite workbench UI: import launchpad, collections ledger, coverage & "Not known" disclosure, findings & gate audit trail, keyboard-accessible history timeline, line-range source viewer, exports, and `/demo`. |
 | [`fixtures`](./fixtures) | Two MIT-licensed real recorded GitHub captures (`node-sass-middleware`, `node-sass-middleware-m2`) plus the synthetic Node/Sass repair fixture (`revival-sass-demo`). |
-| [`deploy`](./deploy) | Production reverse-proxy, `systemd`, and `journald` templates (`Caddyfile`, `revenant.service`, `revenant.env.example`). |
+| [`render.yaml`](./render.yaml) | Render Blueprint configuration for deploying the Node 22 web service (`0.0.0.0`, startup fixture seed, health check). |
 | [`scripts`](./scripts) | Browser smoke tests, keyboard/contrast acceptance suite, mutation tests for the history gate, MCP config generator, runner limit probes, and readiness checks. |
 | [`.kiro`](./.kiro) | Kiro steering rules, feature specifications (`.kiro/specs/`), custom agent (`evidence-engineer`), prompts, and hooks. |
 
@@ -244,8 +244,7 @@ In addition to `npm run typecheck` and `npm test`, the repository includes dedic
 
 - **Status & Roadmap:** [`docs/STATUS.md`](./docs/STATUS.md) · [`docs/roadmap.md`](./docs/roadmap.md)
 - **Engineering Build Log:** [`docs/build-log.md`](./docs/build-log.md)
-- **Feasibility & Deployment:** [`docs/demo-feasibility.md`](./docs/demo-feasibility.md) · [`docs/deployment-plan.md`](./docs/deployment-plan.md) · [`deploy/README.md`](./deploy/README.md)
-- **Hackathon Submission Notes:** [`docs/devpost-submission.md`](./docs/devpost-submission.md) · [`docs/submission-checklist.md`](./docs/submission-checklist.md)
+- **Feasibility Study:** [`docs/demo-feasibility.md`](./docs/demo-feasibility.md)
 - **Kiro Configuration:**
   - Steering rules: [`.kiro/steering/`](./.kiro/steering/)
   - Milestone specs (`requirements.md`, `design.md`, `tasks.md`): [`.kiro/specs/`](./.kiro/specs/)

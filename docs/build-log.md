@@ -707,3 +707,14 @@ The work was imported unchanged into git as commit `835baa7`.
   - `npm run typecheck`: exit 0.
   - `npm test`: 749 pass, 0 fail (contracts 61, domain 328, api 259, mcp 35, web 66).
 - Not done: Nothing pushed or deployed.
+
+### 40. Remove deploy/ and optional submission/VPS docs, December 4, 2026
+- Tool: Antigravity agent (Gemini).
+- Human did: requested removing `deploy/`, `docs/deployment-plan.md`, `docs/submission-checklist.md`, and `docs/devpost-submission.md`.
+- Changes:
+  - Removed `deploy/`, `docs/deployment-plan.md`, `docs/submission-checklist.md`, and `docs/devpost-submission.md` via `git rm`.
+  - Updated `README.md` (replaced `deploy` row with `render.yaml`, updated Kiroween badge link to `./.kiro`, removed links to deleted docs).
+- Checks (observed after final edits):
+  - Verified all relative links in `README.md` exist.
+  - `npm run typecheck` and `npm test` re-run.
+- Not done: Nothing pushed or deployed.
